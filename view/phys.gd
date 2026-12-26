@@ -22,6 +22,8 @@ var rags := {}                        # key -> Rag
 var h: Callable
 var acc := 0.0
 var stones: MultiMesh
+var stones_node: Node3D
+var tone := PackedColorArray()
 var pos := PackedVector3Array(); var vel := PackedVector3Array(); var ax := PackedVector3Array()
 var ang := PackedFloat32Array(); var om := PackedFloat32Array(); var life := PackedFloat32Array(); var sz := PackedFloat32Array()
 var at := 0
@@ -32,7 +34,7 @@ func setup(ground: Callable, mesh: Mesh, mat: Material) -> void:
 	pos.resize(CAP); vel.resize(CAP); ax.resize(CAP); ang.resize(CAP); om.resize(CAP); life.resize(CAP); sz.resize(CAP)
 	stones = MultiMesh.new(); stones.transform_format = MultiMesh.TRANSFORM_3D; stones.use_colors = true; stones.mesh = mesh; stones.instance_count = CAP
 	for i in CAP: stones.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
-	var o := MultiMeshInstance3D.new(); o.multimesh = stones; o.material_override = mat; o.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(o)
+	var o := MultiMeshInstance3D.new(); o.multimesh = stones; o.material_override = mat; o.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(o); stones_node = o; tone.resize(CAP)
 
 func clear() -> void: rags.clear(); life.fill(0)
 
@@ -42,7 +44,7 @@ func debris(p: Vector3, n: int, power: float, col: Color) -> void:
 		var a := randf() * TAU; var out := randf_range(.15, 1.0); var i := at; at = (at + 1) % CAP
 		pos[i] = p + Vector3(cos(a) * .4, .3, sin(a) * .4); vel[i] = Vector3(cos(a) * out * 5.5, randf_range(4.0, 11.0), sin(a) * out * 5.5) * power
 		ax[i] = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized(); ang[i] = randf() * TAU; om[i] = randf_range(-14, 14)
-		sz[i] = .05 + .26 * pow(randf(), 3.0); life[i] = randf_range(5, 9); var g := randf_range(.55, 1.1); stones.set_instance_color(i, Color(col.r * g, col.g * g, col.b * g))
+		sz[i] = .05 + .26 * pow(randf(), 3.0); life[i] = randf_range(5, 9); var g := randf_range(.55, 1.1); tone[i] = Color(col.r * g, col.g * g, col.b * g)
 
 func rag(key: Variant, at_: Vector3, yaw: float, v: Vector3, size: float, vary: float, now: float) -> Rag:
 	if rags.has(key) and now - rags[key].born < 12.0 and now >= rags[key].born: return rags[key]
@@ -67,8 +69,10 @@ func step(dt: float) -> void:
 		acc -= STEP
 		for r: Rag in rags.values(): if r.still < .7: _rag(r)
 		for i in CAP: if life[i] > 0: _stone(i)
+	var n := 0
 	for i in CAP:
-		if life[i] > 0: stones.set_instance_transform(i, Transform3D(Basis(ax[i], ang[i]).scaled(Vector3(1.2, .8, 1.0) * sz[i] * clampf(life[i], .001, 1)), pos[i]))
+		if life[i] > 0: stones.set_instance_color(n, tone[i]); stones.set_instance_transform(n, Transform3D(Basis(ax[i], ang[i]).scaled(Vector3(1.2, .8, 1.0) * sz[i] * clampf(life[i], .001, 1)), pos[i])); n += 1
+	stones.visible_instance_count = n; stones_node.visible = n > 0
 
 func _rag(r: Rag) -> void:
 	var fast := 0.0; var touch := false
@@ -92,7 +96,7 @@ func _rag(r: Rag) -> void:
 	r.still = r.still + STEP if fast < .25 and touch else 0.0
 
 func _stone(i: int) -> void:
-	life[i] -= STEP; if life[i] <= 0: stones.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0))); return
+	life[i] -= STEP; if life[i] <= 0: return
 	if vel[i] == Vector3.ZERO: return
 	vel[i].y -= G * STEP; pos[i] += vel[i] * STEP; ang[i] += om[i] * STEP
 	var g: float = h.call(pos[i].x, pos[i].z) + sz[i] * .3

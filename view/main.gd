@@ -15,6 +15,7 @@ var cam := Camera3D.new()
 var iguanas: Crowd; var hawks: Crowd; var snakes: Serpent; var sharks: Crowd; var eels: Serpent; var seals: Crowd
 var marks: MultiMesh
 var fish: MultiMesh
+var fish_node: Node3D
 var g: int = G.MENU
 var acc := 0.0
 var me: MatchSim.Runner
@@ -76,7 +77,7 @@ func _ready() -> void:
 	var po := MultiMeshInstance3D.new(); po.multimesh = prints; po.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var ps := ShaderMaterial.new(); ps.shader = load("res://shaders/print.gdshader"); po.material_override = ps
 	po.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(po)
 	add_child(phys); phys.setup(ground_h, World.small_stone(), pm)
-	_quality(.85 if OS.has_feature("web") or OS.has_feature("mobile") else 1.0)
+	_top = .85 if OS.has_feature("web") or OS.has_feature("mobile") else 1.0; _quality(_top)
 	_menu()
 	if demo: _demo()
 
@@ -110,7 +111,7 @@ void vertex(){ y=UV.y; VERTEX.x+=sin(sim_time*14.+VERTEX.z*6.+float(INSTANCE_ID)
 void fragment(){ ALBEDO=mix(vec3(.75,.8,.78),vec3(.10,.17,.2),smoothstep(-.2,.6,y)); METALLIC=.4; ROUGHNESS=.28; EMISSION=vec3(.04,.09,.08); }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	fish = MultiMesh.new(); fish.transform_format = MultiMesh.TRANSFORM_3D; fish.mesh = st.commit(); fish.instance_count = 150
-	var o := MultiMeshInstance3D.new(); o.multimesh = fish; o.material_override = m; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var o := MultiMeshInstance3D.new(); fish_node = o; o.multimesh = fish; o.material_override = m; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(o)
 
 # --- Flow ---------------------------------------------------------------
@@ -226,11 +227,18 @@ func _quality(q: float) -> void:
 	_q = clampf(q, .5, 1.0); get_viewport().scaling_3d_scale = _q
 	if world: world.sun.directional_shadow_max_distance = 48.0 if _q > .7 else 28.0
 
+var _was := 0.0              # frame time before the last cut in resolution
+var _hold := 0.0             # wait before judging again
+var _top := 1.0
 func _auto(dt: float) -> void:
-	_slow = lerpf(_slow, dt, .04)
-	if since > 2 and fmod(since, 1.0) < dt:
-		if _slow > 1.0 / 42.0 and _q > .5: _quality(_q - .1)
-		elif _slow < 1.0 / 57.0 and _q < .85: _quality(_q + .05)
+	_slow = lerpf(_slow, dt, .05); _hold -= dt
+	if since < 2 or _hold > 0: return
+	if _was > 0:             # did the last cut help? If not, the graphics chip is not what is slow
+		if _slow > _was * .96: _quality(_q + .1); _hold = 25.0
+		else: _hold = .6
+		_was = 0.0
+	elif _slow > 1.0 / 54.0 and _q > .5: _was = _slow; _quality(_q - .1); _hold = 1.4
+	elif _slow < 1.0 / 58.5 and _q < _top: _quality(minf(_q + .05, _top)); _hold = 6.0
 
 func _events() -> void:
 	for e in sim.events:
@@ -428,8 +436,16 @@ static func along(yaw: float, up: Vector3, s: float) -> Basis:
 	var f := Vector3(-sin(yaw), 0, -cos(yaw)); f = (f - up * f.dot(up)).normalized()
 	return Basis(f.cross(up), up, -f).scaled(Vector3.ONE * s)
 
+## Could a body of radius r at P be on screen? Near ones always count where shadow maps are drawn.
+var _fwd := Vector3.FORWARD
+var _cone := 0.0
+func _seen(P: Vector3, r: float) -> bool:
+	var to := P - cam.position; var d := to.length()
+	return d < r * 1.3 or to.dot(_fwd) + r * 1.4 > d * _cone or d < 16.0 and not world.gl
+
 func _draw_all(al: float, dt: float) -> void:
 	var c := cam_pos
+	var vs := get_viewport().get_visible_rect().size; _fwd = -cam.global_basis.z; _cone = cos(minf(atan(tan(deg_to_rad(cam.fov) * .5) * sqrt(1.0 + pow(vs.x / maxf(vs.y, 1), 2.0))) + .06, 1.55))
 	var sd := dt * rate; _sd = sd
 	iguanas.begin(); hawks.begin(); snakes.begin(); sharks.begin(); eels.begin(); seals.begin()
 	for r in sim.runners:
@@ -437,7 +453,7 @@ func _draw_all(al: float, dt: float) -> void:
 		if r.st == MatchSim.S.DEAD and (not r.killer in [MatchSim.K.SNAKE, MatchSim.K.FALL, MatchSim.K.ARROW, MatchSim.K.BOULDER] or sim.time - r.time > 9.0) and not (r.killer == MatchSim.K.HAWK and r.held_by and r.held_by.target == r): continue
 		var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al)
 		var d := P.distance_to(c)
-		if d > 130: continue
+		if d > 130 or r.st in [MatchSim.S.RUN, MatchSim.S.SWIM, MatchSim.S.DONE] and not _seen(P, 1.6): continue
 		var spd := Vector2(r.vel.x, r.vel.z).length()
 		var up := Vector3.UP; var fr := 0.0; var wa := 0.0; var wp := 0.0
 		var i := r.id
@@ -475,6 +491,7 @@ func _draw_all(al: float, dt: float) -> void:
 	for q in sim.preds:
 		var P := q.prev.lerp(q.pos, al); var yaw := lerp_angle(q.pyaw, q.yaw, al); var d := P.distance_to(c)
 		if d > 150: continue
+		if q.kind != MatchSim.K.SNAKE and q.kind != MatchSim.K.EEL and q.st != 2 and not _seen(P, 6.0): continue
 		var v := fmod(q.id * .287, .98)
 		match q.kind:
 			MatchSim.K.SNAKE:
@@ -493,7 +510,7 @@ func _draw_all(al: float, dt: float) -> void:
 			MatchSim.K.SHARK:
 				sharks.put(Transform3D(along(yaw, Vector3(0, 1, 0), 5.0), P), Color(0, [.055, .06, .085, .085, .12][q.st], sim.time * [5.0, 7.0, 13.0, 13.0, 17.0][q.st] + q.id * 3, v), d)
 			MatchSim.K.EEL:
-				if d < 60: _eel(q, bodies[q.id], P, yaw, v, d, sd)
+				if d < 60 and _seen(P, 6.0): _eel(q, bodies[q.id], P, yaw, v, d, sd)
 			MatchSim.K.SEALION:
 				var pz := clampf(q.vel.y * .10, -.6, .6)
 				seals.put(Transform3D(along(yaw, Vector3(sin(yaw) * pz, 1, cos(yaw) * pz).normalized(), 3.6), P), Color(fmod(gt * (9.0 if q.st == 0 else 21.0) + q.id * 3, 16.0), .022, gt * (3.5 if q.st == 0 else 8.2) + q.id, v), d)
@@ -520,15 +537,19 @@ func _draw_all(al: float, dt: float) -> void:
 	for i in 34:
 		var a := gt * (.10 + .02 * (i % 5)) + i * 1.7; var R := 26.0 + (i * 13) % 60
 		var P := Vector3(cos(a) * R, 17.0 + (i * 7) % 19 + sin(gt * .5 + i) * 2, minf(c.z, 0) - 45.0 + sin(a) * R)
-		hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(wing(gt * 1.1 + i * .37, i, .7), 0, 0, fmod(i * .3, .98)), 99.0)
+		if _seen(P, 4.0): hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(wing(gt * 1.1 + i * .37, i, .7), 0, 0, fmod(i * .3, .98)), 99.0)
 	for x in [iguanas, hawks, snakes, sharks, eels, seals]: x.end()
 	if world.gl: _shadows(al)
-	if -c.z > Course.SHORE - 30:
-		for i in 150:
-			var s := i / 25; var sp := 0.25 + s * .03; var a := gt * sp + s * 2.0
+	var shoal := 0
+	if -c.z > Course.SHORE - 30 and -c.z < Course.ROCK + 20:
+		var i := -1
+		while i < 149:
+			i += 1; var s := i / 25; var sp := 0.25 + s * .03; var a := gt * sp + s * 2.0
 			var C := Vector3(sin(s * 2.4) * 24.0, -2.6 - s % 3, -(Course.SHORE + 20.0 + s * 25.0)) + Vector3(cos(a) * 9, sin(a * 1.3) * .8, sin(a) * 6)
 			var o := Vector3(sin(i * 2.1) * 1.5, sin(i * 3.7) * .9, cos(i * 1.7) * 1.8)
-			fish.set_instance_transform(i, Transform3D(along(-a + PI + sin(gt + i) * .15, Vector3.UP, .34), C + o + Vector3(0, sin(gt * 2 + i) * .1, 0)))
+			if i % 25 == 0 and not _seen(C, 4.0): i += 24; continue
+			fish.set_instance_transform(shoal, Transform3D(along(-a + PI + sin(gt + i) * .15, Vector3.UP, .34), C + o + Vector3(0, sin(gt * 2 + i) * .1, 0))); shoal += 1
+	fish.visible_instance_count = shoal; fish_node.visible = shoal > 0
 
 ## Wingbeats, with glides in between that always start and end on a level wing.
 static func wing(beats: float, id: int, lazy: float) -> float:
@@ -544,7 +565,7 @@ func _draw_herd(al: float, mk: int) -> int:
 	var fr0 := cam.global_basis.z
 	for e in sim.herd.all:
 		var P := e.prev.lerp(e.pos, al); var to := P - cam_pos
-		if to.dot(fr0) > 3.0: continue            # behind the lens
+		if to.dot(fr0) > 3.0 or not _seen(P, 1.6): continue
 		var d := to.length(); var fr: float; var wa := .045; e.gait = fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() / MatchSim.DT * _sd * STRIDE, 1.0); var ph := e.gait; var wp := ph * TAU; var up := Vector3.UP
 		if e.swim: fr = 5.0; wa = .13; wp = sim.time * 9.0 + e.id; if d < 22 and randf() < .10: fx.puff(P, fx.rnd(.6) + Vector3(0, .5, 0), Fx.FOAM, .22, .7, 2.0, 1.8, 0)
 		elif e.st == Herd.H.DOWN:
@@ -579,6 +600,7 @@ func _snake(q: MatchSim.Pred, b: Serpent.Body, P: Vector3, yaw: float, v: float,
 	var hold := q.st == 4 or q.st == 9 and q.t > .4 and b.wrap > .1 and sim.runners[int(b.lunge)].st == MatchSim.S.DEAD
 	b.wrap = move_toward(b.wrap, 1.0 if hold else 0.0, dt * (3.2 if hold else 2.0))
 	if q.st == 2 and d < 24 and randf() < dt * 12: fx.kick(b.pts[randi() % 20] if b.pts.size() else P, -f)
+	if not _seen(P, 1.0) and not _seen(b.trail[b.trail.size() / 2], snakes.L * .55): b.pts.clear(); return      # still tracked, just not drawn
 	snakes.put(b, P + Vector3(0, .07, 0), f, 1.0, v, d, dt, ground_h)
 
 ## Morays stay rooted: the tail is always down the hole.
@@ -647,9 +669,42 @@ func _demo() -> void:
 	RenderingServer.render_loop_enabled = true
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	if demo.has("load"): print("LOAD ", demo.shot, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " video MB ", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6)
+	if demo.has("load"): await _load_report()
 	get_viewport().get_texture().get_image().save_png(demo.get("out", "user://shot.png")); get_tree().quit()
 
+
+## Where the drawing load goes, counted rather than rendered: --shot=<scene> --load=1
+func _tris(m: Mesh) -> int:
+	var t := 0
+	for s in m.get_surface_count(): var A := m.surface_get_arrays(s); t += (A[Mesh.ARRAY_INDEX].size() if A[Mesh.ARRAY_INDEX] else A[0].size()) / 3
+	return t
+
+func _load_report() -> void:
+	print("LOAD ", demo.shot, " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var vp := get_viewport().get_viewport_rid(); print("   prepass setting ", ProjectSettings.get_setting_with_override("rendering/driver/depth_prepass/enable"), "  visible/shadow/canvas tris ", [0, 1, 2].map(func(t): return RenderingServer.viewport_get_render_info(vp, t, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)))
+	if demo.load == "2":
+		for m in find_children("*", "GeometryInstance3D", true, false):
+			if m.is_visible_in_tree(): m.set_meta("was", 1); m.visible = false
+		for k in [["Crowd"], ["Scatter"], ["Serpent"], ["world"]]:
+			var on := find_children("*", "GeometryInstance3D", true, false).filter(func(m): var p: Node = m.get_parent(); return m.has_meta("was") and (p is Crowd if k[0] == "Crowd" else p is Scatter if k[0] == "Scatter" else p is Serpent if k[0] == "Serpent" else p == world))
+			for m in on: m.visible = true
+			var want := 0; for m in on: if m is MultiMeshInstance3D: want += _tris(m.multimesh.mesh) * (m.multimesh.instance_count if m.multimesh.visible_instance_count < 0 else m.multimesh.visible_instance_count)
+			for i in 2: await get_tree().process_frame; await RenderingServer.frame_post_draw
+			print("   ", k[0], " counted ", want, " engine ", RenderingServer.viewport_get_render_info(vp, 0, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
+			for m in on: m.visible = false
+	for f in [["sim.step", func(): sim.step()], ["draw_all", func(): _draw_all(1.0, .016)], ["world.update", func(): world.update(cam, sim.time, .016)]]:
+		var t := Time.get_ticks_usec()
+		for i in 40: f[1].call()
+		print("   cpu ", f[0], " ms ", (Time.get_ticks_usec() - t) / 40000.0)
+	for m in find_children("*", "MultiMeshInstance3D", true, false):
+		if not m.is_visible_in_tree() or not m.multimesh: continue
+		var mm: MultiMesh = m.multimesh; var n := mm.instance_count if mm.visible_instance_count < 0 else mm.visible_instance_count; var t := _tris(mm.mesh)
+		if m.visibility_range_end > 0 and m.get_aabb().get_center().distance_to(cam.global_position) > m.visibility_range_end: continue
+		if n * t > 3000: print("   ", mm.mesh.resource_path.get_file() if mm.mesh.resource_path else m.get_parent().name, " ", n, " x ", t, " = ", n * t)
+	var solid := 0; var own := {}
+	for m in find_children("*", "MeshInstance3D", true, false):
+		if m.mesh and m.is_visible_in_tree() and cam.is_position_in_frustum(m.global_transform * m.get_aabb().get_center()): var t := _tris(m.mesh); own[t] = own.get(t, 0) + 1
+	print("   single meshes (full tris: count) ", own)
 
 func _snap(i: int) -> void:
 	hud.pad.queue_redraw(); world.update(cam, sim.time, 1.0); RenderingServer.render_loop_enabled = true

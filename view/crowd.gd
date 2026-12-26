@@ -2,6 +2,7 @@ class_name Crowd extends Node3D
 ## One species, drawn as instanced batches by distance: full detail close up,
 ## light further off, and a few hundred triangles each in the distance.
 var tiers: Array[MultiMesh] = []
+var nodes: Array[MultiMeshInstance3D] = []
 var n: PackedInt32Array = []
 var reach: PackedFloat32Array = [13.0, 30.0, 1e9]
 var mat := ShaderMaterial.new()
@@ -27,7 +28,7 @@ func setup(species: String, cap: int, p: Dictionary, has_normal := true, near_ca
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
 		if hero: var hm: ShaderMaterial = mat.duplicate(); hm.shader = load("res://shaders/creature_hero.gdshader"); mats.append(hm); mi.material_override = hm
 		if s == "_far.res": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi)
+		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi); nodes.append(mi)
 	return self
 
 func begin() -> void: n.fill(0)
@@ -38,4 +39,5 @@ func put(x: Transform3D, c: Color, dist: float) -> void:
 		if (dist > reach[t] and not last) or n[t] >= tiers[t].instance_count: continue
 		tiers[t].set_instance_transform(n[t], x); tiers[t].set_instance_custom_data(n[t], c); n[t] += 1; return
 
-func end() -> void: for t in tiers.size(): tiers[t].visible_instance_count = n[t]
+## An empty batch must be hidden: the engine still draws one copy of its mesh.
+func end() -> void: for t in tiers.size(): tiers[t].visible_instance_count = n[t]; nodes[t].visible = n[t] > 0

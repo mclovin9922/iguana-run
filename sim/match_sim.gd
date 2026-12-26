@@ -316,8 +316,9 @@ func _move(r: Runner) -> void:
 	if absf(r.pos.x) > Course.HALF_W: r.pos.x = signf(r.pos.x) * Course.HALF_W
 	r.pos.z = minf(r.pos.z, 12.0)
 	for k: Course.Rock in course.rocks_near(-r.pos.z):
-		var dx := r.pos.x - k.pos.x; var dz := r.pos.z - k.pos.z
-		var rr := k.r * 0.86 + 0.22; var d2 := dx * dx + dz * dz
+		var dx := r.pos.x - k.pos.x; var rr := k.r * 0.86 + 0.22
+		if absf(dx) > rr: continue
+		var dz := r.pos.z - k.pos.z; var d2 := dx * dx + dz * dz
 		if d2 < rr * rr and r.pos.y < k.pos.y + k.h * 1.05:
 			var l := sqrt(d2) + .0001
 			r.pos.x = k.pos.x + dx / l * rr; r.pos.z = k.pos.z + dz / l * rr
@@ -549,6 +550,7 @@ func _think(r: Runner) -> void:
 		if dp > -k.r and dp < k.r + 3.5 and absf(dx) < k.r + .7:
 			w.x += (-1.0 if dx > 0 else 1.0) * (1.5 if absf(dx) < k.r else .7)
 	for q in preds:
+		if absf(q.pos.z - r.pos.z) > 13.0: continue
 		var d := Vector2(q.pos.x - r.pos.x, q.pos.z - r.pos.z)
 		var l := d.length()
 		if l > 13: continue
@@ -631,6 +633,7 @@ func _snake(q: Pred) -> void:
 			if (tick + q.id) % 5: return
 			var best := 1e9; var b: Runner = null
 			for r in runners:
+				if absf(r.pos.z - q.pos.z) > 12.3: continue
 				if not catchable(r) or r.st != S.RUN or r.hunted[K.SNAKE] > 1 or r.hush > 0: continue
 				var d := r.pos.distance_squared_to(q.pos)
 				if d > 150.0: continue

@@ -8,6 +8,7 @@ var man: Node3D
 var arrows: MultiMesh        # 0 is in flight, the rest stay where they landed
 var stuck := 0
 var stones: MultiMesh
+var stones_node: Node3D
 var mans_yaw := 0.0
 var beams: Array[MeshInstance3D] = []
 
@@ -21,7 +22,7 @@ func build(m: Node3D) -> void:
 	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
 	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_02.glb"); var rm: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
 	rm.albedo_color = Color(.55, .52, .50)
-	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(rs.mesh, m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), MatchSim.N_BOULDER); _bb = rs.mesh.get_aabb()
+	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(Scatter.levels(rs.mesh, 1 << 30)[1], m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), MatchSim.N_BOULDER); stones_node = get_child(-1); _bb = rs.mesh.get_aabb()
 	_arch(c, src.mesh, rm); _grass(c); _vent_rims(c)
 
 var _bb: AABB
@@ -91,14 +92,15 @@ void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(
 func _vent_rims(c: Course) -> void:
 	# A dark throat ringed with broken lava, so it reads as a hole in the rock
 	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); var bb := src.mesh.get_aabb(); var rng := RandomNumberGenerator.new(); rng.seed = 8
-	var mm := _mm(src.mesh, main.world.rock_mat(src, Color(.17, .17, .18), 0.0, 0.0), c.vents.size() * 9)
+	var list: Array[Transform3D] = []
 	var disc := CylinderMesh.new(); disc.top_radius = .8; disc.bottom_radius = .8; disc.height = .04; disc.radial_segments = 20
 	var hole := _mm(disc, _plain(Color(.012, .012, .014), .5), c.vents.size())
 	for i in c.vents.size():
 		var u := World_up(c.normal(c.vents[i].x, c.vents[i].z)); hole.set_instance_transform(i, Transform3D(u, c.vents[i] + u.y * .10))
 		for k in 9:
 			var a := k / 9.0 * TAU + rng.randf_range(-.12, .12); var s := rng.randf_range(.55, .85) / bb.size.x; var b := u * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.6, 1.1), s))
-			mm.set_instance_transform(i * 9 + k, Transform3D(b, c.vents[i] + u * Vector3(cos(a), .06, sin(a)) * .95 - b * bb.get_center()))
+			list.append(Transform3D(b, c.vents[i] + u * Vector3(cos(a), .06, sin(a)) * .95 - b * bb.get_center()))
+	main.world._scatter(src.mesh, main.world.rock_mat(src, Color(.17, .17, .18), 0.0, 0.0), list, 90.0, 900)
 
 static func World_up(n: Vector3) -> Basis:
 	var x := n.cross(Vector3.FORWARD).normalized(); return Basis(x, n, x.cross(n))
@@ -121,12 +123,14 @@ func draw(sim: MatchSim, al: float, dt: float) -> void:
 		var u := clampf(1.0 - (h.t - al * MatchSim.DT) / MatchSim.FLY_T, 0, 1); var a := bow(); var p := a.lerp(h.aim, u) + Vector3(0, sin(u * PI) * 3.0, 0); var q := a.lerp(h.aim, u + .02) + Vector3(0, sin((u + .02) * PI) * 3.0, 0)
 		arrows.set_instance_transform(0, Transform3D(Basis.looking_at(q - p), p)); main.fx.puff(p, Vector3.ZERO, Color(.8, .76, .7), .22, .5, 0, 1.5, 0)
 	else: arrows.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
+	var live := 0
 	for i in sim.boulders.size():
 		var b := sim.boulders[i]
-		if not b.live: stones.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0))); continue
+		if not b.live: continue
 		var s := b.r * 2.1; var B := Basis(Vector3.RIGHT, b.roll) * Basis(Vector3.FORWARD, i * 1.1) * Basis.from_scale(Vector3(s / _bb.size.x, s / _bb.size.y, s / _bb.size.z))
-		stones.set_instance_transform(i, Transform3D(B, b.prev.lerp(b.pos, al) - B * _bb.get_center()))
+		stones.set_instance_transform(live, Transform3D(B, b.prev.lerp(b.pos, al) - B * _bb.get_center())); live += 1
 		if randf() < dt * 16: main.fx.puff(b.pos - Vector3(0, b.r * .7, 0), main.fx.rnd(1.2), Color(.34, .30, .26), .6, .9, 1.0, 2.2, 0)
+	stones.visible_instance_count = live; stones_node.visible = live > 0
 	for m in beams: m.rotation.y = atan2(main.cam_pos.x - m.position.x, main.cam_pos.z - m.position.z)
 	if sim._climbers or -main.cam_pos.z > Course.ROCK - 25:
 		for i in main.course.vents.size():

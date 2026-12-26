@@ -33,6 +33,8 @@ Rocks give cover from hawks.
 - `view/phys.gd`: limp bodies, clods and stones. Looks only; it never changes a result.
 - `sim/herd.gd`: the unnamed crowd that streams past one player. Not among the 100; each client would run its own.
 - `view/`, `shaders/`: camera, crowd, world, HUD, sound.
+- `view/scatter.gd`: rocks and cliffs in batches, each copy only as detailed as its size on screen needs.
+- `tests/bench.gd`: cost of a simulation tick. `-- --shot=beach2 --load=1` prints what a scene costs to draw.
 - `tests/balance.gd`: bot matches: `godot --headless --path . -s tests/balance.gd -- 6 1`
 - `tools/shot.sh`: scripted screenshots. `tools/pipeline/`: scripts that prepared the assets (reference only).
 - Wave maths is duplicated in `sim/course.gd` and `shaders/waves.gdshaderinc`; change both together.

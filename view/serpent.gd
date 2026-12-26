@@ -21,6 +21,7 @@ var L := 4.0
 var weave := .17
 var mesh_mm: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new(), MultiMesh.new()]
 var mat := ShaderMaterial.new()
+var nodes: Array[MultiMeshInstance3D] = []
 var img: Image
 var tex: ImageTexture
 var data := PackedFloat32Array()
@@ -40,7 +41,7 @@ func setup(species: String, cap: int, length: float, p: Dictionary) -> Serpent:
 		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.use_colors = true; mm.mesh = load(d + ["_hero.res", "_mesh.res", "_lod.res"][i]); mm.instance_count = cap
 		for j in cap: mm.set_instance_color(j, Color.WHITE)   # see Crowd
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
-		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi)
+		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi); nodes.append(mi)
 	return self
 
 func begin() -> void: n = [0, 0, 0]; used = 0
@@ -108,5 +109,5 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 	mesh_mm[near].set_instance_transform(n[near], Transform3D.IDENTITY); mesh_mm[near].set_instance_custom_data(n[near], Color(used, thick, b.gape, vary)); n[near] += 1; used += 1
 
 func end() -> void:
-	for i in 3: mesh_mm[i].visible_instance_count = n[i]
+	for i in 3: mesh_mm[i].visible_instance_count = n[i]; nodes[i].visible = n[i] > 0      # see Crowd.end
 	if used: img.set_data(N, rows, false, Image.FORMAT_RGBAF, data.to_byte_array()); tex.update(img)

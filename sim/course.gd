@@ -166,9 +166,13 @@ func way(x: float, p: float) -> float:
 		return b + clampf(x - b, -2.2, 2.2)
 	return x
 
+var _tb := {}                 # trunks by 8 m of progress
 ## How far to push a body so it is clear of any fallen trunk.
 func trunk_hit(pos: Vector3, pad: float) -> Vector3:
-	for t in trunks:
+	if _tb.is_empty():
+		for t in trunks: for q in range(int(floorf((-t.pos.z - 7.0) / 8.0)), int(floorf((-t.pos.z + 7.0) / 8.0)) + 1): _tb.get_or_add(q, []).append(t)
+		_tb[-9999] = []
+	for t: Trunk in _tb.get(int(floorf(-pos.z / 8.0)), []):
 		if absf(t.pos.z - pos.z) > 7.0: continue
 		var d := Vector2(pos.x - t.pos.x, t.pos.z - pos.z); var u := d.dot(t.dir)
 		if absf(u) > t.half + pad: continue

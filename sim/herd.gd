@@ -112,7 +112,7 @@ func step(sim: MatchSim) -> void:
 		e.pos.y = Course.water(e.pos.x, e.pos.z, sim.time) - .16 if e.swim else g
 		var dx := e.pos.x - focus.pos.x; var dz := e.pos.z - focus.pos.z; var d2 := dx * dx + dz * dz
 		if solid and d2 < .62 and absf(e.pos.y - focus.pos.y) < .7: _bump(e, sim, dx, dz, sqrt(d2))
-	_strikes(sim); _shells(sim)
+	_press(sim); _strikes(sim); _shells(sim)
 
 func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 	var c := sim.course
@@ -130,6 +130,24 @@ func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 	if e == pal and pal_st == 0: w.x = clampf((e.lane - e.pos.x) * .35, -1, 1) + (w.x - clampf((way - e.pos.x) * .16, -.9, .9)) * .5
 	w = w.normalized() * (5.6 if e.swim else e.speed)
 	e.vel.x = lerpf(e.vel.x, w.x, .4); e.vel.z = lerpf(e.vel.z, -w.y, .4)
+
+## Every body in the crowd takes up room: longer than it is wide, and a kill takes more.
+func _press(sim: MatchSim) -> void:
+	var cells := {}
+	for r in sim.runners:
+		var pin := sim.pinned(r)
+		if (pin or r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM) and r.pos.distance_squared_to(focus.pos) < 1600.0: cells.get_or_add(Vector2i(floori(r.pos.x), floori(r.pos.z)), []).append([r.pos, 1.0 if pin else 0.0, -1])
+	for e in all: if e.st != H.CARRIED and e.pos.y > -50.0: cells.get_or_add(Vector2i(floori(e.pos.x), floori(e.pos.z)), []).append([e.pos, .7 if e.st == H.DOWN else 0.0, e.id])
+	for e in all:
+		if (e.id + sim.tick) % 2 or e.st != H.RUN or e.air > 0 or e.pos.y < -50.0: continue
+		var cx := floori(e.pos.x); var cz := floori(e.pos.z); var px := 0.0; var pz := 0.0
+		for ax in [-1, 0, 1]: for az in [-1, 0, 1]:
+			for o in cells.get(Vector2i(cx + ax, cz + az), []):
+				if o[2] == e.id: continue
+				var dx: float = e.pos.x - o[0].x; var dz: float = e.pos.z - o[0].z; var still: float = o[1]; var q := dz if still > .9 else dz * .55; var room: float = .95 if still > .9 else .56
+				var d := sqrt(dx * dx + q * q)
+				if d < room: var k := (room - d) * (.6 if still else .35) / (d + .02); px += dx * k + (.03 if dx > 0 or dx == 0 and e.id % 2 else -.03); pz += q * k * .6
+		if px or pz: e.pos.x += clampf(px, -.16, .16); e.pos.z += clampf(pz, -.12, .12); e.vel.x += clampf(px, -.16, .16) * 6.0
 
 func _bump(e: Ex, sim: MatchSim, dx: float, dz: float, d: float) -> void:
 	var nx := dx / (d + .01); var nz := dz / (d + .01); var k := MatchSim.BODY - d

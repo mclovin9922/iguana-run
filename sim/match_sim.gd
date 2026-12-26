@@ -383,11 +383,15 @@ func _grab(q: Pred, r: Runner) -> void:
 func catchable(r: Runner) -> bool:
 	return (r.st == S.RUN or r.st == S.SWIM) and r.safe <= 0 and r.leap <= 0
 
+const PIN := .95        # room taken by a lizard with a snake round it
+func pinned(r: Runner) -> bool:
+	return (r.st == S.HELD or r.st == S.DEAD and time - r.time < 9.0) and r.held_by != null and r.held_by.kind == K.SNAKE
+
 func _separate() -> void:
 	# Bodies shoulder each other; a third of the pack is solved per tick
 	var cells := {}
 	for r in runners:
-		if r.st != S.RUN and r.st != S.SWIM: continue
+		if r.st != S.RUN and r.st != S.SWIM and not pinned(r): continue
 		var c := Vector2i(int(floorf(r.pos.x)), int(floorf(r.pos.z)))
 		if cells.has(c): cells[c].append(r)
 		else: cells[c] = [r]
@@ -400,6 +404,9 @@ func _separate() -> void:
 					if o == r: continue
 					var dx := r.pos.x - o.pos.x; var dz := r.pos.z - o.pos.z
 					var d := sqrt(dx * dx + dz * dz)
+					if o.st == S.HELD or o.st == S.DEAD:      # go round a kill, not through it
+						if d < PIN: var k := (PIN - d) * .5 / (d + .01); r.pos.x += dx * k + (.02 if dx >= 0 else -.02); r.pos.z += dz * k
+						continue
 					if d < BODY and absf(r.pos.y - o.pos.y) < .7: _shoulder(r, o, dx, dz, d)
 
 ## Two bodies meet. The faster one ploughs in and loses speed; the slower one

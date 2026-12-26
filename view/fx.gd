@@ -1,0 +1,43 @@
+class_name Fx extends MultiMeshInstance3D
+## Ring buffer of GPU-animated sprites. Emitting costs one instance write.
+const CAP := 1400
+var i := 0
+var t := 0.0
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	var q := QuadMesh.new(); q.size = Vector2.ONE
+	multimesh = MultiMesh.new(); multimesh.transform_format = MultiMesh.TRANSFORM_3D; multimesh.use_custom_data = true
+	multimesh.mesh = q; multimesh.instance_count = CAP
+	for k in CAP: multimesh.set_instance_custom_data(k, Color(-99, .01, 0, 0))
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/puff.gdshader"); m.set_shader_parameter("atlas", load("res://assets/env/puffs.png"))
+	material_override = m; cast_shadow = SHADOW_CASTING_SETTING_OFF
+	custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800))
+
+func puff(pos: Vector3, vel: Vector3, col: Color, size: float, life: float, grav := 0.0, grow := 1.5, sprite := 0) -> void:
+	multimesh.set_instance_transform(i, Transform3D(Basis(vel, Vector3(grav, size, grow), Vector3(col.r, col.g, col.b)), pos))
+	multimesh.set_instance_custom_data(i, Color(t, life, sprite, rng.randf_range(-3, 3)))
+	i = (i + 1) % CAP
+
+func rnd(s: float) -> Vector3: return Vector3(rng.randf_range(-s, s), rng.randf_range(0, s), rng.randf_range(-s, s))
+
+const SAND := Color(.46, .33, .20)
+const FOAM := Color(.86, .92, .92)
+
+func kick(p: Vector3, back: Vector3) -> void:
+	puff(p + Vector3(0, .05, 0), back * 1.2 + rnd(.8) + Vector3(0, .9, 0), SAND * rng.randf_range(.7, 1.1), .13, .42, 3.0, 2.0, 0)
+	if rng.randf() < .5: puff(p + Vector3(0, .05, 0), back * 2.2 + rnd(1.0) + Vector3(0, 1.9, 0), SAND * .8, .20, .5, 9.0, .8, 1)
+
+func burst(p: Vector3, n: int, pow_: float, col := SAND) -> void:
+	for k in n:
+		puff(p, rnd(pow_) + Vector3(0, pow_ * .5, 0), col * rng.randf_range(.65, 1.1), rng.randf_range(.25, .6), rng.randf_range(.5, 1.1), 6.0, 2.0, 0 if k % 3 else 1)
+
+func splash(p: Vector3, n: int, pow_: float) -> void:
+	for k in n:
+		puff(p, rnd(pow_) + Vector3(0, pow_ * .8, 0), FOAM * rng.randf_range(.8, 1.05), rng.randf_range(.3, .8), rng.randf_range(.4, .95), 9.0, 1.4, 1 if k % 3 else 0)
+
+func feathers(p: Vector3) -> void:
+	for k in 7: puff(p, rnd(2.5), Color(.42, .33, .25) * rng.randf_range(.7, 1.4), .13, rng.randf_range(.9, 1.8), 1.2, 0.0, 2)
+
+func bubbles(p: Vector3, n: int) -> void:
+	for k in n: puff(p + rnd(.3), rnd(.8), Color(.55, .85, .82), rng.randf_range(.12, .3), rng.randf_range(.6, 1.3), -2.5, .6, 1)

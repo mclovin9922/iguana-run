@@ -1,0 +1,261 @@
+class_name World extends Node3D
+## Everything that does not move by itself: terrain, sea, rocks, sky and light.
+
+var course: Course
+var env: Environment
+var sun: DirectionalLight3D
+var near_patch: MeshInstance3D
+var water: MeshInstance3D
+var rays: MultiMeshInstance3D
+var under_k := 0.0
+var gl := false              # browser renderer: no shadow maps, the ground shader draws shadows
+var ground_mats: Array[ShaderMaterial] = []
+var sun_e := 2.5
+var amb_e := 0.85
+var _sky_mat: PanoramaSkyMaterial
+
+const E := "res://assets/env/"
+const ROCKS := ["namaqualand_boulder_04", "coast_rocks_05", "namaqualand_boulder_02", "namaqualand_boulder_05", "namaqualand_boulder_04"]
+
+func build(c: Course) -> void:
+	course = c
+	gl = RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, c.heights.to_byte_array()))
+	var grid := Vector4(Course.X0, Course.P0, Course.CELL, 16.0)
+	if gl: sun_e = 1.55; amb_e = 1.0
+	_light()
+	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); _ground(tm)
+	_terrain(tm)
+	var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/patch.gdshader"); _ground(pm)
+	pm.set_shader_parameter("heights", tex); pm.set_shader_parameter("grid", grid)
+	near_patch = MeshInstance3D.new()
+	var pl := PlaneMesh.new(); pl.size = Vector2(32, 32); pl.subdivide_width = 175; pl.subdivide_depth = 175
+	near_patch.mesh = pl; near_patch.material_override = pm
+	near_patch.custom_aabb = AABB(Vector3(-16, -20, -16), Vector3(32, 60, 32))
+	near_patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(near_patch)
+	_water(tex, grid)
+	_rocks()
+	_pebbles()
+	_reef()
+	_rays()
+
+func _ground(m: ShaderMaterial) -> void:
+	ground_mats.append(m)
+	if gl:
+		m.set_shader_parameter("rock_shade", _shade()); m.set_shader_parameter("shade_box", Vector4(-50, -20, 100, 300))
+	for k in ["sand", "sand_n", "lava", "lava_n", "reef", "foam", "caustic"]:
+		m.set_shader_parameter(k, load(E + k + ".jpg"))
+
+var _shade_tex: Texture2D
+## Paints each rock's long afternoon shadow into a map the ground samples.
+func _shade() -> Texture2D:
+	if _shade_tex: return _shade_tex
+	var W := 256; var H := 768; var b := PackedByteArray(); b.resize(W * H)
+	var ts: Vector3 = to_sun; var dn := -Vector2(ts.x, -ts.z).normalized(); var slope := Vector2(ts.x, ts.z).length() / ts.y
+	for r in course.rocks:
+		var c := Vector2(r.pos.x, -r.pos.z); var L := minf(r.h * 1.1 * slope, r.h * 2.4); var R := r.r * 1.05
+		var lo := c - Vector2.ONE * (L + R); var hi := c + Vector2.ONE * (L + R)
+		for y in range(maxi(0, int((lo.y + 20) / 300 * H)), mini(H, int((hi.y + 20) / 300 * H) + 1)):
+			for x in range(maxi(0, int((lo.x + 50) / 100 * W)), mini(W, int((hi.x + 50) / 100 * W) + 1)):
+				var q := Vector2(x / float(W) * 100 - 50, y / float(H) * 300 - 20) - c
+				var u := clampf(q.dot(dn) / L, 0, 1); var d := (q - dn * u * L).length() / (R * (1.0 - u * .45))
+				b[y * W + x] = maxi(b[y * W + x], int(255 * smoothstep(1.12, .8, d) * (1.0 - u * .25)))
+	_shade_tex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_L8, b)); return _shade_tex
+
+const to_sun := Vector3(0.40923, 0.35837, -0.83907)
+func _light() -> void:
+	env = Environment.new()
+	_sky_mat = PanoramaSkyMaterial.new(); _sky_mat.panorama = load(E + "sky.hdr")
+	var sky := Sky.new(); sky.sky_material = _sky_mat; sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky = sky; env.background_mode = Environment.BG_SKY
+	env.background_energy_multiplier = 1.0
+	env.sky_rotation = Vector3(0, deg_to_rad(16), 0)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0; env.ambient_light_energy = 0.85
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
+	env.fog_enabled = true; env.fog_light_color = Color(0.86, 0.74, 0.60); env.fog_density = 0.0032
+	env.fog_sun_scatter = 0.25; env.fog_sky_affect = 0.0; env.fog_aerial_perspective = 0.0
+	env.glow_enabled = not gl; env.glow_intensity = 0.5; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1
+	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
+	if gl:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.74, .72, .74)
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05; env.adjustment_enabled = false; env.background_energy_multiplier = .85
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.look_at_from_position(Vector3.ZERO, -to_sun)
+	sun.light_color = Color(1.0, 0.80, 0.56); sun.light_energy = sun_e
+	sun.shadow_enabled = not gl; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 48.0; sun.directional_shadow_split_1 = 0.22
+	sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.4; sun.shadow_opacity = 0.92
+	add_child(sun)
+	RenderingServer.global_shader_parameter_set("sun_dir", to_sun)
+
+func _terrain(mat: Material) -> void:
+	var step := 68
+	for c0 in range(0, Course.NP - 1, step):
+		var c1 := mini(c0 + step, Course.NP - 1)
+		var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array()
+		var h := course.heights; var nx := Course.NX
+		for j in range(c0, c1 + 1):
+			for i in nx:
+				var k := j * nx + i
+				V.append(Vector3(Course.X0 + i * Course.CELL, h[k], -(Course.P0 + j * Course.CELL)))
+				var l := h[k - 1] if i > 0 else h[k]; var r := h[k + 1] if i < nx - 1 else h[k]
+				var d := h[k - nx] if j > 0 else h[k]; var u := h[k + nx] if j < Course.NP - 1 else h[k]
+				N.append(Vector3(l - r, 2.0 * Course.CELL, u - d).normalized())
+		for j in c1 - c0:
+			for i in nx - 1:
+				var a := j * nx + i
+				I.append_array([a, a + nx, a + 1, a + 1, a + nx, a + nx + 1])
+		var arr := []; arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = V; arr[Mesh.ARRAY_NORMAL] = N; arr[Mesh.ARRAY_INDEX] = I
+		var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; add_child(mi)
+
+func _water(tex: Texture2D, grid: Vector4) -> void:
+	# A fan that is dense near the camera and reaches the horizon
+	var V := PackedVector3Array(); var I := PackedInt32Array()
+	var n := 150; var ax := PackedFloat32Array()
+	for i in n + 1:
+		var u := (i / float(n)) * 2.0 - 1.0
+		ax.append(signf(u) * (absf(u) * 46.0 + pow(absf(u), 7.0) * 1100.0))
+	for z in ax: for x in ax: V.append(Vector3(x, 0, z))
+	for j in n: for i in n:
+		var a := j * (n + 1) + i
+		I.append_array([a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = V; arr[Mesh.ARRAY_INDEX] = I
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.custom_aabb = AABB(Vector3(-1200, -5, -1200), Vector3(2400, 10, 2400))
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/water.gdshader")
+	mat.set_shader_parameter("wn_tex", load(E + "water_n.jpg")); mat.set_shader_parameter("foam", load(E + "foam.jpg"))
+	mat.set_shader_parameter("heights", tex); mat.set_shader_parameter("grid", grid)
+	mat.set_shader_parameter("lift", 2.4 if gl else 1.0)
+	water = MeshInstance3D.new(); water.mesh = m; water.material_override = mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
+
+static func first_mesh(path: String) -> MeshInstance3D:
+	var n: Node = load(path).instantiate()
+	return n.find_children("*", "MeshInstance3D", true, false)[0] if not n is MeshInstance3D else n
+
+func _rocks() -> void:
+	for kind in ROCKS.size():
+		var src := first_mesh("res://assets/rocks/%s.glb" % ROCKS[kind])
+		var bb := src.mesh.get_aabb()
+		var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
+		mat.albedo_color = [Color(.34, .42, .50), Color(.62, .60, .60), Color(.30, .36, .42), Color(.36, .42, .48), Color(.24, .30, .37)][kind]
+		if gl: mat.albedo_color = mat.albedo_color * 1.7
+		mat.metallic_specular = .35
+		var mine := course.rocks.filter(func(r): return r.kind == kind)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = src.mesh; mm.instance_count = mine.size()
+		for i in mine.size():
+			var r: Course.Rock = mine[i]
+			var s := Vector3(2.15 * r.r / bb.size.x, 1.25 * r.h / bb.size.y, 2.15 * r.r / bb.size.z)
+			var b := Basis(Vector3.UP, r.yaw) * Basis().scaled(s)
+			mm.set_instance_transform(i, Transform3D(b, r.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .06, bb.get_center().z)))
+		_mmi(mm, mat)
+
+func _mmi(mm: MultiMesh, mat: Material, shadow := true) -> MultiMeshInstance3D:
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat
+	if not shadow: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(o); return o
+
+func _pebbles() -> void:
+	# Grit, shells and broken eggs: the small stuff that sells the scale
+	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	var src := first_mesh("res://assets/rocks/namaqualand_boulder_05.glb")
+	var st := SurfaceTool.new(); st.create_from(src.mesh, 0)
+	var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, src.mesh.surface_get_arrays(0))
+	var ico := SphereMesh.new(); ico.radius = .5; ico.height = .7; ico.radial_segments = 7; ico.rings = 3
+	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.1, 1.0, .9)
+	for band in 8:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = ico; mm.instance_count = 420
+		for i in 420:
+			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 8.0); var x := rng.randf_range(-44, 44)
+			var s := .035 + .20 * pow(rng.randf(), 4.0)
+			var b := Basis.from_euler(Vector3(rng.randf() * .6, rng.randf() * TAU, rng.randf() * .6)).scaled(Vector3(s * rng.randf_range(.7, 1.6), s * .7, s))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, -p) + .05 + s * .1, -p)))
+			var g := rng.randf_range(.35, 1.0)
+			mm.set_instance_color(i, Color(g, g * .93, g * .84) if rng.randf() < .8 else Color(1.5, 1.42, 1.3))
+		_mmi(mm, mat).visibility_range_end = 62.0
+	# Hatched eggs round the nests
+	var egg := SphereMesh.new(); egg.radius = .22; egg.height = .34; egg.is_hemisphere = true; egg.radial_segments = 14; egg.rings = 5
+	var em := StandardMaterial3D.new(); em.albedo_color = Color(.52, .45, .36); em.roughness = .7; em.cull_mode = BaseMaterial3D.CULL_DISABLED
+	em.backlight_enabled = true; em.backlight = Color(.16, .10, .06)
+	var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.mesh = egg; mm2.instance_count = 90
+	for i in 90:
+		var a := rng.randf() * TAU; var q := sqrt(rng.randf()); var x := cos(a) * q * 27.0; var z := sin(a) * q * 8.0
+		var b := Basis.from_euler(Vector3(rng.randf_range(-2.4, 2.4), rng.randf() * TAU, 0)).scaled(Vector3.ONE * rng.randf_range(.6, 1.0))
+		mm2.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, z) + .06, z)))
+	_mmi(mm2, em).visibility_range_end = 70.0
+	# Driftwood
+	var log_ := first_mesh("res://assets/rocks/dead_tree_trunk_02.glb"); var lm: StandardMaterial3D = log_.mesh.surface_get_material(0).duplicate(); lm.albedo_color = Color(1.15, 1.05, .95)
+	var mm3 := MultiMesh.new(); mm3.transform_format = MultiMesh.TRANSFORM_3D; mm3.mesh = log_.mesh; mm3.instance_count = 11
+	for i in 11:
+		var side := -1.0 if i % 2 else 1.0; var x := side * rng.randf_range(20, 46); var z := -rng.randf_range(18, 240)
+		mm3.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.4, 2.6)), Vector3(x, course.height(x, z) - .1, z)))
+	_mmi(mm3, lm)
+
+func _reef() -> void:
+	# Kelp and sea fans on the channel floors
+	var rng := RandomNumberGenerator.new(); rng.seed = 8
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for blade in 5:
+		var a := blade * 1.26; var d := Vector3(cos(a), 0, sin(a)); var hgt := .7 + .3 * fmod(blade * .61, 1.0)
+		for s in 6:
+			var y0 := s / 6.0; var y1 := (s + 1) / 6.0
+			var w0 := .07 * (1.0 - y0 * .75); var w1 := .07 * (1.0 - y1 * .75); if s == 5: w1 = .004
+			var side := Vector3(-d.z, 0, d.x)
+			var p0 := d * y0 * y0 * .3 + Vector3(0, y0 * hgt, 0); var p1 := d * y1 * y1 * .3 + Vector3(0, y1 * hgt, 0)
+			for v in [[p0 - side * w0, y0], [p1 - side * w1, y1], [p0 + side * w0, y0], [p0 + side * w0, y0], [p1 - side * w1, y1], [p1 + side * w1, y1]]:
+				st.set_normal((d * .5 + Vector3.UP).normalized()); st.set_uv(Vector2(0, v[1])); st.add_vertex(v[0])
+	var sh := Shader.new()
+	sh.code = """shader_type spatial; render_mode cull_disabled;
+global uniform float sim_time; varying float h; varying float r;
+void vertex(){ h=UV.y; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*3.7+w.z*1.3);
+float s=sin(sim_time*1.1+w.x*.4+w.z*.3+h*2.5)*.22*h*h; VERTEX.x+=s; VERTEX.z+=s*.6; }
+void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=c*(.35+h); EMISSION=c*h*.5; ROUGHNESS=.6; }"""
+	var mat := ShaderMaterial.new(); mat.shader = sh
+	for band in 3:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st.commit(); mm.instance_count = 260
+		for i in 260:
+			var p := lerpf(Course.SHORE + 3, Course.ROCK - 4, (band + rng.randf()) / 3.0)
+			var x := roundf(rng.randf_range(-44, 44) / 9.0) * 9.0 + rng.randfn(0, 2.6); var y := course.height(x, -p)
+			var s := rng.randf_range(.8, 2.6) if y < -2.4 else 0.001
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - .05, -p)))
+		_mmi(mm, mat, false).visibility_range_end = 60.0
+
+func _rays() -> void:
+	var q := QuadMesh.new(); q.size = Vector2(1, 1); q.center_offset = Vector3(0, -.5, 0)
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/ray.gdshader")
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = q; mm.instance_count = 18
+	rays = _mmi(mm, mat, false); rays.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 200, 1800))
+
+func update(cam: Camera3D, t: float, dt: float) -> void:
+	RenderingServer.global_shader_parameter_set("sim_time", t)
+	var c := cam.global_position; var f := -cam.global_basis.z; f.y = 0; f = f.normalized()
+	var g := c + f * 9.0
+	near_patch.position = Vector3(snappedf(g.x, .8), 0, snappedf(g.z, .8))
+	near_patch.visible = -c.z < Course.SHORE + 16.0 or -c.z > Course.ROCK - 22.0
+	water.position = Vector3(snappedf(c.x, 1.0), 0, snappedf(c.z, 1.0))
+	var sub := -c.z > Course.LAVA and c.y < Course.water(c.x, c.z, t)
+	under_k = move_toward(under_k, 1.0 if sub else 0.0, dt * 9.0)
+	env.fog_light_color = Color(0.86, 0.74, 0.60).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
+	env.fog_density = lerpf(0.0032, 0.052, under_k); env.fog_sun_scatter = lerpf(.25, .08, under_k)
+	env.fog_sky_affect = under_k
+	env.ambient_light_energy = lerpf(amb_e, amb_e * (.65 if not gl else 1.5), under_k)
+	if gl: env.ambient_light_color = Color(.74, .72, .74).lerp(Color(.45, 1.0, .92), under_k)
+	sun.light_color = Color(1.0, .80, .56).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
+	rays.visible = under_k > .3
+	if rays.visible:
+		var r := cam.global_basis.x
+		for i in 18:
+			# World-anchored columns, wrapped around the camera
+			var ox := fposmod(i * 7.31 - c.x, 34.0) - 17.0; var oz := fposmod(i * 11.7 - c.z, 30.0) - 15.0
+			var top := Vector3(c.x + ox, .1, c.z + oz)
+			var dn := Vector3(-.30, 1, .36).normalized()
+			mm_set(rays.multimesh, i, Transform3D(Basis(r * (1.2 + fmod(i * .7, 1.9)), dn * 13.0, r.cross(dn)), top))
+
+static func mm_set(mm: MultiMesh, i: int, x: Transform3D) -> void: mm.set_instance_transform(i, x)

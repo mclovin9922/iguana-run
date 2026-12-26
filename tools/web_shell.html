@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Iguana Run</title>
+<meta name="claude:search" content="A photo-realistic survival race for phone or desktop. Dig out of the nest as one of 100 baby iguanas, dodge racer snakes and hawks across the beach, then swim the surf past sharks, eels and sea lions to the feeding rock. A 3D third-person battle royale game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;height:100%;background:#120d09;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+canvas{display:block;outline:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:radial-gradient(ellipse at 50% 38%,#5b3a20,#1d130c 62%,#0d0806);color:#fff7e6;font:600 17px/1.4 system-ui,sans-serif;text-align:center;transition:opacity .5s}
+#load b{font-size:44px;line-height:1;letter-spacing:-.01em}
+#bar{width:min(260px,64vw);height:6px;background:#0007;border-radius:9px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#ff5429}
+#load small{max-width:44ch;font-size:11px;font-weight:400;opacity:.6}
+#msg{max-width:34ch;font-weight:400}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">This game needs a browser with canvas support.</canvas>
+<div id="load"><b>Iguana Run</b><div id="bar"><i></i></div><div id="msg">Burying the eggs</div><small>Models (CC BY, modified): Froggreen, GremorySaiyan, DigitalLife3D, yaman.serhan, annclid. Scans: Poly Haven.</small></div>
+<script src="$GODOT_URL"></script>
+<script>
+{
+const cfg=$GODOT_CONFIG,load=document.getElementById('load'),msg=document.getElementById('msg'),bar=document.querySelector('#bar i');
+const fail=e=>{load.style.opacity=1;load.hidden=false;msg.textContent='Could not start: '+(e&&e.message||e)};
+// Known sizes, since servers may compress and hide the total
+const sizes=Object.values(cfg.fileSizes||{}).reduce((a,b)=>a+b,0);
+const missing=Engine.getMissingFeatures({threads:$GODOT_THREADS_ENABLED});
+if(missing.length)fail(missing.join(', '));
+else new Engine(cfg).startGame({onProgress:(n,t)=>{const k=Math.min(1,n/(t||sizes));bar.style.width=k*100+'%';msg.textContent=k<1?Math.round(n/1e6)+' of '+Math.round((t||sizes)/1e6)+' MB':'Hatching'}})
+ .then(()=>{load.style.opacity=0;load.style.pointerEvents='none';setTimeout(()=>load.remove(),700)},fail);
+}
+</script>
+</body>
+</html>

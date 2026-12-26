@@ -20,7 +20,8 @@ func build(m: Node3D) -> void:
 			t.rim_enabled = not m.world.gl; t.rim = .35; mi.set_surface_override_material(i, t)
 	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
 	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_02.glb"); var rm: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
-	rm.albedo_color = Color(.55, .52, .50); stones = _mm(src.mesh, rm, MatchSim.N_BOULDER); _bb = src.mesh.get_aabb()
+	rm.albedo_color = Color(.55, .52, .50)
+	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(rs.mesh, m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), MatchSim.N_BOULDER); _bb = rs.mesh.get_aabb()
 	_arch(c, src.mesh, rm); _grass(c); _vent_rims(c)
 
 var _bb: AABB
@@ -77,7 +78,7 @@ func _grass(c: Course) -> void:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled; global uniform float sim_time; varying float h; varying float r;
 void vertex(){ h=UV.y; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*1.7+w.z*2.3); VERTEX.x+=sin(sim_time*2.2+w.x*.5+w.z*.3)*.10*h*h; NORMAL=vec3(0.,1.,0.); }
-void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(.35+.9*h); ROUGHNESS=.75; BACKLIGHT=c*.7; if(!FRONT_FACING) NORMAL=-NORMAL; }"""
+void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(.35+.9*h); ROUGHNESS=.95; SPECULAR=.1; BACKLIGHT=c*.7; if(!FRONT_FACING) NORMAL=-NORMAL; }"""
 	var mat := ShaderMaterial.new(); mat.shader = sh; var rng := RandomNumberGenerator.new(); rng.seed = 12; var mesh := st.commit()
 	for band in 5:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = 900
@@ -88,9 +89,16 @@ void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.visibility_range_end = 85.0; add_child(o)
 
 func _vent_rims(c: Course) -> void:
-	var t := TorusMesh.new(); t.inner_radius = .55; t.outer_radius = 1.25; t.rings = 18; t.ring_segments = 7
-	var mm := _mm(t, _plain(Color(.10, .10, .11), .25), c.vents.size())
-	for i in c.vents.size(): mm.set_instance_transform(i, Transform3D(World_up(c.normal(c.vents[i].x, c.vents[i].z)).scaled(Vector3(1, .7, 1)), c.vents[i]))
+	# A dark throat ringed with broken lava, so it reads as a hole in the rock
+	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); var bb := src.mesh.get_aabb(); var rng := RandomNumberGenerator.new(); rng.seed = 8
+	var mm := _mm(src.mesh, main.world.rock_mat(src, Color(.17, .17, .18), 0.0, 0.0), c.vents.size() * 9)
+	var disc := CylinderMesh.new(); disc.top_radius = .8; disc.bottom_radius = .8; disc.height = .04; disc.radial_segments = 20
+	var hole := _mm(disc, _plain(Color(.012, .012, .014), .5), c.vents.size())
+	for i in c.vents.size():
+		var u := World_up(c.normal(c.vents[i].x, c.vents[i].z)); hole.set_instance_transform(i, Transform3D(u, c.vents[i] + u.y * .10))
+		for k in 9:
+			var a := k / 9.0 * TAU + rng.randf_range(-.12, .12); var s := rng.randf_range(.55, .85) / bb.size.x; var b := u * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(.6, 1.1), s))
+			mm.set_instance_transform(i * 9 + k, Transform3D(b, c.vents[i] + u * Vector3(cos(a), .06, sin(a)) * .95 - b * bb.get_center()))
 
 static func World_up(n: Vector3) -> Basis:
 	var x := n.cross(Vector3.FORWARD).normalized(); return Basis(x, n, x.cross(n))

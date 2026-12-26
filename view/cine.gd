@@ -89,6 +89,6 @@ func draw(dt: float) -> void:
 		m.iguanas.put(Transform3D(m.along(0.0 if not hit else PI * .85, up, main.LEN * 1.05), P + Vector3(0, .03, 0)), Color(fr, .06, pt * 28.0, .2), 1.0)
 		var yaw := MatchSim.dir_yaw(v.x, v.z); var pitch := clampf(-v.y * 1.1, -.8, .9)
 		if pt > .5 and pt < .75: pitch = -.9          # wings back, talons first
-		m.hawks.put(Transform3D(m.along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), 2.5), H), Color(3.0 if pt < .42 else fmod(pt * 30.0, 16.0), 0, 0, .3), 1.0)
+		m.hawks.put(Transform3D(m.along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), 2.5), H), Color(18.0 + .98 * smoothstep(.36, .56, pt) if pt < .72 else 20.0 + fmod(pt * 30.0, 16.0), 0, 0, .3), 1.0)
 
 func _hawk_at(d: float) -> Vector3: pt += d; var h := _hawk(); pt -= d; return h

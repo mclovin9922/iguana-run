@@ -7,22 +7,23 @@ var reach: PackedFloat32Array = [13.0, 30.0, 1e9]
 var mat := ShaderMaterial.new()
 var mats: Array[ShaderMaterial] = []
 
-func setup(species: String, cap: int, p: Dictionary, has_normal := true, near_cap := 0, hero_cap := 0) -> Crowd:
+func setup(species: String, cap: int, p: Dictionary, has_normal := true, near_cap := 0, hero_cap := 0, size := 1.0) -> Crowd:
 	var d := "res://assets/creatures/" + species
 	mat.shader = load("res://shaders/creature.gdshader")
-	mat.set_shader_parameter("vat_pos", load(d + "_pos.res")); mat.set_shader_parameter("vat_nrm", load(d + "_nrm.res"))
+	if ResourceLoader.exists(d + "_pos.res"): mat.set_shader_parameter("vat_pos", load(d + "_pos.res")); mat.set_shader_parameter("vat_nrm", load(d + "_nrm.res"))
 	mat.set_shader_parameter("albedo_tex", load(d + "_albedo.jpg"))
 	if has_normal: mat.set_shader_parameter("normal_tex", load(d + "_normal.jpg"))
 	for k in p: mat.set_shader_parameter(k, p[k])
 	if ResourceLoader.exists(d + "_cavity.jpg"):
 		mat.set_shader_parameter("cavity_tex", load(d + "_cavity.jpg")); mat.set_shader_parameter("scale_tex", load("res://assets/creatures/scales.png")); mat.set_shader_parameter("sculpt", 1.0)
 	mats.append(mat)
-	if hero_cap: reach = [4.6, 13.0, 30.0, 1e9]
+	if hero_cap: reach = [4.6 * size, 13.0 * size, 30.0 * size, 1e9]
 	for s in ["_hero.res", "_mesh.res", "_lod.res", "_far.res"]:
 		var hero: bool = s == "_hero.res"
 		if hero and not hero_cap or not ResourceLoader.exists(d + s): continue
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = load(d + s)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.use_colors = true; mm.mesh = load(d + s)
 		mm.instance_count = hero_cap if hero else near_cap if near_cap and s == "_mesh.res" else cap; tiers.append(mm); n.append(0)
+		for i in mm.instance_count: mm.set_instance_color(i, Color.WHITE)   # without these the browser renderer reads vertex colours as zero
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
 		if hero: var hm: ShaderMaterial = mat.duplicate(); hm.shader = load("res://shaders/creature_hero.gdshader"); mats.append(hm); mi.material_override = hm
 		if s == "_far.res": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

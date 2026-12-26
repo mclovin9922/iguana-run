@@ -10,6 +10,8 @@ uniform float sculpt = 0.0;     // 1 when the species has cavity and scale maps
 uniform float scale_n = 10.0;
 uniform float near_fade = 0.0;  // metres: big animals dissolve rather than fill the lens
 uniform int rows = 1;
+uniform float still = 0.0;      // 1: a rigid scan, drawn from its own vertices, no baked animation
+uniform float nfix = 0.0;       // 1: hero vertices carry their own normal, relative to the light mesh
 uniform float wave_k = 7.0;
 uniform float wave_vertical = 0.0;
 uniform float wave_head = 0.0;
@@ -34,19 +36,29 @@ void vertex() {
 	int f = int(INSTANCE_CUSTOM.x); float k = fract(INSTANCE_CUSTOM.x);
 	horn = 0.0;
 #ifdef HERO
+	vec3 v = vec3(0.0); vec3 n = vec3(0.0);
+	if (still > 0.5) { v = VERTEX; n = NORMAL; } else {
 	// A point on the light mesh plus a push along its normal
-	vec3 bw = vec3(CUSTOM1.xy, 1.0 - CUSTOM1.x - CUSTOM1.y); vec3 v = vec3(0.0); vec3 n = vec3(0.0);
+	vec3 bw = vec3(CUSTOM1.xy, 1.0 - CUSTOM1.x - CUSTOM1.y); vec3 bn = nfix > 0.5 ? clamp(bw, 0.0, 1.0) : bw; vec3 c0 = vec3(0.0); vec3 c1 = vec3(0.0);
 	for (int c = 0; c < 3; c++) {
 		vec3 p0; vec3 q0; vec3 p1; vec3 q1; fetch(CUSTOM0[c], f, p0, q0); fetch(CUSTOM0[c], f + 1, p1, q1);
-		v += bw[c] * mix(p0, p1, k); n += bw[c] * mix(q0, q1, k);
+		v += bw[c] * mix(p0, p1, k); n += bn[c] * (mix(q0, q1, k) * 2.0 - 1.0);
+		if (c == 0) c0 = mix(p0, p1, k); else if (c == 1) c1 = mix(p0, p1, k);
 	}
-	n = normalize(n * 2.0 - 1.0); v += n * CUSTOM0.w;
-	if (CUSTOM1.w > 0.5) { horn = clamp(CUSTOM1.w - 1.0, 0.001, 1.0); n = normalize(n * 0.35 + vec3(CUSTOM1.z, 0.0, 0.0)); }
+	n = normalize(n); v += n * CUSTOM0.w;
+	if (nfix > 0.5) {
+		vec3 t1 = c1 - c0; t1 = normalize(t1 - n * dot(t1, n) + vec3(1e-6)); vec3 t2 = cross(n, t1);
+		n = normalize(n + (t1 * CUSTOM1.z + t2 * CUSTOM1.w / 0.49) * 1.5);
+	} else if (CUSTOM1.w > 0.5) { horn = clamp(CUSTOM1.w - 1.0, 0.001, 1.0); n = normalize(n * 0.35 + vec3(CUSTOM1.z, 0.0, 0.0)); }
+	}
 #else
+	vec3 v = VERTEX; vec3 n = NORMAL;
+	if (still < 0.5) {
 	ivec2 b = ivec2(int(UV2.x + 0.5), int(UV2.y + 0.5));
 	ivec2 i0 = b + ivec2(0, f * rows); ivec2 i1 = b + ivec2(0, (f + 1) * rows);
-	vec3 v = mix(texelFetch(vat_pos, i0, 0).xyz, texelFetch(vat_pos, i1, 0).xyz, k);
-	vec3 n = mix(texelFetch(vat_nrm, i0, 0).xyz, texelFetch(vat_nrm, i1, 0).xyz, k) * 2.0 - 1.0;
+	v = mix(texelFetch(vat_pos, i0, 0).xyz, texelFetch(vat_pos, i1, 0).xyz, k);
+	n = mix(texelFetch(vat_nrm, i0, 0).xyz, texelFetch(vat_nrm, i1, 0).xyz, k) * 2.0 - 1.0;
+	}
 #endif
 	if (INSTANCE_CUSTOM.y < -0.5) {    // limp: folded at the hips by angles from Phys
 		float ea = -INSTANCE_CUSTOM.y - 1.0; float eb = INSTANCE_CUSTOM.z - 1.0; float j = v.z - 0.0;
@@ -73,7 +85,7 @@ void fragment() {
 	float l = dot(a, vec3(0.3, 0.59, 0.11));
 	a = mix(a, vec3(l), desat);
 	a = pow(a, vec3(contrast)) * mix(tint, tint_b, vary);
-	a = mix(a, a * 1.6 + 0.02, belly * smoothstep(0.0, -0.7, obj_y));
+	a = mix(a, a * 1.6 + 0.02, belly * smoothstep(0.0, -0.7, FRONT_FACING ? obj_y : -obj_y));
 	if (near_fade > 0.0 && length(vpos) < near_fade * (0.55 + 0.45 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))))) discard;
 	// Cotangent frame, so no baked tangents are needed
 	vec3 N = normalize(NORMAL);

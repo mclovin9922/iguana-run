@@ -9,7 +9,8 @@ Built in Godot 4.8. Currently one human plus 99 bots; online lobbies are not bui
 ## Run
 
 - Open the folder in Godot 4.8 and press play.
-- Web build: `godot --headless --path . --export-release Web build/web/index.html`
+- Web build: `godot --headless --path . --export-release Web build/web/index.html && python3 tools/split_pack.py`
+  (the second step lets a browser download only the texture format it can use)
 - iOS: the `iOS` export preset has a placeholder team ID and has never been exported or run.
 
 ## Controls
@@ -44,14 +45,14 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 | Used as | Model | Author |
 |---|---|---|
 | Iguana | Rebuilt on our own mesh and rig from the scan [Spiny-tailed Iguana](https://sketchfab.com/3d-models/none-a0c89ae010d044e0b1d4a6ae3ceafd12) | RISDNaturelab |
-| Hawk | [White Eagle Animation Fast Fly](https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3) | GremorySaiyan |
+| Hawk | Our own model, built feather by feather in `tools/pipeline/hawk.py` | - |
 | Shark | [Indonesian Whaler Shark](https://sketchfab.com/3d-models/c8c0853a047e4fefa0ce98be353bcf6a) (CC0 scan) | ffishAsia-and-floraZia |
 | Moray | [Brutal Moray, Gymnothorax kidako](https://sketchfab.com/3d-models/f7b2e7e06e454392bf7d7ab739658d57) (CC0 scan) | ffishAsia-and-floraZia |
 | Bow hunter | [Cult Member](https://sketchfab.com/3d-models/0de7496d24ff4bef81a6937005ce34c1) | DivyeSh.PanchAl |
-| Snake | [Snake Animate](https://sketchfab.com/3d-models/b386cde691a5419b847b2730ac652371) | yaman.serhan |
-| Sea lion | [Seal for my underwater scene](https://sketchfab.com/3d-models/dbbd4acc6cff45aca9821cf65ea06a90) | annclid |
+| Snake | Our own model, `tools/pipeline/racer.py` | - |
+| Sea lion | Our own model, `tools/pipeline/sealion.py` | - |
 
-Sky, ground, rocks and driftwood: Poly Haven (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
+Sky, ground, cliffs, rocks and driftwood: Poly Haven scans (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
 Effects are synthesised for this game. Music was generated with ACE-Step 1.5 (MIT licensed).
 The screams are real people, recorded and released as CC0 on Freesound, taken from the FSD50K set:
 ids 257691, 243376, 149825, 178313, 132828, 391362, 131709, 396799, 243380, 249791, 345450, 343965, 203594,

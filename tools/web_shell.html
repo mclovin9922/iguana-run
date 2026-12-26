@@ -18,18 +18,36 @@ $GODOT_HEAD_INCLUDE
 </head>
 <body>
 <canvas id="canvas">This game needs a browser with canvas support.</canvas>
-<div id="load"><b>Iguana Run</b><div id="bar"><i></i></div><div id="msg">Burying the eggs</div><small>Models (CC BY, modified): RISDNaturelab, GremorySaiyan, yaman.serhan, annclid, DivyeSh.PanchAl. Scans (CC0): ffishAsia, Poly Haven.</small></div>
+<div id="load"><b>Iguana Run</b><div id="bar"><i></i></div><div id="msg">Burying the eggs</div><small>Models (CC BY, modified): RISDNaturelab, DivyeSh.PanchAl. Scans (CC0): ffishAsia, Poly Haven.</small></div>
 <script src="$GODOT_URL"></script>
 <script>
 {
 const cfg=$GODOT_CONFIG,load=document.getElementById('load'),msg=document.getElementById('msg'),bar=document.querySelector('#bar i');
 const fail=e=>{load.style.opacity=1;load.hidden=false;msg.textContent='Could not start: '+(e&&e.message||e)};
-// Known sizes, since servers may compress and hide the total
-const sizes=Object.values(cfg.fileSizes||{}).reduce((a,b)=>a+b,0);
+// tools/split_pack.py cuts the pack in two: the shared part, and textures for this device's graphics chip
+const size=/*SIZES*/null,ext=(document.createElement('canvas').getContext('webgl2')||{getSupportedExtensions:()=>[]}).getSupportedExtensions()||[];
+const desk=ext.includes('WEBGL_compressed_texture_s3tc')&&ext.includes('WEBGL_compressed_texture_s3tc_srgb'),kind=desk?'s3tc':'etc2';
+if(!desk&&window.WebGL2RenderingContext){ // half-supported: keep the engine from asking for the textures we did not fetch
+ const g=WebGL2RenderingContext.prototype,l=g.getSupportedExtensions,e=g.getExtension;
+ g.getSupportedExtensions=function(){return(l.call(this)||[]).filter(x=>!x.includes('s3tc'))};g.getExtension=function(x){return x.includes('s3tc')?null:e.call(this,x)};
+}
+const total=size.pck+size[kind]+size.wasm,got={};
+const show=()=>{const n=Math.min(total,Object.values(got).reduce((a,b)=>a+b,0));bar.style.width=n/total*100+'%';msg.textContent=n<total?Math.round(n/1e6)+' of '+Math.round(total/1e6)+' MB':'Hatching'};
+const pack=new Uint8Array(size.pck+size[kind]);
+const part=async(name,at,len)=>{
+ for(let tries=0;;tries++)try{
+  const r=await fetch(name);if(!r.ok)throw Error(name+' '+r.status);
+  let n=0;const rd=r.body.getReader();for(;;){const {done,value}=await rd.read();if(done)break;if(n+value.length>len)throw Error(name+' has the wrong size');pack.set(value,at+n);n+=value.length;got[name]=n;show()}
+  if(n!==len)throw Error(name+' was cut short');return;
+ }catch(e){if(tries>1)throw e;await new Promise(f=>setTimeout(f,800))}
+};
 const missing=Engine.getMissingFeatures({threads:$GODOT_THREADS_ENABLED});
 if(missing.length)fail(missing.join(', '));
-else new Engine(cfg).startGame({onProgress:(n,t)=>{const k=Math.min(1,n/(t||sizes));bar.style.width=k*100+'%';msg.textContent=k<1?Math.round(n/1e6)+' of '+Math.round((t||sizes)/1e6)+' MB':'Hatching'}})
- .then(()=>{load.style.opacity=0;load.style.pointerEvents='none';setTimeout(()=>load.remove(),700)},fail);
+else{const game=new Engine({...cfg,onProgress:n=>{got.wasm=n;show()}});
+ Promise.all([game.init(cfg.executable),part('index.pck',0,size.pck),part('index.'+kind+'.pck',size.pck,size[kind])])
+ .then(()=>game.preloadFile(pack.buffer,'index.pck')).then(()=>game.start({args:['--main-pack','index.pck',...(cfg.args||[])]}))
+ .then(()=>{load.style.opacity=0;load.style.pointerEvents='none';setTimeout(()=>load.remove(),700)}).catch(fail);
+}
 }
 </script>
 </body>

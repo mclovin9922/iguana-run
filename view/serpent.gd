@@ -19,13 +19,13 @@ const STEP := .11
 const HEAD := .28          # stiff length behind the snout
 var L := 4.0
 var weave := .17
-var mesh_mm: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new()]
+var mesh_mm: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new(), MultiMesh.new()]
 var mat := ShaderMaterial.new()
 var img: Image
 var tex: ImageTexture
 var data := PackedFloat32Array()
 var rows := 0
-var n := [0, 0]
+var n := [0, 0, 0]
 var used := 0
 
 func setup(species: String, cap: int, length: float, p: Dictionary) -> Serpent:
@@ -33,16 +33,17 @@ func setup(species: String, cap: int, length: float, p: Dictionary) -> Serpent:
 	img = Image.create_from_data(N, cap, false, Image.FORMAT_RGBAF, data.to_byte_array()); tex = ImageTexture.create_from_image(img)
 	var d := "res://assets/creatures/" + species
 	mat.shader = load("res://shaders/serpent.gdshader")
-	mat.set_shader_parameter("spine", tex); mat.set_shader_parameter("points", float(N)); mat.set_shader_parameter("len", L); mat.set_shader_parameter("albedo_tex", load(d + "_albedo.jpg"))
+	mat.set_shader_parameter("spine", tex); mat.set_shader_parameter("points", float(N)); mat.set_shader_parameter("len", L); if ResourceLoader.exists(d + "_albedo.jpg"): mat.set_shader_parameter("albedo_tex", load(d + "_albedo.jpg"))
 	for k in p: mat.set_shader_parameter(k, p[k])
-	for i in 2:
+	for i in 3:
 		var mm := mesh_mm[i]
-		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = load(d + ["_mesh.res", "_lod.res"][i]); mm.instance_count = cap
+		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.use_colors = true; mm.mesh = load(d + ["_hero.res", "_mesh.res", "_lod.res"][i]); mm.instance_count = cap
+		for j in cap: mm.set_instance_color(j, Color.WHITE)   # see Crowd
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
 		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi)
 	return self
 
-func begin() -> void: n = [0, 0]; used = 0
+func begin() -> void: n = [0, 0, 0]; used = 0
 
 ## A resting body: a loose coil, head outermost.
 static func coil(b: Body, c: Vector3, yaw: float, length: float, h: Callable) -> void:
@@ -72,7 +73,7 @@ func follow(b: Body, head: Vector3, h: Callable) -> void:
 ## Draws one body. face: unit vector the head points along.
 func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist: float, dt: float, h: Callable, free := false) -> void:
 	if used >= rows or b.trail.size() < 3: return
-	var near := 0 if dist < 15.0 else 1
+	var near := 0 if dist < 5.5 and n[0] < 3 else 1 if dist < 17.0 else 2
 	var o := used * N * 4; var snap := b.pts.size() != N
 	if snap: b.pts.resize(N)
 	var step := L / (N - 1); var tr := b.trail; var m := tr.size()
@@ -94,10 +95,10 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 			else: q = q.lerp(neck + face * (HEAD - s) - Vector3(0, (HEAD - s) * .22, 0), minf(b.rear * 2.0, 1.0))
 		if b.wrap > .01 and s < L * .80:
 			# Neck to the bite, then coils climbing back along the body
-			var a := (s - .30) * 5.2; var z := clampf((s - .30) / (L * .80), 0, 1); var c := b.prey + pf * (.58 - z * .80) + Vector3(0, .20, 0)
-			var R := .25 + .03 * sin(s * 7.0)
+			var a := (s - .30) * 5.2 + PI / 2; var z := clampf((s - .30) / (L * .80), 0, 1); var c := b.prey + pf * (.40 - z * .66) + Vector3(0, .20, 0)
+			var R := .215 + .025 * sin(s * 7.0)
 			var g := c + ps * cos(a) * R + Vector3(0, sin(a) * R, 0)
-			if s < .30: g = (b.prey + pf * .72 + Vector3(0, .36, 0)).lerp(g, s / .30)
+			if s < .30: g = (b.prey + pf * .64 + Vector3(0, .33, 0)).lerp(b.prey + pf * .40 + Vector3(0, .20 + R + .03, 0), s / .30)   # jaws on the nape
 			if not free: g.y = maxf(g.y, h.call(g.x, g.z) + .06)
 			q = q.lerp(g, b.wrap * smoothstep(L * .80, L * .60, s))
 		if not free: q.y = maxf(q.y, h.call(q.x, q.z) + .05)
@@ -107,5 +108,5 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 	mesh_mm[near].set_instance_transform(n[near], Transform3D.IDENTITY); mesh_mm[near].set_instance_custom_data(n[near], Color(used, thick, b.gape, vary)); n[near] += 1; used += 1
 
 func end() -> void:
-	for i in 2: mesh_mm[i].visible_instance_count = n[i]
+	for i in 3: mesh_mm[i].visible_instance_count = n[i]
 	if used: img.set_data(N, rows, false, Image.FORMAT_RGBAF, data.to_byte_array()); tex.update(img)

@@ -60,12 +60,12 @@ func _ready() -> void:
 	snd = Sound.new(); add_child(snd)
 	cam.fov = 70; cam.near = .06; cam.far = 1500; add_child(cam); cam.make_current()
 	iguanas = _crowd("lizard", 460, {rows = 2, wave_k = 7.5, desat = .45, contrast = 1.12, tint = Vector3(.33, .33, .345), tint_b = Vector3(.60, .47, .42), rough = .62, bump = 1.0, belly = .15}, true, 26 if world.gl else 60, 3 if world.gl else 12)
-	hawks = _crowd("hawk", 76, {rows = 2, near_fade = 1.3, tint = Vector3(.30, .20, .13), tint_b = Vector3(.50, .36, .24), contrast = 1.9, rough = .75, belly = .6})
+	hawks = _crowd("hawk", 76, {rows = 2, nfix = 1.0, near_fade = .9, tint = Vector3(1.05, 1.02, 1.0), tint_b = Vector3(1.4, 1.32, 1.24), rough = .78, belly = .2, desat = .2}, true, 20, 3 if world.gl else 8, 2.0)
 	ground_h = world.relief.floor_h
-	snakes = Serpent.new(); add_child(snakes); snakes.setup("snake", 60, 4.3, {racer = 1.0, rough = .42})
-	eels = Serpent.new(); add_child(eels); eels.setup("eel", 26, 3.6, {contrast = 1.1, tint = Vector3(1.0, .86, .62), tint_b = Vector3(1.25, 1.1, .8), rough = .3, jaw_z = 0.0, mid_y = .05})
-	sharks = _crowd("shark", 24, {rows = 3, near_fade = 1.9, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false)
-	seals = _crowd("seal", 16, {rows = 1, near_fade = 2.6, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .3, tint = Vector3(.50, .38, .29), tint_b = Vector3(.75, .58, .45), contrast = 1.15})
+	snakes = Serpent.new(); add_child(snakes); snakes.setup("snake", 60, 4.3, {racer = 1.0, rough = .42, mid_y = .02})
+	eels = Serpent.new(); add_child(eels); eels.setup("eel", 26, 3.6, {contrast = 1.1, tint = Vector3(1.0, .86, .62), tint_b = Vector3(1.25, 1.1, .8), rough = .3, jaw_z = 0.0, mid_y = .06})
+	sharks = _crowd("shark", 24, {still = 1.0, near_fade = 1.9, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false, 8, 2 if world.gl else 5, 1.7)
+	seals = _crowd("seal", 16, {rows = 2, nfix = 1.0, near_fade = 1.2, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .34, bump = 0.0, tint = Vector3(1.25, 1.2, 1.15), tint_b = Vector3(1.75, 1.6, 1.45)}, false, 6, 2 if world.gl else 5, 1.6)
 	if world.gl: for x in [iguanas, hawks, snakes, sharks, eels, seals]: (x.mat as ShaderMaterial).set_shader_parameter("glow", .05)
 	_marks(); _fish()
 	stride.resize(100); cine.main = self
@@ -80,8 +80,8 @@ func _ready() -> void:
 	_menu()
 	if demo: _demo()
 
-func _crowd(n: String, cap: int, p: Dictionary, nm := true, near := 0, hero := 0) -> Crowd:
-	var c := Crowd.new(); add_child(c); c.setup(n, cap, p, nm, near, hero); return c
+func _crowd(n: String, cap: int, p: Dictionary, nm := true, near := 0, hero := 0, size := 1.0) -> Crowd:
+	var c := Crowd.new(); add_child(c); c.setup(n, cap, p, nm, near, hero, size); return c
 
 func _herd_n() -> int: return 85 if world.gl else Herd.N
 
@@ -98,13 +98,12 @@ func _marks() -> void:
 
 func _fish() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var prof := [[-.5, .0], [-.32, .11], [-.05, .15], [.2, .09], [.36, .025], [.5, .13]]
-	for i in 5:
-		for s in [-1.0, 1.0]:
-			var a: Array = prof[i]; var b: Array = prof[i + 1]; var wa: float = a[1] * .38 * s; var wb: float = b[1] * .38 * s if i < 4 else 0.0
-			var v := [Vector3(0, a[1], a[0]), Vector3(0, b[1], b[0]), Vector3(wa, 0, a[0]), Vector3(wb, 0, b[0]), Vector3(0, -a[1], a[0]), Vector3(0, -b[1], b[0])]
-			for q in [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]:
-				st.set_normal(Vector3(s, v[q].y * 5, 0).normalized()); st.set_uv(Vector2(0, v[q].y / .15)); st.add_vertex(v[q])
+	var S := [-.5, -.47, -.40, -.28, -.12, .05, .20, .31, .37]; var H := [.004, .035, .080, .125, .150, .138, .092, .046, .030]
+	var pt := func(i: int, j: int) -> Array: var a := j / 10.0 * TAU; var n := Vector3(sin(a), cos(a) * .45, 0).normalized(); return [Vector3(sin(a) * H[i] * .36, cos(a) * H[i], S[i]), n]
+	var tri := func(v: Array) -> void: for q in v: st.set_normal(q[1]); st.set_uv(Vector2(0, q[0].y / .15)); st.add_vertex(q[0])
+	for i in 8: for j in 10: tri.call([pt.call(i, j), pt.call(i + 1, j), pt.call(i, j + 1)]); tri.call([pt.call(i, j + 1), pt.call(i + 1, j), pt.call(i + 1, j + 1)])
+	for f in [[[0, .03, .36], [0, .16, .50], [0, .02, .44]], [[0, -.03, .36], [0, .02, .44], [0, -.16, .50]], [[0, .03, .36], [0, .02, .44], [0, -.03, .36]], [[0, .13, -.20], [0, .215, -.06], [0, .14, .04]], [[0, .14, .04], [0, .215, -.06], [0, .165, .20]], [[0, .14, .04], [0, .165, .20], [0, .09, .20]], [[0, -.12, .02], [0, -.10, .18], [0, -.18, .12]], [[.045, -.03, -.24], [.12, -.08, -.10], [.05, -.07, -.18]], [[-.045, -.03, -.24], [-.12, -.08, -.10], [-.05, -.07, -.18]]]:
+		tri.call(f.map(func(v): return [Vector3(v[0], v[1], v[2]), Vector3(1, .2, 0).normalized()]))
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled; global uniform float sim_time; varying float y;
 void vertex(){ y=UV.y; VERTEX.x+=sin(sim_time*14.+VERTEX.z*6.+float(INSTANCE_ID))*.07*(VERTEX.z+.5); }
@@ -481,10 +480,10 @@ func _draw_all(al: float, dt: float) -> void:
 			MatchSim.K.SNAKE:
 				if d < 75: _snake(q, bodies[q.id], P, yaw, v, d, sd)
 			MatchSim.K.HAWK:
-				var fr := fmod(gt * 22.0 + q.id * 5, 16.0); var up := Vector3.UP
+				var fr := wing(gt * 1.35 + q.id * .31, q.id, .55 if q.st == 0 else 0.0); var up := Vector3.UP
 				var pitch := clampf(-q.vel.y * .055, -.7, 1.0)
-				if q.st == 2 and q.t > .3: fr = 3.0
-				elif q.st == 0 and fmod(gt * .3 + q.id * .37, 1.0) < .6: fr = 6.0
+				if q.st == 2: fr = 18.0 + .98 * smoothstep(.34, .06, q.t)      # stoop, then wings flung open and talons out
+				elif q.st == 3: fr = 20.0 + fmod(gt * 26.0 + q.id * 5, 16.0)
 				up = Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized()
 				hawks.put(Transform3D(along(yaw, up, 2.25), P), Color(fr, 0, 0, v), d)
 				if q.st == 2 and mk < 30:
@@ -497,7 +496,7 @@ func _draw_all(al: float, dt: float) -> void:
 				if d < 60: _eel(q, bodies[q.id], P, yaw, v, d, sd)
 			MatchSim.K.SEALION:
 				var pz := clampf(q.vel.y * .10, -.6, .6)
-				seals.put(Transform3D(along(yaw, Vector3(sin(yaw) * pz, 1, cos(yaw) * pz).normalized(), 3.6), P), Color(0, .055, gt * (6.0 if q.st == 0 else 14.0) + q.id, v), d)
+				seals.put(Transform3D(along(yaw, Vector3(sin(yaw) * pz, 1, cos(yaw) * pz).normalized(), 3.6), P), Color(fmod(gt * (9.0 if q.st == 0 else 21.0) + q.id * 3, 16.0), .022, gt * (3.5 if q.st == 0 else 8.2) + q.id, v), d)
 	mk = _draw_herd(al, mk); stage.draw(sim, al, sd)
 	if shade > 0 and me and mk < 46:        # one long pass of something overhead
 		var u := 1.0 - shade / 3.0; var A := me.pos + Vector3(lerpf(9, -9, u), 0, lerpf(5, -9, u)); A.y = course.height(A.x, A.z) + .24
@@ -521,7 +520,7 @@ func _draw_all(al: float, dt: float) -> void:
 	for i in 34:
 		var a := gt * (.10 + .02 * (i % 5)) + i * 1.7; var R := 26.0 + (i * 13) % 60
 		var P := Vector3(cos(a) * R, 17.0 + (i * 7) % 19 + sin(gt * .5 + i) * 2, minf(c.z, 0) - 45.0 + sin(a) * R)
-		hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(6.0 if (i + int(gt * .4)) % 3 else fmod(gt * 18.0 + i, 16.0), 0, 0, fmod(i * .3, .98)), 99.0)
+		hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(wing(gt * 1.1 + i * .37, i, .7), 0, 0, fmod(i * .3, .98)), 99.0)
 	for x in [iguanas, hawks, snakes, sharks, eels, seals]: x.end()
 	if world.gl: _shadows(al)
 	if -c.z > Course.SHORE - 30:
@@ -530,6 +529,10 @@ func _draw_all(al: float, dt: float) -> void:
 			var C := Vector3(sin(s * 2.4) * 24.0, -2.6 - s % 3, -(Course.SHORE + 20.0 + s * 25.0)) + Vector3(cos(a) * 9, sin(a * 1.3) * .8, sin(a) * 6)
 			var o := Vector3(sin(i * 2.1) * 1.5, sin(i * 3.7) * .9, cos(i * 1.7) * 1.8)
 			fish.set_instance_transform(i, Transform3D(along(-a + PI + sin(gt + i) * .15, Vector3.UP, .34), C + o + Vector3(0, sin(gt * 2 + i) * .1, 0)))
+
+## Wingbeats, with glides in between that always start and end on a level wing.
+static func wing(beats: float, id: int, lazy: float) -> float:
+	return 17.0 if hash(int(beats / 2.0) * 31 + id) % 100 < lazy * 100.0 else fmod(beats, 1.0) * 16.0
 
 ## A body nobody is driving any more.
 func _limp(who: Object, P: Vector3, yaw: float, v: Vector3, vary: float) -> void:
@@ -559,7 +562,7 @@ func _draw_herd(al: float, mk: int) -> int:
 		var s: Herd.Strike = sim.herd.strikes[i]
 		if s.t < 0: continue
 		var P := s.prev.lerp(s.pos, al); var v := (s.pos - s.prev).normalized(); var yaw := atan2(-v.x, -v.z); var dive := s.t < Herd.DIVE; var pitch := clampf(-v.y * 1.1, -.8, 1.0)
-		hawks.put(Transform3D(along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), 2.25), P), Color(3.0 if dive and s.t < .75 else fmod(gt * 26.0 + i, 16.0), 0, 0, fmod(i * .3, .98)), P.distance_to(cam_pos))
+		hawks.put(Transform3D(along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), 2.25), P), Color(18.0 + .98 * smoothstep(.66, .97, s.t / Herd.DIVE) if dive else 20.0 + fmod(gt * 26.0 + i, 16.0), 0, 0, fmod(i * .3, .98)), P.distance_to(cam_pos))
 		if dive and mk < 46: marks.set_instance_transform(mk, Transform3D(along(0, course.normal(s.aim.x, s.aim.z), lerpf(2.6, 1.1, s.t / Herd.DIVE)), s.aim + Vector3(0, .22, 0))); marks.set_instance_color(mk, Color(0, 0, 0, .3 + .7 * s.t)); mk += 1
 	return mk
 
@@ -627,6 +630,7 @@ func _demo() -> void:
 	if demo.shot == "arrow": _demo_arrow(); return
 	if demo.shot == "face": _demo_face(); return
 	if demo.shot == "event": _demo_event(); return
+	if demo.shot == "fly": _demo_fly(); return
 	var want_state := {hawk = MatchSim.K.HAWK, snake = MatchSim.K.SNAKE}
 	while sim.time < at:
 		if demo.shot == "under": me.breath = 1.0; me.bdive = true; me.think = 1.0 if sim.time > at - 1.5 else me.think
@@ -643,6 +647,7 @@ func _demo() -> void:
 	RenderingServer.render_loop_enabled = true
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	if demo.has("load"): print("LOAD ", demo.shot, " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " video MB ", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6)
 	get_viewport().get_texture().get_image().save_png(demo.get("out", "user://shot.png")); get_tree().quit()
 
 
@@ -670,16 +675,26 @@ func _demo_attack() -> void:
 	while n < ts.size() and sim.time < 100:
 		if kind in [2, 3, 4] and sim.time < 1.0 and me.st == MatchSim.S.RUN: me.pos = Vector3(0, 0, -(Course.ISLE_A + 13.0)); me.prev = me.pos
 		if kind in [2, 3, 4]: me.hp = 1.0
+		if kind == 3 and t0 < 0 and sim.time > 1.5:
+			for q in sim.preds: if q.kind == kind and q.st == 0: me.st = MatchSim.S.SWIM; me.pos = q.home + Vector3(1.2, 1.3, 1.6); me.prev = me.pos; q.t = 0; break
 		sim.step(); _events(); fx.t = sim.time; gt = sim.time; rate = 1.0; slow_t = 0
 		if me.st != MatchSim.S.NEST and g != G.PLAY and g != G.DEAD: g = G.PLAY; since = 9
 		if me.st == MatchSim.S.HELD: me.struggle = 0
 		me.bfreeze = 0; me.bleap = false
 		for q in sim.preds:
 			if q.target == me and q.kind != kind and t0 < 0: q.target = null; q.st = 0 if q.kind != MatchSim.K.HAWK else 3; q.t = 2.0
-			if q.target == me and q.kind == kind and q.st == (3 if kind == 0 else 1 if kind in [2, 4] else 2) and t0 < 0: t0 = sim.time
+			if q.target == me and q.kind == kind and q.st == (3 if kind == 0 else 1 if kind in [2, 3, 4] else 2) and t0 < 0: t0 = sim.time
 		_dread(MatchSim.DT); _camera(1.0, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		if t0 > 0 and sim.time - t0 >= float(ts[n]): await _snap(n); n += 1
 	get_tree().quit()
+
+## The course itself: --shot=fly --p=<progress> --x= --h=<height above ground> --yaw=<degrees> --pitch=
+func _demo_fly() -> void:
+	me.st = MatchSim.S.RUN; me.pos = Vector3(0, -50, 0); sim.herd = null; g = G.PLAY; hud.visible = false; var x := float(demo.get("x", "0")); var z := -float(demo.get("p", "20"))
+	cam_pos = Vector3(x, course.height(x, z) + float(demo.get("h", "1.2")), z); cam.position = cam_pos; cam.rotation = Vector3(deg_to_rad(float(demo.get("pitch", "0"))), deg_to_rad(float(demo.get("yaw", "0"))), 0); _draw_all(1.0, .03); cam.position = cam_pos
+	for i in 40: world.update(cam, sim.time, .05)
+	RenderingServer.render_loop_enabled = true; await get_tree().process_frame; await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(demo.get("out", "user://shot.png")); get_tree().quit()
 
 ## Portrait of the hero lizard on the sand, for judging the model: --shot=face --view=0..2
 func _demo_face() -> void:

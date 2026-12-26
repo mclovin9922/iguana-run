@@ -11,6 +11,7 @@ var terra_mat: ShaderMaterial
 var water: MeshInstance3D
 var rays: MultiMeshInstance3D
 var under_k := 0.0
+var ground: PackedFloat32Array   # the drawn heights: as the course has them, but kept low where a cliff stands
 var gl := false              # browser renderer: no shadow maps, the ground shader draws shadows
 var ground_mats: Array[ShaderMaterial] = []
 var sun_e := 2.5
@@ -23,9 +24,10 @@ const ROCKS := ["namaqualand_boulder_04", "coast_rocks_05", "namaqualand_boulder
 func build(c: Course) -> void:
 	course = c
 	gl = RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, c.heights.to_byte_array()))
-	var grid := Vector4(Course.X0, Course.P0, Course.CELL, 16.0)
 	if gl: sun_e = 1.55; amb_e = 1.0
+	_cliffs()
+	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, ground.to_byte_array()))
+	var grid := Vector4(Course.X0, Course.P0, Course.CELL, 16.0)
 	_light()
 	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); _ground(tm)
 	_terrain(tm)
@@ -113,7 +115,7 @@ func _terrain(mat: Material) -> void:
 	for c0 in range(0, Course.NP - 1, step):
 		var c1 := mini(c0 + step, Course.NP - 1)
 		var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array()
-		var h := course.heights; var nx := Course.NX
+		var h := ground; var nx := Course.NX
 		for j in range(c0, c1 + 1):
 			for i in nx:
 				var k := j * nx + i
@@ -155,22 +157,48 @@ static func first_mesh(path: String) -> MeshInstance3D:
 	var n: Node = load(path).instantiate()
 	return n.find_children("*", "MeshInstance3D", true, false)[0] if not n is MeshInstance3D else n
 
+## The scan's own maps, darkened to Galapagos basalt, in the rock shader.
+func rock_mat(src: MeshInstance3D, tint: Color, foot := .10, dust := .5) -> ShaderMaterial:
+	var o: StandardMaterial3D = src.mesh.surface_get_material(0); var m := ShaderMaterial.new(); m.shader = load("res://shaders/rock.gdshader"); var bb := src.mesh.get_aabb()
+	var q := {base_tex = o.albedo_texture, nor_tex = o.normal_texture, grain = load(E + "lava.jpg"), grain_n = load(E + "lava_n.jpg"), noise = load(E + "foam.jpg"), tint = Vector3(tint.r, tint.g, tint.b) * (1.5 if gl else 1.0), foot = foot, dust = dust, y0 = bb.position.y, y1 = bb.end.y}
+	for k in q: m.set_shader_parameter(k, q[k])
+	return m
+
+## Rocks are separate nodes, not batches, so each keeps full detail only while it is close.
+func _solid(mesh: Mesh, mat: Material, x: Transform3D, far := 0.0) -> void:
+	var o := MeshInstance3D.new(); o.mesh = mesh; o.material_override = mat; o.transform = x; o.visibility_range_end = far; o.lod_bias = .7 if gl else 1.2; add_child(o)
+
 func _rocks() -> void:
 	for kind in ROCKS.size():
-		var src := first_mesh("res://assets/rocks/%s.glb" % ROCKS[kind])
-		var bb := src.mesh.get_aabb()
-		var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
-		mat.albedo_color = [Color(.17, .165, .165), Color(.13, .14, .155), Color(.15, .15, .15), Color(.16, .16, .16), Color(.12, .12, .125)][kind]
-		if gl: mat.albedo_color = mat.albedo_color * 1.7
-		mat.metallic_specular = .35
-		var mine := course.rocks.filter(func(r): return r.kind == kind)
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = src.mesh; mm.instance_count = mine.size()
-		for i in mine.size():
-			var r: Course.Rock = mine[i]
-			var s := Vector3(2.15 * r.r / bb.size.x, 1.25 * r.h / bb.size.y, 2.15 * r.r / bb.size.z)
-			var b := Basis(Vector3.UP, r.yaw) * Basis().scaled(s)
-			mm.set_instance_transform(i, Transform3D(b, r.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .06, bb.get_center().z)))
-		_mmi(mm, mat)
+		var src := first_mesh("res://assets/rocks/%s.glb" % ROCKS[kind]); var bb := src.mesh.get_aabb()
+		var mat := rock_mat(src, [Color(.24, .235, .235), Color(.19, .195, .21), Color(.21, .21, .21), Color(.22, .22, .22), Color(.17, .17, .18)][kind])
+		for r: Course.Rock in course.rocks:
+			if r.kind != kind: continue
+			var s := Vector3(2.15 * r.r / bb.size.x, 1.25 * r.h / bb.size.y, 2.15 * r.r / bb.size.z); var b := Basis(Vector3.UP, r.yaw) * Basis().scaled(s)
+			_solid(src.mesh, mat, Transform3D(b, r.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .06, bb.get_center().z)))
+
+## Scanned sea cliffs down both sides, left open round the hunter's ledges.
+func _cliffs() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 21
+	var src := [first_mesh("res://assets/rocks/coastal_cliff_02.glb"), first_mesh("res://assets/rocks/namaqualand_cliff_02.glb")]
+	var mats := [rock_mat(src[0], Color(.40, .38, .36), .07, .7), rock_mat(src[1], Color(.36, .345, .33), .07, .7)]
+	for m in mats: m.set_shader_parameter("grain_scale", .22)
+	ground = course.heights.duplicate(); var low := PackedFloat32Array(); low.resize(Course.NP * 2)
+	for side in [-1.0, 1.0]:
+		var p := -52.0; var i := 0 if side < 0 else 1
+		while p < 735.0:
+			var k := i % 2; i += 1; var bb: AABB = src[k].mesh.get_aabb(); var s: float = [1.95, 2.75][k] * rng.randf_range(.92, 1.12); var len_ := bb.size.x * s; var mid := p + len_ * .46
+			if course.stands.any(func(q): return signf(q.x) == side and absf(-q.z - mid) < len_ * .5 + 7.0): p += 4.0; continue
+			p += len_ * .86
+			var y := 1e9
+			for q in 13: y = minf(y, course.height(side * 45.0, -mid + len_ * (q / 12.0 - .5)))
+			y -= 1.4
+			var b := Basis(Vector3.UP, -side * PI / 2 + rng.randf_range(-.07, .07)) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.25), s))
+			_solid(src[k].mesh, mats[k], Transform3D(b, Vector3(side * [46.6, 45.2][k], y, -mid) - b * Vector3(bb.get_center().x, bb.position.y, bb.end.z)))
+			for j in Course.NP: var d := absf(Course.P0 + j * Course.CELL - mid) - len_ * .5; low[j * 2 + int(side > 0)] = maxf(low[j * 2 + int(side > 0)], smoothstep(1.0, -3.0, d))
+	for j in Course.NP: for i in Course.NX:
+		var x := Course.X0 + i * Course.CELL; var w := smoothstep(43.0, 46.0, absf(x)) * low[j * 2 + int(x > 0)]
+		if w > 0.0: var k := j * Course.NX + i; ground[k] = lerpf(ground[k], minf(ground[k], course.height(signf(x) * 44.0, -(Course.P0 + j * Course.CELL)) + maxf(0, absf(x) - 49.0) * 1.3), w)
 
 func _mmi(mm: MultiMesh, mat: Material, shadow := true) -> MultiMeshInstance3D:
 	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat
@@ -241,21 +269,20 @@ func _reef() -> void:
 	# Kelp and sea fans on the channel floors
 	var rng := RandomNumberGenerator.new(); rng.seed = 8
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for blade in 5:
-		var a := blade * 1.26; var d := Vector3(cos(a), 0, sin(a)); var hgt := .7 + .3 * fmod(blade * .61, 1.0)
-		for s in 6:
-			var y0 := s / 6.0; var y1 := (s + 1) / 6.0
-			var w0 := .07 * (1.0 - y0 * .75); var w1 := .07 * (1.0 - y1 * .75); if s == 5: w1 = .004
-			var side := Vector3(-d.z, 0, d.x)
-			var p0 := d * y0 * y0 * .3 + Vector3(0, y0 * hgt, 0); var p1 := d * y1 * y1 * .3 + Vector3(0, y1 * hgt, 0)
-			for v in [[p0 - side * w0, y0], [p1 - side * w1, y1], [p0 + side * w0, y0], [p0 + side * w0, y0], [p1 - side * w1, y1], [p1 + side * w1, y1]]:
-				st.set_normal((d * .5 + Vector3.UP).normalized()); st.set_uv(Vector2(0, v[1])); st.add_vertex(v[0])
+	for blade in 9:                          # ruffled ribbons round a holdfast
+		var a := blade * 2.4; var d := Vector3(cos(a), 0, sin(a)); var side := Vector3(-d.z, 0, d.x); var hgt := .45 + .55 * fmod(blade * .61, 1.0); var V: Array = []
+		for s in 13:
+			var u := s / 12.0; var w := .085 * sin(PI * pow(u * .92 + .06, .6)) * (.7 + .5 * hgt); var c := d * (.03 + u * u * .34 * (1.2 - hgt)) + Vector3(0, u * hgt, 0) + side * sin(u * 5.0 + blade) * .035
+			for q in [-1.0, 0.0, 1.0]: V.append([c + side * w * q + d * (sin(u * 19.0 + q * 1.9 + blade) * .028 * absf(q)), u, (d + side * q * .6 + Vector3(0, .5, 0)).normalized()])
+		for s in 12: for q in 2:
+			var k := s * 3 + q
+			for v in [k, k + 3, k + 1, k + 1, k + 3, k + 4]: st.set_normal(V[v][2]); st.set_uv(Vector2(absf(v % 3 - 1.0), V[v][1])); st.add_vertex(V[v][0])
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled;
-global uniform float sim_time; varying float h; varying float r;
-void vertex(){ h=UV.y; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*3.7+w.z*1.3);
+global uniform float sim_time; varying float h; varying float r; varying float e;
+void vertex(){ h=UV.y; e=UV.x; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*3.7+w.z*1.3);
 float s=sin(sim_time*1.1+w.x*.4+w.z*.3+h*2.5)*.22*h*h; VERTEX.x+=s; VERTEX.z+=s*.6; }
-void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=c*(.35+h); EMISSION=c*h*.5; ROUGHNESS=.6; }"""
+void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=c*(.35+h)*(1.25-.45*(1.-e)); BACKLIGHT=c*.8; EMISSION=c*h*.5; ROUGHNESS=.6; }"""
 	var mat := ShaderMaterial.new(); mat.shader = sh
 	for band in 3:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = st.commit(); mm.instance_count = 260
@@ -265,6 +292,10 @@ void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=c*(.3
 			var s := rng.randf_range(.8, 2.6) if y < -2.4 else 0.001
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - .05, -p)))
 		_mmi(mm, mat, false).visibility_range_end = 60.0
+	var src := first_mesh("res://assets/rocks/coast_land_rocks_02.glb"); var bb := src.mesh.get_aabb(); var rm := rock_mat(src, Color(.42, .44, .36), 0.0, 0.0)   # outcrops on the channel floor
+	for i in 34:
+		var p := rng.randf_range(Course.SHORE + 6, Course.ROCK - 8); var x := rng.randf_range(-44, 44); var y := course.height(x, -p); var s := rng.randf_range(.45, 1.05)
+		if y < -2.6: var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 1.3, s)); _solid(src.mesh, rm, Transform3D(b, Vector3(x, y - .25, -p) - b * Vector3(bb.get_center().x, bb.position.y, bb.get_center().z)), 55.0)
 
 func _rays() -> void:
 	var q := QuadMesh.new(); q.size = Vector2(1, 1); q.center_offset = Vector3(0, -.5, 0)

@@ -47,7 +47,7 @@ func shell(p: Vector3, k: float, col := SAND) -> void:
 	for i in 9: puff(p + rnd(.5), rnd(3.0) + Vector3(0, 2.5, 0), Color(1.0, .50 + rng.randf() * .32, .14), rng.randf_range(.8, 1.7) * k, rng.randf_range(.12, .30), -2.0, 1.6, 0)
 	for i in 16: puff(p, rnd(11.0) + Vector3(0, 5.0, 0), Color(1.0, .58, .18), rng.randf_range(.05, .11), rng.randf_range(.4, 1.0), 13.0, 0.0, 1)
 	mortar(p, k, col)
-	for i in 12: puff(p + rnd(.9), Vector3(rng.randf_range(-.6, .9), rng.randf_range(2.0, 5.5), rng.randf_range(-.6, .6)), Color(.15, .135, .12) * rng.randf_range(.7, 1.5), rng.randf_range(1.0, 1.9) * k, rng.randf_range(1.5, 2.4), -1.2, 2.2, 0)
+	for i in 12: puff(p + rnd(.9), Vector3(rng.randf_range(-.6, .9), rng.randf_range(2.0, 5.5), rng.randf_range(-.6, .6)), Color(.30, .27, .235) * rng.randf_range(.75, 1.4), rng.randf_range(1.0, 1.9) * k, rng.randf_range(1.5, 2.4), -1.2, 2.2, 0)
 
 func splash(p: Vector3, n: int, pow_: float) -> void:
 	for k in n:

@@ -2,18 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcby6j0n77854"
-path.s3tc="res://.godot/imported/seal_normal.jpg-052ff2c0705b70827552ee73a92b9292.s3tc.ctex"
-path.etc2="res://.godot/imported/seal_normal.jpg-052ff2c0705b70827552ee73a92b9292.etc2.ctex"
+uid="uid://0l62s7pnrxop"
+path.s3tc="res://.godot/imported/namaqualand_cliff_02_namaqualand_cliff_02_nor_gl.jpg-bce754757933ef81d9c1f05df653c898.s3tc.ctex"
+path.etc2="res://.godot/imported/namaqualand_cliff_02_namaqualand_cliff_02_nor_gl.jpg-bce754757933ef81d9c1f05df653c898.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
+generator_parameters={
+"md5": "ee8983c87d7aabe32d253f473136804a"
+}
 
 [deps]
 
-source_file="res://assets/creatures/seal_normal.jpg"
-dest_files=["res://.godot/imported/seal_normal.jpg-052ff2c0705b70827552ee73a92b9292.s3tc.ctex", "res://.godot/imported/seal_normal.jpg-052ff2c0705b70827552ee73a92b9292.etc2.ctex"]
+source_file="res://assets/rocks/namaqualand_cliff_02_namaqualand_cliff_02_nor_gl.jpg"
+dest_files=["res://.godot/imported/namaqualand_cliff_02_namaqualand_cliff_02_nor_gl.jpg-bce754757933ef81d9c1f05df653c898.s3tc.ctex", "res://.godot/imported/namaqualand_cliff_02_namaqualand_cliff_02_nor_gl.jpg-bce754757933ef81d9c1f05df653c898.etc2.ctex"]
 
 [params]
 
@@ -41,5 +44,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=512
-detect_3d/compress_to=0
+process/size_limit=0
+detect_3d/compress_to=1

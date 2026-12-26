@@ -15,10 +15,12 @@ var on := true
 var lp := AudioEffectLowPassFilter.new()
 var cut := 20000.0
 var level := 0.0
+var gone := 0.0               # seconds the score stays silent
 var deaf := 0.0               # ears ringing after a close blast
 
-const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "draw", "loose", "vent", "crack", "menace"]
-const LINES := {nooo = 3, caught = 3, run = 5, snake = 3, swim = 3, ow = 2, win = 2, arrow = 2, bump = 1, shark = 1}
+const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "draw", "loose", "vent", "crack", "menace", "whistle"]
+# Real people, recorded screaming (see README)
+const LINES := {taken = 6, caught = 7, grief = 4, panic = 4, hurt = 4}
 
 func _ready() -> void:
 	var web := OS.has_feature("web")
@@ -32,6 +34,7 @@ func _ready() -> void:
 			var f := "res://assets/audio/vo/%s%d.ogg" % [n, i]
 			if ResourceLoader.exists(f): lines[n].append(load(f))
 	for n in ["surf", "wind", "under", "scurry", "pulse", "slide"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Master")
+	beds["breath"] = _p2("res://assets/audio/vo/breath0.ogg", "Master")
 	for n in ["menu", "chase"]: music[n] = _p2("res://assets/audio/music_%s.ogg" % n, "Music")
 
 func _p3(unit: float, far: float, web: bool) -> AudioStreamPlayer3D:
@@ -60,12 +63,12 @@ func say(kind: String, who: Object, id: int, db := 0.0) -> void:
 	var i := -1
 	for j in voices.size(): if not voices[j].playing: i = j; break
 	if i < 0:
-		if kind != "nooo": return
+		if not kind in ["taken", "grief"]: return
 		i = 0
 	var n: int = randi() % int(lines[kind].size())
 	if n == last.get(kind, -1): n = (n + 1) % lines[kind].size()
 	last[kind] = n
-	var p := voices[i]; riding[i] = who; pitch0[i] = .94 + fmod(id * .137, .26)
+	var p := voices[i]; riding[i] = who; pitch0[i] = .95 + fmod(id * .137, .13)
 	p.stream = lines[kind][n]; p.position = who.pos; p.volume_db = db + 3.0; p.pitch_scale = pitch0[i]; p.play()
 
 func follow(_dt: float, cam: Camera3D) -> void:
@@ -83,7 +86,9 @@ func score(n: String) -> void:
 
 func mood(v: float, under: float, rate: float, dread: float) -> void:
 	if not tune: return
-	level = lerpf(level, v * (.72 + dread * .28) * (1.0 - under * .25), .06)
+	# Silence is part of the score: it drops out for a lull and slams back in
+	gone = maxf(0, gone - get_process_delta_time())
+	level = lerpf(level, 0.0 if gone > 0 else v * (.42 + dread * .58) * (1.0 - under * .25), .05 if gone > 0 else .10 if dread > .5 else .02)
 	music[tune].volume_db = linear_to_db(maxf(level * .62 if on else 0.0, .0005))
 	# Muffled under water, and sucked away in slow motion
 	var c := 20000.0 if rate > .7 else 1300.0

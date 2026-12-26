@@ -5,6 +5,9 @@ var course: Course
 var env: Environment
 var sun: DirectionalLight3D
 var near_patch: MeshInstance3D
+var relief: Relief
+var patch_mat: ShaderMaterial
+var terra_mat: ShaderMaterial
 var water: MeshInstance3D
 var rays: MultiMeshInstance3D
 var under_k := 0.0
@@ -29,8 +32,8 @@ func build(c: Course) -> void:
 	var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/patch.gdshader"); _ground(pm)
 	pm.set_shader_parameter("heights", tex); pm.set_shader_parameter("grid", grid)
 	near_patch = MeshInstance3D.new()
-	var pl := PlaneMesh.new(); pl.size = Vector2(32, 32); pl.subdivide_width = 175; pl.subdivide_depth = 175
-	near_patch.mesh = pl; near_patch.material_override = pm
+	relief = Relief.new(c); pm.set_shader_parameter("relief", relief.tex); patch_mat = pm; terra_mat = tm
+	near_patch.mesh = _grid(); near_patch.material_override = pm
 	near_patch.custom_aabb = AABB(Vector3(-16, -20, -16), Vector3(32, 60, 32))
 	near_patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(near_patch)
@@ -39,6 +42,19 @@ func build(c: Course) -> void:
 	_pebbles()
 	_reef()
 	_rays()
+
+## 80,000 triangles of sand round the camera: 10 cm squares close up, wider at the rim.
+func _grid() -> Mesh:
+	var a := PackedFloat32Array(); var x := -16.0
+	while x < 16.01: a.append(x); x += .1 if x > -8.05 and x < 7.95 else .4
+	var V := PackedVector3Array(); var I := PackedInt32Array(); var n := a.size()
+	for j in n: for i in n: V.append(Vector3(a[i], 0, a[j]))
+	for j in n - 1: for i in n - 1: var k := j * n + i; I.append_array([k, k + 1, k + n, k + 1, k + n + 1, k + n])
+	var q := []; q.resize(Mesh.ARRAY_MAX); q[0] = V; q[Mesh.ARRAY_INDEX] = I; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q); return m
+
+func crater(p: Vector3, r: float, depth: float) -> void:
+	relief.dig(p, r, depth); var h: Array[Vector4] = relief.holes.duplicate(); var n := h.size(); h.resize(Relief.MAXC)
+	patch_mat.set_shader_parameter("holes", n); patch_mat.set_shader_parameter("hole", h)
 
 func _ground(m: ShaderMaterial) -> void:
 	ground_mats.append(m)
@@ -75,17 +91,17 @@ func _light() -> void:
 	env.ambient_light_sky_contribution = 1.0; env.ambient_light_energy = 0.85
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
-	env.fog_enabled = true; env.fog_light_color = Color(0.80, 0.74, 0.66); env.fog_density = 0.0032
+	env.fog_enabled = true; env.fog_light_color = Color(0.60, 0.53, 0.45); env.fog_density = 0.0032
 	env.fog_sun_scatter = 0.25; env.fog_sky_affect = 0.0; env.fog_aerial_perspective = 0.0
 	env.glow_enabled = not gl; env.glow_intensity = 0.5; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1
 	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = .98
 	if gl:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.74, .72, .74)
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05; env.adjustment_enabled = false; env.background_energy_multiplier = .85
+		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05; env.adjustment_enabled = false; env.background_energy_multiplier = 1.0
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3.ZERO, -to_sun)
-	sun.light_color = Color(1.0, 0.86, 0.68); sun.light_energy = sun_e
+	sun.light_color = Color(1.0, 0.86, 0.72); sun.light_energy = sun_e
 	sun.shadow_enabled = not gl; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 48.0; sun.directional_shadow_split_1 = 0.22
 	sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.4; sun.shadow_opacity = 0.92
@@ -144,7 +160,7 @@ func _rocks() -> void:
 		var src := first_mesh("res://assets/rocks/%s.glb" % ROCKS[kind])
 		var bb := src.mesh.get_aabb()
 		var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
-		mat.albedo_color = [Color(.34, .42, .50), Color(.62, .60, .60), Color(.30, .36, .42), Color(.36, .42, .48), Color(.24, .30, .37)][kind]
+		mat.albedo_color = [Color(.17, .165, .165), Color(.13, .14, .155), Color(.15, .15, .15), Color(.16, .16, .16), Color(.12, .12, .125)][kind]
 		if gl: mat.albedo_color = mat.albedo_color * 1.7
 		mat.metallic_specular = .35
 		var mine := course.rocks.filter(func(r): return r.kind == kind)
@@ -161,6 +177,25 @@ func _mmi(mm: MultiMesh, mat: Material, shadow := true) -> MultiMeshInstance3D:
 	if not shadow: o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(o); return o
 
+static var _stone: Mesh
+## A scanned rock cut down to pebble size.
+static func small_stone() -> Mesh:
+	if _stone: return _stone
+	var a := first_mesh("res://assets/rocks/namaqualand_boulder_05.glb").mesh.surface_get_arrays(0); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a); im.generate_lods(60, 60, [])
+	var V: PackedVector3Array = a[0]; var bb := AABB(V[0], Vector3.ZERO); for v in V: bb = bb.expand(v)
+	for i in V.size(): V[i] = (V[i] - bb.get_center()) / bb.size
+	a[0] = V
+	for l in im.get_surface_lod_count(0):
+		var I := im.get_surface_lod_indices(0, l); if I.size() >= 3 * 90: a[Mesh.ARRAY_INDEX] = I
+	var re := {}; var I2 := PackedInt32Array(); var keep := PackedInt32Array()
+	for i in a[Mesh.ARRAY_INDEX]:
+		if not re.has(i): re[i] = keep.size(); keep.append(i)
+		I2.append(re[i])
+	var b := []; b.resize(Mesh.ARRAY_MAX); var v2 := PackedVector3Array(); var n2 := PackedVector3Array(); var u2 := PackedVector2Array()
+	for i in keep: v2.append(a[0][i]); n2.append(a[1][i]); u2.append(a[Mesh.ARRAY_TEX_UV][i])
+	b[0] = v2; b[1] = n2; b[Mesh.ARRAY_TEX_UV] = u2; b[Mesh.ARRAY_INDEX] = I2
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b); _stone = m; return m
+
 func _pebbles() -> void:
 	# Grit, shells and broken eggs: the small stuff that sells the scale
 	var rng := RandomNumberGenerator.new(); rng.seed = 5
@@ -171,12 +206,12 @@ func _pebbles() -> void:
 	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color(1.1, 1.0, .9)
 	for band in 13:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = ico; mm.instance_count = 420
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = small_stone(); mm.instance_count = 420
 		for i in 420:
 			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 8.0) if band < 8 else lerpf(Course.ROCK + 2, Course.FINISH + 20, (band - 8 + rng.randf()) / 5.0); var x := rng.randf_range(-44, 44)
 			var s := .035 + .20 * pow(rng.randf(), 4.0)
 			var b := Basis.from_euler(Vector3(rng.randf() * .6, rng.randf() * TAU, rng.randf() * .6)).scaled(Vector3(s * rng.randf_range(.7, 1.6), s * .7, s))
-			mm.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, -p) + .05 + s * .1, -p)))
+			mm.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, -p) + relief.t[posmod(roundi(-p / .1), 200) * 200 + posmod(roundi(x / .1), 200)] + s * .12, -p)))
 			var g := rng.randf_range(.35, 1.0)
 			mm.set_instance_color(i, Color(g, g * .93, g * .84) if rng.randf() < .8 else Color(1.5, 1.42, 1.3))
 		_mmi(mm, mat).visibility_range_end = 62.0
@@ -241,17 +276,18 @@ func update(cam: Camera3D, t: float, dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("sim_time", t)
 	var c := cam.global_position; var f := -cam.global_basis.z; f.y = 0; f = f.normalized()
 	var g := c + f * 9.0
-	near_patch.position = Vector3(snappedf(g.x, .8), 0, snappedf(g.z, .8))
+	near_patch.position = Vector3(snappedf(g.x, .4), 0, snappedf(g.z, .4))
+	relief.centre = Vector2(near_patch.position.x, near_patch.position.z) if near_patch.visible else Vector2(0, 9999); terra_mat.set_shader_parameter("cut", Vector3(relief.centre.x, relief.centre.y, 16.0))
 	near_patch.visible = -c.z < Course.SHORE + 16.0 or -c.z > Course.ROCK - 22.0
 	water.position = Vector3(snappedf(c.x, 1.0), 0, snappedf(c.z, 1.0))
 	var sub := -c.z > Course.LAVA and c.y < Course.water(c.x, c.z, t)
 	under_k = move_toward(under_k, 1.0 if sub else 0.0, dt * 9.0)
-	env.fog_light_color = Color(0.80, 0.74, 0.66).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
+	env.fog_light_color = Color(0.60, 0.53, 0.45).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
 	env.fog_density = lerpf(0.0032, 0.052, under_k); env.fog_sun_scatter = lerpf(.25, .08, under_k)
 	env.fog_sky_affect = under_k
 	env.ambient_light_energy = lerpf(amb_e, amb_e * (.65 if not gl else 1.5), under_k)
 	if gl: env.ambient_light_color = Color(.74, .72, .74).lerp(Color(.45, 1.0, .92), under_k)
-	sun.light_color = Color(1.0, .86, .68).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
+	sun.light_color = Color(1.0, .86, .72).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
 	rays.visible = under_k > .3
 	if rays.visible:
 		var r := cam.global_basis.x

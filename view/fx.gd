@@ -1,6 +1,6 @@
 class_name Fx extends MultiMeshInstance3D
 ## Ring buffer of GPU-animated sprites. Emitting costs one instance write.
-const CAP := 2800
+const CAP := 3600
 var i := 0
 var t := 0.0
 var rng := RandomNumberGenerator.new()
@@ -41,6 +41,13 @@ func mortar(p: Vector3, k: float, col := SAND) -> void:
 	for i in int(14 * k):
 		var a := i * TAU / int(14 * k); puff(p + Vector3(0, .2, 0), Vector3(cos(a), .12, sin(a)) * 9.0 * k, col * 1.1, .7 * k, rng.randf_range(.9, 1.5), 0.0, 3.0, 0)
 	for i in int(6 * k): puff(p + rnd(1.0) + Vector3(0, 1.0, 0), rnd(1.2), col * 1.2, 1.7 * k, 2.4, -.2, 1.6, 0)
+
+## High explosive: a flash and a ball of fire inside the dirt, then black smoke.
+func shell(p: Vector3, k: float, col := SAND) -> void:
+	for i in 9: puff(p + rnd(.5), rnd(3.0) + Vector3(0, 2.5, 0), Color(1.0, .50 + rng.randf() * .32, .14), rng.randf_range(.8, 1.7) * k, rng.randf_range(.12, .30), -2.0, 1.6, 0)
+	for i in 16: puff(p, rnd(11.0) + Vector3(0, 5.0, 0), Color(1.0, .58, .18), rng.randf_range(.05, .11), rng.randf_range(.4, 1.0), 13.0, 0.0, 1)
+	mortar(p, k, col)
+	for i in 12: puff(p + rnd(.9), Vector3(rng.randf_range(-.6, .9), rng.randf_range(2.0, 5.5), rng.randf_range(-.6, .6)), Color(.15, .135, .12) * rng.randf_range(.7, 1.5), rng.randf_range(1.0, 1.9) * k, rng.randf_range(1.5, 2.4), -1.2, 2.2, 0)
 
 func splash(p: Vector3, n: int, pow_: float) -> void:
 	for k in n:

@@ -28,6 +28,8 @@ Rocks give cover from hawks.
 ## Layout
 
 - `sim/`: the match, fixed 30 Hz, no rendering, so a headless server can run it.
+- `view/relief.gd`: the lumps and craters on the sand, shared by the ground shader and by everything that stands on it.
+- `view/phys.gd`: limp bodies, clods and stones. Looks only; it never changes a result.
 - `sim/herd.gd`: the unnamed crowd that streams past one player. Not among the 100; each client would run its own.
 - `view/`, `shaders/`: camera, crowd, world, HUD, sound.
 - `tests/balance.gd`: bot matches: `godot --headless --path . -s tests/balance.gd -- 6 1`
@@ -41,7 +43,7 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 
 | Used as | Model | Author |
 |---|---|---|
-| Iguana | [Lizard](https://sketchfab.com/3d-models/2405fa5c4338474ebb646a21aaf81f2d) | Froggreen |
+| Iguana | Rebuilt on our own mesh and rig from the scan [Spiny-tailed Iguana](https://sketchfab.com/3d-models/none-a0c89ae010d044e0b1d4a6ae3ceafd12) | RISDNaturelab |
 | Hawk | [White Eagle Animation Fast Fly](https://sketchfab.com/3d-models/30203bf39e5145f19c79e83c550139d3) | GremorySaiyan |
 | Shark | [Indonesian Whaler Shark](https://sketchfab.com/3d-models/c8c0853a047e4fefa0ce98be353bcf6a) (CC0 scan) | ffishAsia-and-floraZia |
 | Moray | [Brutal Moray, Gymnothorax kidako](https://sketchfab.com/3d-models/f7b2e7e06e454392bf7d7ab739658d57) (CC0 scan) | ffishAsia-and-floraZia |
@@ -50,4 +52,8 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 | Sea lion | [Seal for my underwater scene](https://sketchfab.com/3d-models/dbbd4acc6cff45aca9821cf65ea06a90) | annclid |
 
 Sky, ground, rocks and driftwood: Poly Haven (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
-Effects are synthesised for this game. Music was generated with ACE-Step 1.5 and voices with Bark, both MIT licensed.
+Effects are synthesised for this game. Music was generated with ACE-Step 1.5 (MIT licensed).
+The screams are real people, recorded and released as CC0 on Freesound, taken from the FSD50K set:
+ids 257691, 243376, 149825, 178313, 132828, 391362, 131709, 396799, 243380, 249791, 345450, 343965, 203594,
+345933, 343891, 336538, 344047, 220311, 68136, 241591, 336537, 344416, 344415, 344407, 344417, 234335.
+`tools/pipeline/screams.py` trims and treats them.

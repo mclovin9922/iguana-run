@@ -4,7 +4,7 @@ class_name Herd extends RefCounted
 ## and nobody else sees them, so an online client runs its own. They block,
 ## get shoved, and die in place of named players.
 
-const N := 230
+const N := 130
 var count := N                    # smaller in the browser
 const DT := MatchSim.DT
 enum H { RUN, DOWN, CARRIED }
@@ -19,6 +19,7 @@ class Ex:
 	var speed := 8.0
 	var lane := 0.0
 	var t := 0.0
+	var gait := 0.0            # where it is in its stride; only the view uses this
 	var swim := false
 	var air := 0.0
 	var by := -1
@@ -33,17 +34,29 @@ class Strike:
 	var vel := Vector3.ZERO
 	var prey: Ex = null
 
+## Something falling out of the sky that is not alive.
+class Shell:
+	var t := -1.0
+	var at := Vector3.ZERO
+
+const FALL := 1.25
+var shells: Array[Shell] = []
+var barrage := 4.0
 const DIVE := .95
 var all: Array[Ex] = []
 var strikes: Array[Strike] = []
 var focus: MatchSim.Runner
 var rng := RandomNumberGenerator.new()
 var next := 1.6
+var pal: Ex                       # your brother, hatched next to you
+var pal_st := 0                   # 0 with you, 1 gone
 
 func _init(f: MatchSim.Runner, sim: MatchSim, n := N) -> void:
 	focus = f; count = n; rng.seed = 77
 	for i in count:
 		var e := Ex.new(); e.id = i; all.append(e); _place(e, sim, true)
+	pal = all[0]; pal.pos = f.pos + Vector3(1.5, 0, -1.2); pal.prev = pal.pos; pal.speed = 7.0
+	for i in 4: shells.append(Shell.new())
 	for i in 5: strikes.append(Strike.new())
 
 ## Most join from behind the player and overtake. A few dig out ahead.
@@ -58,14 +71,35 @@ func _place(e: Ex, sim: MatchSim, first := false) -> void:
 	e.pos = Vector3(x, sim.course.height(x, -p), -p); e.prev = e.pos; e.st = H.RUN; e.t = 0; e.air = 0; e.by = -1
 	e.speed = rng.randf_range(6.6, 10.4); e.lane = clampf(x + rng.randf_range(-9, 9), -40, 40); e.yaw = 0; e.vel = Vector3(0, 0, -e.speed); e.swim = false
 
+## The crowd thins the further you get.
+func wanted() -> int: return int(count * lerpf(1.0, .30, smoothstep(30.0, 480.0, -focus.pos.z)))
+
+## True once it is time for the hunter to pick him off, with you watching.
+func doomed(sim: MatchSim) -> bool:
+	return pal_st == 0 and focus.star and focus.st == MatchSim.S.RUN and focus.hush <= 0 and -focus.pos.z > Course.OPEN + 12.0 and -focus.pos.z < Course.LAVA - 40.0 and pal.st == H.RUN and pal.pos.distance_to(focus.pos) < 9.0
+
+func lose(sim: MatchSim, at: Vector3) -> void:
+	pal_st = 1; pal.pos = at + Vector3(.2, 0, .5); sim.ev("brother", pal.pos, focus.id)
+
+func _follow(sim: MatchSim) -> void:
+	var e := pal; var k := focus.pos + Vector3(1.7 if focus.pos.x < 30 else -1.7, 0, -2.3) - e.pos
+	if e.st != H.RUN or absf(k.z) > 26.0 or absf(k.x) > 26.0:
+		e.st = H.RUN; e.air = 0; e.pos = Vector3(focus.pos.x + 1.6, 0, focus.pos.z + 6.0); e.pos.y = sim.course.height(e.pos.x, e.pos.z); e.prev = e.pos
+	e.lane = e.pos.x + k.x; e.speed = clampf(Vector2(focus.vel.x, focus.vel.z).length() - k.z * 1.6, 1.2, 12.5)
+	if sim.hunter.pal: e.speed = 9.0
+
 func step(sim: MatchSim) -> void:
+	if pal_st == 0: _follow(sim)
+	var room := wanted()
 	var c := sim.course; var fp := -focus.pos.z
 	var solid := focus.st in [MatchSim.S.RUN, MatchSim.S.SWIM]
 	for e in all:
 		e.prev = e.pos; e.t += DT
 		if e.st == H.CARRIED: continue
 		var p := -e.pos.z
-		if p < fp - 30.0 or p > fp + 66.0 or e.st == H.DOWN and e.t > 6.0 or p > Course.FINISH + 8.0 + e.id % 9: _place(e, sim); continue
+		if e.id >= room and (p < fp - 6.0 or e.pos.y < -50.0): e.pos.y = -80.0; e.prev = e.pos; e.st = H.DOWN; e.t = 0; continue
+		if e == pal and pal_st == 0 and e.st == H.RUN: pass
+		elif p < fp - 30.0 or p > fp + 66.0 or e.st == H.DOWN and e.t > 6.0 or p > Course.FINISH + 8.0 + e.id % 9: _place(e, sim); continue
 		var g := c.height(e.pos.x, e.pos.z)
 		if e.st == H.RUN and (sim.tick + e.id) % 4 == 0: _steer(e, sim, p, g)
 		if e.air > 0:
@@ -78,7 +112,7 @@ func step(sim: MatchSim) -> void:
 		e.pos.y = Course.water(e.pos.x, e.pos.z, sim.time) - .16 if e.swim else g
 		var dx := e.pos.x - focus.pos.x; var dz := e.pos.z - focus.pos.z; var d2 := dx * dx + dz * dz
 		if solid and d2 < .62 and absf(e.pos.y - focus.pos.y) < .7: _bump(e, sim, dx, dz, sqrt(d2))
-	_strikes(sim)
+	_strikes(sim); _shells(sim)
 
 func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 	var c := sim.course
@@ -93,6 +127,7 @@ func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 	if sim.hunter.st > 0:
 		var ax := e.pos.x - sim.hunter.aim.x; var az := e.pos.z - sim.hunter.aim.z
 		if ax * ax + az * az < 30.0: w.x += signf(ax) * 1.4
+	if e == pal and pal_st == 0: w.x = clampf((e.lane - e.pos.x) * .35, -1, 1) + (w.x - clampf((way - e.pos.x) * .16, -.9, .9)) * .5
 	w = w.normalized() * (5.6 if e.swim else e.speed)
 	e.vel.x = lerpf(e.vel.x, w.x, .4); e.vel.z = lerpf(e.vel.z, -w.y, .4)
 
@@ -108,24 +143,44 @@ func _bump(e: Ex, sim: MatchSim, dx: float, dz: float, d: float) -> void:
 
 func blast(at: Vector3, kill_r: float, hurt_r: float, power: float) -> void:
 	for e in all:
-		if e.st == H.CARRIED: continue
+		if e.st == H.CARRIED or e.pos.y < -50.0: continue
 		var d := Vector3(e.pos.x - at.x, 0, e.pos.z - at.z); var l := d.length()
 		if l > hurt_r or absf(e.pos.y - at.y) > 3.0: continue
 		var k := 1.0 - l / hurt_r; d /= l + .1
 		e.vel = d * 10.0 * (.4 + k) * power + Vector3(0, (3.0 + 7.0 * k) * power, 0); e.air = 2.0; e.pos.y += .06; e.t = 0
 		if l < kill_r + hurt_r * .35: e.st = H.DOWN
 
+## The beach is being shelled. They walk in from ahead and to the sides, and
+## you have the length of the whistle to be somewhere else.
+func _shells(sim: MatchSim) -> void:
+	barrage -= DT; var p := -focus.pos.z
+	if barrage <= 0:
+		barrage = rng.randf_range(1.3, 3.8)
+		if focus.hush > 0: barrage = focus.hush + .5
+		elif focus.st == MatchSim.S.RUN and p > 14.0 and p < Course.LAVA + 8.0:
+			for s in shells:
+				if s.t >= 0: continue
+				var a := rng.randf_range(-.62, .62); var d := rng.randf_range(5.0, 24.0) if rng.randf() < .8 else rng.randf_range(2.0, 5.0)
+				var x := focus.pos.x + sin(a) * d; var z := focus.pos.z + focus.vel.z * FALL - cos(a) * d
+				if absf(x) > Course.HALF_W - 2.0 or -z > Course.LAVA + 14.0: break
+				s.t = 0.0; s.at = Vector3(x, sim.course.height(x, z), z); sim.ev("shell", s.at, focus.id); break
+	for s in shells:
+		if s.t < 0: continue
+		s.t += DT
+		if s.t >= FALL: s.t = -1.0; sim.blast(s.at, 1.25, 4.4, .38, MatchSim.K.SHELL, 1.1)
+
 ## Birds hitting the crowd near the player, close enough to feel and never on them.
 func _strikes(sim: MatchSim) -> void:
 	next -= DT; var dry := focus.st == MatchSim.S.RUN or focus.st == MatchSim.S.NEST
 	if next <= 0:
-		next = rng.randf_range(1.0, 2.5)
+		next = rng.randf_range(1.6, 3.6)
+		if focus.hush > 0: next = focus.hush; return
 		for s in strikes:
 			if s.t >= 0 or not dry: continue
 			var pick: Ex = null
 			for k in 24:
 				var e := all[rng.randi() % count]; var d := e.pos.distance_to(focus.pos); var ahead := focus.pos.z - e.pos.z
-				if e.st == H.RUN and not e.swim and ahead > 3.0 and d > 5.5 and d < 30.0 and not sim.course.in_cover(e.pos): pick = e; break
+				if e.st == H.RUN and e != pal and not e.swim and ahead > 3.0 and d > 5.5 and d < 30.0 and not sim.course.in_cover(e.pos): pick = e; break
 			if pick:
 				s.t = 0; s.prey = pick; s.aim = pick.pos + pick.vel * DIVE; s.aim.y = sim.course.height(s.aim.x, s.aim.z)
 				s.from = s.aim + Vector3(rng.randf_range(-9, 9), 19, rng.randf_range(-13, -3)); s.pos = s.from; s.prev = s.from; sim.ev("screech", s.pos)

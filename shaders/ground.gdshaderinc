@@ -11,7 +11,7 @@ uniform sampler2D foam : filter_linear_mipmap, repeat_enable;
 uniform sampler2D caustic : filter_linear_mipmap, repeat_enable;
 // Browser build only: analytic shadows instead of a shadow map
 uniform int casters = 0;
-uniform vec4 caster[24];   // x, z, half width, length
+uniform vec4 caster[24];   // x, z, heading, size (negative: a round blob)
 uniform sampler2D rock_shade : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 shade_box;    // x0, p0, width, depth
 varying vec3 wp;
@@ -27,7 +27,8 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 	// Sand: two scales so it never tiles, warm where it is high and dry
 	vec3 s1 = texture(sand, wp.xz * 0.31).rgb;
 	vec3 s2 = texture(sand, wp.zx * 0.083).rgb;
-	vec3 sc = s1 * (0.55 + s2 * 1.5) * vec3(1.42, 1.30, 1.12) * mix(0.82, 1.18, big);
+	vec3 sc = s1 * (0.55 + s2 * 1.5) * vec3(1.42, 1.30, 1.12) * mix(0.74, 1.14, big);
+	sc = mix(vec3(dot(sc, vec3(0.3, 0.6, 0.1))), sc, 0.42) * vec3(1.30, 1.27, 1.22);   // pale coral sand
 	vec2 uvl = wp.xz * 0.16;
 	vec3 lv = mix(texture(lava, uvl).rgb, abs(N.x) > abs(N.z) ? texture(lava, wp.zy * 0.11).rgb : texture(lava, wp.xy * 0.11).rgb, side) * mix(0.7, 1.7, mid);
 	vec3 rf = texture(reef, wp.xz * 0.13).rgb;
@@ -64,9 +65,13 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 		float sh = texture(rock_shade, (vec2(wp.x, p) - shade_box.xy) / shade_box.zw).r * step(depth, 0.5);
 		vec2 dn = -normalize(sun_dir.xz);
 		for (int i = 0; i < casters; i++) {
-			vec2 q = wp.xz - caster[i].xy; float L = caster[i].w * 0.5;
-			vec2 e = vec2((dot(q, dn) - L) / (L + 0.25), dot(q, vec2(-dn.y, dn.x)) / caster[i].z);
-			sh = max(sh, smoothstep(1.0, 0.35, dot(e, e)));
+			float z = caster[i].w; vec2 q = wp.xz - caster[i].xy;
+			if (z < 0.0) { q = (q - dn * 0.12) / -z; sh = max(sh, smoothstep(1.0, 0.35, dot(q, q))); continue; }
+			vec2 fw = -vec2(sin(caster[i].z), cos(caster[i].z)); vec2 rt = vec2(-fw.y, fw.x);
+			vec2 c1 = (q - dn * 0.20 * z - fw * 0.10 * z) ; vec2 e = vec2(dot(c1, fw) / (0.62 * z), dot(c1, rt) / (0.18 * z));          // trunk and head
+			vec2 c2 = (q - dn * 0.10 * z + fw * 0.80 * z); vec2 t = vec2(dot(c2, fw) / (0.50 * z), dot(c2, rt) / (0.08 * z));          // tail
+			vec2 c3 = q - dn * 0.06 * z; vec2 k = vec2(dot(c3, fw) / (0.42 * z), dot(c3, rt) / (0.40 * z));                             // contact, under the legs
+			sh = max(sh, max(max(smoothstep(1.0, 0.55, dot(e, e)), smoothstep(1.0, 0.4, dot(t, t)) * 0.8), smoothstep(1.0, 0.0, dot(k, k)) * 0.8));
 		}
 		// Slopes turned from the low sun
 		alb *= 1.0 - 0.66 * sh;

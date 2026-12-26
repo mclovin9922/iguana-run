@@ -48,7 +48,16 @@ void vertex() {
 	vec3 v = mix(texelFetch(vat_pos, i0, 0).xyz, texelFetch(vat_pos, i1, 0).xyz, k);
 	vec3 n = mix(texelFetch(vat_nrm, i0, 0).xyz, texelFetch(vat_nrm, i1, 0).xyz, k) * 2.0 - 1.0;
 #endif
-	float s = mix(smoothstep(-0.45, 0.5, v.z), 1.0, wave_head);
+	if (INSTANCE_CUSTOM.y < -0.5) {    // limp: folded at the hips by angles from Phys
+		float ea = -INSTANCE_CUSTOM.y - 1.0; float eb = INSTANCE_CUSTOM.z - 1.0; float j = v.z - 0.0;
+		vec2 qa = (vec2(mod(ea + 0.5, 32.0), (ea + 0.5) / 32.0) - 0.5); qa.x = floor(qa.x + 0.5); qa.y = floor(qa.y + 0.5);
+		vec2 qb = (vec2(mod(eb + 0.5, 32.0), (eb + 0.5) / 32.0) - 0.5); qb.x = floor(qb.x + 0.5); qb.y = floor(qb.y + 0.5);
+		vec2 an = mix((qa - 15.5) / 15.5 * 1.6, (qb - 15.5) / 15.5 * 1.6, smoothstep(-0.10, 0.10, j));
+		vec3 fw = normalize(vec3(sin(an.y), sin(an.x), -sqrt(max(0.05, 1.0 - sin(an.y) * sin(an.y) - sin(an.x) * sin(an.x)))));
+		vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0))); vec3 uu = cross(rt, fw); float mid = 0.085;
+		v = rt * v.x + uu * (v.y - mid) - fw * j + vec3(0.0, mid, 0.0); n = rt * n.x + uu * n.y - fw * n.z;
+	}
+	float s = mix(smoothstep(-0.45, 0.5, v.z), 1.0, wave_head) * step(-0.5, INSTANCE_CUSTOM.y);
 	float w = INSTANCE_CUSTOM.y * s * sin(v.z * wave_k - INSTANCE_CUSTOM.z);
 	float dw = INSTANCE_CUSTOM.y * s * wave_k * cos(v.z * wave_k - INSTANCE_CUSTOM.z);
 	if (wave_vertical > 0.5) { v.y += w; n.z -= dw * n.y; } else { v.x += w; n.z -= dw * n.x; }

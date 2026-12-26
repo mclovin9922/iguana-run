@@ -226,6 +226,9 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 		var up: float = me.pos.y - main.course.height(me.pos.x, me.pos.z)
 		txt(c, med, "The higher you go, the harder you land" if me.held_by.kind == MatchSim.K.HAWK and up > 3.0 else "Break free from %s" % MatchSim.KILLER[me.held_by.kind], m + Vector2(0, 132), 25, INK, 1); return
 	_threats(c, s, me)
+	var hd: Herd = sim.herd     # your brother is the only one with a name over his head
+	if hd and hd.pal_st == 0 and main.g == main.G.PLAY and hd.pal.pos.distance_to(me.pos) < 14.0 and not main.cam.is_position_behind(hd.pal.pos):
+		var u: Vector2 = main.cam.unproject_position(hd.pal.pos + Vector3(0, .75, 0)); u.y = maxf(u.y, s.y * .36); txt(c, med, "YOUR BROTHER", u, 21, Color(1, .86, .62, .9), 1)
 	if msg_t > 0: txt(c, big, msg, Vector2(s.x / 2, s.y * .30), 36, Color(INK, clampf(msg_t * 2, 0, 1)), 1)
 	elif head_t > 0 and sim.threats(me).is_empty():
 		var a := clampf(head_t, 0, 1) * clampf((3.6 - head_t) * 3.0, 0, 1)
@@ -251,7 +254,7 @@ func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> vo
 func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	var line := ""; var now := false
 	for q in main.sim.threats(me):
-		line = ["SNAKE: OUTRUN IT, OR FREEZE", "HAWK: SWERVE, OR GET TO A ROCK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
+		line = ["IT'S RIGHT BESIDE YOU" if q.st == 6 else "SNAKE: OUTRUN IT, OR FREEZE", "HAWK: SWERVE, OR GET TO A ROCK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
 		if q.kind == MatchSim.K.SNAKE and q.st == 3 or q.kind == MatchSim.K.HAWK and q.st == 2 and q.t < .42 or q.kind == MatchSim.K.SHARK and q.st == 2 and q.pos.distance_to(me.pos) < 4.5: now = true
 		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
@@ -262,7 +265,7 @@ func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf((main.since - .5) * 2, 0, 1)
 	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
-	txt(c, big, "YOU MADE IT" if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, "YOU MADE IT" if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, ("#%d to the summit" % me.place) if won else ("#%d of 100" % me.place), Vector2(x, y + 62), 50, Color(1, .82, .48, k), al)
 	txt(c, med, ("%.1f seconds, nest to summit" % me.time) if won else ("By %s, %d%% of the way there" % [MatchSim.KILLER[maxi(me.killer, 0)], int(clampf(-me.pos.z / Course.FINISH, 0, 1) * 100)]), Vector2(x, y + 106), 30, Color(INK, k), al)
 	txt(c, med, "%d still alive" % main.sim.alive if not main.sim.over else "%d of 100 survived" % main.sim.finished, Vector2(x, y + 144), 26, Color(INK, .8 * k), al)

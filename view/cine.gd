@@ -51,7 +51,7 @@ func step(dt: float) -> void:
 		c.look_at_from_position(cam + j * (1.0 + 4.0 * float(hit)), look)
 		if not hit and pt > .6:
 			hit = true; var b := _g(B(), .2); main.snd.at("crunch", b, 7, .7); main.snd.at("thud", b, 8, .5); main.fx.burst(b, 30, 3.6); main.fx.feathers(b); main.fx.feathers(b); Input.vibrate_handheld(120)
-			main.snd.say("nooo", pred, 3, 8.0)
+			main.snd.say("taken", pred, 3, 8.0)
 		pred.pos = _hawk()
 	main.cam_pos = cam
 
@@ -59,7 +59,7 @@ func _hawk() -> Vector3:
 	var b := _g(B(), .62)
 	if pt < .6:
 		var u := pt / .6; return (b + Vector3(3.2, 6.0, -7.5)).lerp(b, u * u * .35 + u * .65) + Vector3(0, -sin(u * PI) * 1.1, 0)
-	var u := pt - .6; return b + Vector3(-1.5 * u, 2.1 * u + 3.0 * u * u, 1.2 * u + 5.0 * u * u)
+	var u := pt - .6; return b + Vector3(-1.5 * u, 1.9 * u + 2.6 * u * u, -1.4 * u - 3.5 * u * u)
 
 func draw(dt: float) -> void:
 	dt = maxf(dt, .001); var m := main

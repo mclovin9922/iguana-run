@@ -88,7 +88,7 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 			# Neck gathered into an S with the head held level, looking at its prey
 			var u := clampf(1.0 - (s - HEAD) / 1.5, 0, 1); var e := u * u * (3 - 2 * u)
 			if s >= HEAD:
-				q.y += e * .85 * b.rear
+				q.y += e * 1.12 * b.rear
 				q += (-face * sin(u * PI) * .22 - face * u * .30 + S * sin(u * TAU) * .24) * b.rear
 				neck = q
 			else: q = q.lerp(neck + face * (HEAD - s) - Vector3(0, (HEAD - s) * .22, 0), minf(b.rear * 2.0, 1.0))

@@ -219,7 +219,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 		if tall() and i > 2: break
 		txt(c, med, f[0], Vector2(r.end.x, L.y + (26 if not tall() else 150) + i * 21), 17, Color(f[1], f[1].a * .85 * clampf(f[2], 0, 1)), 2)
 	if me.st == MatchSim.S.HELD:
-		var k := absf(sin(Time.get_ticks_msec() * .014)); var m := Vector2(s.x / 2, s.y * (.70 if not tall() else .66))
+		var k := absf(sin(Time.get_ticks_msec() * .014)); var m := Vector2(s.x * .79, s.y * .60) if not tall() else Vector2(s.x / 2, s.y * .80)   # clear of the fight itself
 		ring(c, m, 92, me.struggle, Color(1, .90, .70) if me.struggle < .75 else HOT, 9)
 		c.draw_arc(m, 104, -PI / 2, -PI / 2 + TAU * (1.0 - me.held_t / MatchSim.GRIP_TIME[me.held_by.kind]), 48, Color(1, .3, .2, .8), 3, true)
 		txt(c, big, "TAP!", m + Vector2(0, 22), int(56 + k * 14), INK, 1)

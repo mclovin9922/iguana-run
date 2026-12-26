@@ -8,6 +8,7 @@ uniform sampler2D cavity_tex : filter_linear_mipmap_anisotropic, repeat_enable, 
 uniform sampler2D scale_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float sculpt = 0.0;     // 1 when the species has cavity and scale maps
 uniform float scale_n = 10.0;
+uniform float near_fade = 0.0;  // metres: big animals dissolve rather than fill the lens
 uniform int rows = 1;
 uniform float wave_k = 7.0;
 uniform float wave_vertical = 0.0;
@@ -64,6 +65,7 @@ void fragment() {
 	a = mix(a, vec3(l), desat);
 	a = pow(a, vec3(contrast)) * mix(tint, tint_b, vary);
 	a = mix(a, a * 1.6 + 0.02, belly * smoothstep(0.0, -0.7, obj_y));
+	if (near_fade > 0.0 && length(vpos) < near_fade * (0.55 + 0.45 * fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))))) discard;
 	// Cotangent frame, so no baked tangents are needed
 	vec3 N = normalize(NORMAL);
 	vec3 dp1 = dFdx(vpos); vec3 dp2 = dFdy(vpos); vec2 du1 = dFdx(UV); vec2 du2 = dFdy(UV);

@@ -18,7 +18,7 @@ var level := 0.0
 var deaf := 0.0               # ears ringing after a close blast
 
 const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "draw", "loose", "vent", "crack", "menace"]
-const LINES := {nooo = 4, caught = 3, run = 6, snake = 3, swim = 3, ow = 2, win = 2, arrow = 3, bump = 2, shark = 1}
+const LINES := {nooo = 3, caught = 3, run = 5, snake = 3, swim = 3, ow = 2, win = 2, arrow = 2, bump = 1, shark = 1}
 
 func _ready() -> void:
 	var web := OS.has_feature("web")

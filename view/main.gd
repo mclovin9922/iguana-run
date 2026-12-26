@@ -56,8 +56,8 @@ func _ready() -> void:
 	ground_h = course.height
 	snakes = Serpent.new(); add_child(snakes); snakes.setup("snake", 60, 4.3, {contrast = 1.05, tint = Vector3(1.25, 1.08, .88), tint_b = Vector3(1.55, 1.32, 1.05), rough = .36})
 	eels = Serpent.new(); add_child(eels); eels.setup("eel", 26, 3.6, {contrast = 1.1, tint = Vector3(1.0, .86, .62), tint_b = Vector3(1.25, 1.1, .8), rough = .3, jaw_z = 0.0, mid_y = .05})
-	sharks = _crowd("shark", 24, {rows = 3, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false)
-	seals = _crowd("seal", 16, {rows = 1, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .3, tint = Vector3(.50, .38, .29), tint_b = Vector3(.75, .58, .45), contrast = 1.15})
+	sharks = _crowd("shark", 24, {rows = 3, near_fade = 1.9, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false)
+	seals = _crowd("seal", 16, {rows = 1, near_fade = 2.6, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .3, tint = Vector3(.50, .38, .29), tint_b = Vector3(.75, .58, .45), contrast = 1.15})
 	if world.gl: for x in [iguanas, hawks, snakes, sharks, eels, seals]: (x.mat as ShaderMaterial).set_shader_parameter("glow", .05)
 	_marks(); _fish()
 	stride.resize(100); cine.main = self
@@ -581,7 +581,7 @@ func _demo_attack() -> void:
 		me.bfreeze = 0; me.bleap = false
 		for q in sim.preds:
 			if q.target == me and q.kind != kind and t0 < 0: q.target = null; q.st = 0 if q.kind != MatchSim.K.HAWK else 3; q.t = 2.0
-			if q.target == me and q.kind == kind and q.st == (3 if kind == 0 else 1 if kind == 2 else 2) and t0 < 0: t0 = sim.time
+			if q.target == me and q.kind == kind and q.st == (3 if kind == 0 else 1 if kind in [2, 4] else 2) and t0 < 0: t0 = sim.time
 		_dread(MatchSim.DT); _camera(1.0, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		if t0 > 0 and sim.time - t0 >= float(ts[n]): await _snap(n); n += 1
 	get_tree().quit()

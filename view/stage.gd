@@ -39,11 +39,12 @@ func _arrow() -> Mesh:
 	var head := CylinderMesh.new(); head.top_radius = 0.0; head.bottom_radius = .15; head.height = .55; head.radial_segments = 4; head.rings = 0
 	var R := Basis(Vector3.RIGHT, -PI / 2)
 	st.append_from(shaft, 0, Transform3D(R, Vector3(0, 0, L * .5 + .3))); st.append_from(head, 0, Transform3D(R, Vector3(0, 0, .27)))
+	var am := st.commit(); st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 3:   # feathers: thin blades lying along the shaft
 		var o := Vector3(cos(i * TAU / 3 + .5), sin(i * TAU / 3 + .5), 0); var z0 := L - .95; var z1 := L + .15; var nn := o.cross(Vector3.BACK)
 		for t in [[o * .04 + Vector3(0, 0, z0), o * .24 + Vector3(0, 0, z0 + .4), o * .04 + Vector3(0, 0, z1)], [o * .24 + Vector3(0, 0, z0 + .4), o * .26 + Vector3(0, 0, z1 + .1), o * .04 + Vector3(0, 0, z1)]]:
 			for f in 2: for v in ([0, 1, 2] if f == 0 else [2, 1, 0]): st.set_normal(nn if f == 0 else -nn); st.set_uv(Vector2.ZERO); st.add_vertex(t[v])
-	return st.commit()
+	return st.commit(am)
 
 func _arch(c: Course, rock: Mesh, rm: Material) -> void:
 	# Leaning pillars and a slab across them, silhouetted against the sky

@@ -69,7 +69,10 @@ func draw(dt: float) -> void:
 		var P := _g(a - go * -k * 7.5); var fr := fposmod(pt * 4.6, 1.0) * 24.0
 		if hit: P = _g(a + go * minf(pt - .55, .12) * 2.0, .05); fr = 36.0 + fmod(pt * 24.0, 13.0)
 		var up := Vector3.UP if not hit else Vector3(.5 * sin(pt * 14), 1, .5 * cos(pt * 12)).normalized()
-		m.iguanas.put(Transform3D(m.along(yaw, up, main.LEN * 1.05), P + Vector3(0, .03, 0)), Color(fr, .05, pt * 28.0, .55), 1.0)
+		if hit:
+			var X := Grip.coiled(Vector3(P.x, m.ground_h.call(P.x, P.z), P.z), yaw, Vector3.UP, sin(pt * 9.0) * .45, main.LEN * 1.05); body.prey = X
+			m.iguanas.put(X, Color(Grip.frame(pt * 1.6), 0, 0, .55), 1.0, 4.0 + smoothstep(.55, 1.0, body.wrap)); m.world.tracks.stamp("body", P, 1.0, 1.35, yaw, .3)
+		else: m.iguanas.put(Transform3D(m.along(yaw, up, main.LEN * 1.05), P + Vector3(0, .03, 0)), Color(fr, .05, pt * 28.0, .55), 1.0)
 		var d2 := Vector3(-.86, 0, -.50).normalized(); var reach := clampf(pt / .55, 0, 1)
 		var ease_ := reach * .55 if reach < .55 else .3025 + (reach - .55) * 1.55
 		var H := _g(a - d2 * 5.2 * (1.0 - ease_))
@@ -78,17 +81,18 @@ func draw(dt: float) -> void:
 		m.snakes.follow(body, H, m.ground_h)
 		var tell := pt > .22 and pt < .44
 		body.rear = move_toward(body.rear, 1.0 if tell else 0.0, rd * (6.0 if tell else 3.0))
-		body.gape = move_toward(body.gape, 1.0 if pt > .24 and pt < .6 else 0.0, rd * 4.0)
-		body.prey = P; body.prey_yaw = yaw; body.wrap = move_toward(body.wrap, 1.0 if hit else 0.0, rd * 1.5)
+		body.gape = move_toward(body.gape, 1.0 if pt > .24 and pt < .6 else .30 if hit else 0.0, rd * 4.0)
+		body.wrap = move_toward(body.wrap, 1.0 if hit else 0.0, rd * 2.4)
 		m.snakes.put(body, H + Vector3(0, .08 + .16 * float(pt > .44), 0), d2, 1.0, .8, 1.0, rd, m.ground_h)
 	else:
 		var b := _g(B()); var P := b + Vector3(0, 0, 1) * minf(.6 - pt, 1) * 5.5; var H := _hawk(); var v := (_hawk_at(.02) - H).normalized()
 		var fr := fposmod(pt * 4.6, 1.0) * 24.0; var up := Vector3.UP
-		if hit: P = H + Vector3(0, -.74, .55); fr = 36.0 + fmod(pt * 26.0, 13.0); up = Vector3(.5 * sin(pt * 15), 1, .4 * cos(pt * 11)).normalized()
-		else: P = _g(P)
-		m.iguanas.put(Transform3D(m.along(0.0 if not hit else PI * .85, up, main.LEN * 1.05), P + Vector3(0, .03, 0)), Color(fr, .06, pt * 28.0, .2), 1.0)
+		P = _g(P)
+		if not hit: m.iguanas.put(Transform3D(m.along(0.0, up, main.LEN * 1.05), P + Vector3(0, .03, 0)), Color(fr, .06, pt * 28.0, .2), 1.0)
 		var yaw := MatchSim.dir_yaw(v.x, v.z); var pitch := clampf(-v.y * 1.1, -.8, .9)
 		if pt > .5 and pt < .75: pitch = -.9          # wings back, talons first
-		m.hawks.put(Transform3D(m.along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), 2.5), H), Color(18.0 + .98 * smoothstep(.36, .56, pt) if pt < .72 else 20.0 + fmod(pt * 30.0, 16.0), 0, 0, .3), 1.0)
+		var X := Transform3D(m.along(yaw, Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch).normalized(), Grip.HAWK * main.LEN * 1.05), H)
+		if hit: m.iguanas.put(Grip.talons(X), Color(Grip.frame(pt * 1.8), 0, 0, .2), 1.0, 2.0 + smoothstep(.6, .72, pt))
+		m.hawks.put(X, Color(18.0 + .98 * smoothstep(.36, .56, pt) if pt < .72 else 20.0 + fmod(pt * 30.0, 16.0), 0, 0, .3), 1.0)
 
 func _hawk_at(d: float) -> Vector3: pt += d; var h := _hawk(); pt -= d; return h

@@ -4,6 +4,7 @@ class_name Crowd extends Node3D
 var tiers: Array[MultiMesh] = []
 var nodes: Array[MultiMeshInstance3D] = []
 var n: PackedInt32Array = []
+var held: Array[PackedFloat32Array] = []      # instance colour alpha now set, see Grip
 var reach: PackedFloat32Array = [13.0, 30.0, 1e9]
 var mat := ShaderMaterial.new()
 var mats: Array[ShaderMaterial] = []
@@ -23,7 +24,7 @@ func setup(species: String, cap: int, p: Dictionary, has_normal := true, near_ca
 		var hero: bool = s == "_hero.res"
 		if hero and not hero_cap or not ResourceLoader.exists(d + s): continue
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.use_colors = true; mm.mesh = load(d + s)
-		mm.instance_count = hero_cap if hero else near_cap if near_cap and s == "_mesh.res" else cap; tiers.append(mm); n.append(0)
+		mm.instance_count = hero_cap if hero else near_cap if near_cap and s == "_mesh.res" else cap; tiers.append(mm); n.append(0); var no := PackedFloat32Array(); no.resize(mm.instance_count); no.fill(1.0); held.append(no)
 		for i in mm.instance_count: mm.set_instance_color(i, Color.WHITE)   # without these the browser renderer reads vertex colours as zero
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
 		if hero: var hm: ShaderMaterial = mat.duplicate(); hm.shader = load("res://shaders/creature_hero.gdshader"); mats.append(hm); mi.material_override = hm
@@ -33,11 +34,13 @@ func setup(species: String, cap: int, p: Dictionary, has_normal := true, near_ca
 
 func begin() -> void: n.fill(0)
 
-func put(x: Transform3D, c: Color, dist: float) -> void:
+func put(x: Transform3D, c: Color, dist: float, grip := 1.0) -> void:
 	for t in tiers.size():
 		var last := t == tiers.size() - 1
 		if (dist > reach[t] and not last) or n[t] >= tiers[t].instance_count: continue
-		tiers[t].set_instance_transform(n[t], x); tiers[t].set_instance_custom_data(n[t], c); n[t] += 1; return
+		tiers[t].set_instance_transform(n[t], x); tiers[t].set_instance_custom_data(n[t], c)
+		if held[t][n[t]] != grip: held[t][n[t]] = grip; tiers[t].set_instance_color(n[t], Color(1, 1, 1, grip))
+		n[t] += 1; return
 
 ## An empty batch must be hidden: the engine still draws one copy of its mesh.
 func end() -> void: for t in tiers.size(): tiers[t].visible_instance_count = n[t]; nodes[t].visible = n[t] > 0

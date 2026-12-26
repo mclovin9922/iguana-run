@@ -9,6 +9,7 @@ uniform sampler2D scale_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float sculpt = 0.0;     // 1 when the species has cavity and scale maps
 uniform float scale_n = 10.0;
 uniform float near_fade = 0.0;  // metres: big animals dissolve rather than fill the lens
+uniform float grips = 0.0;      // 1: can be held, see grip.gdshaderinc
 uniform int rows = 1;
 uniform float still = 0.0;      // 1: a rigid scan, drawn from its own vertices, no baked animation
 uniform float nfix = 0.0;       // 1: hero vertices carry their own normal, relative to the light mesh
@@ -23,6 +24,10 @@ uniform float rough = 0.6;
 uniform float bump = 1.0;
 uniform float glow = 0.0;
 uniform float belly = 0.0;
+global uniform float sim_time;
+varying float touch;            // how hard something is pressing here
+varying float wound;
+#include "res://shaders/grip.gdshaderinc"
 varying float vary;
 varying float eye;
 varying float obj_y;
@@ -76,6 +81,19 @@ void vertex() {
 	float lift = floor(INSTANCE_CUSTOM.w) * 0.1; vary = fract(INSTANCE_CUSTOM.w);
 	float front = clamp((-0.12 - v.z) / 0.38, 0.0, 1.0);
 	v.y += lift * front * front * 0.35;
+	touch = 0.0; wound = 0.0;
+	if (grips > 0.5 && COLOR.a > 1.5) {
+		float kind = COLOR.a < 3.5 ? 2.0 : COLOR.a < 5.5 ? 4.0 : 6.0; float amt = clamp(COLOR.a - kind, 0.0, 1.0); float pulse = pow(0.5 + 0.5 * sin(sim_time * 4.2), 2.0);
+		vec2 c = vec2(v.x, v.y - grip_axis(v.z)); float r = length(c); float ph = atan(c.x, c.y);
+		float in_ = (1.0 - smoothstep(0.072, 0.088, r)) * smoothstep(0.002, 0.008, r) * smoothstep(0.03, 0.0, v.z);
+		if (in_ > 0.0) {
+			float t0; float t1; float d0 = flesh(v.z, ph, r, kind, amt, pulse, t0); vec2 ra = c / r; vec2 ta = vec2(ra.y, -ra.x);
+			float dz = (flesh(v.z + 0.003, ph, r, kind, amt, pulse, t1) - d0) / 0.003; float dp = (flesh(v.z, ph + 0.05, r, kind, amt, pulse, t1) - d0) / (0.05 * r);
+			d0 *= in_; v.xy += ra * d0; touch = t0 * in_;
+			n = normalize(n - in_ * (vec3(0.0, 0.0, dz) + vec3(ta * dp, 0.0)));
+			if (kind < 3.0) { float zz = min(abs(v.z + 0.205), abs(v.z + 0.110)) - 0.036; float w = (abs(ph) - 2.08) * 0.040; wound = exp(-(zz * zz + w * w) / 0.00009) * amt; }
+		}
+	}
 	eye = COLOR.r; obj_y = n.y;
 	VERTEX = v; NORMAL = normalize(n);
 	vpos = (MODELVIEW_MATRIX * vec4(v, 1.0)).xyz;
@@ -101,6 +119,7 @@ void fragment() {
 	N = normalize(N + (T * m.x - B * m.y) * inv);
 	a *= mix(1.0, 0.62 + 0.62 * cav, sculpt) * mix(1.0, 0.66 + 0.5 * sc.z, close);
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
+	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, vec3(0.16, 0.012, 0.010), wound * 0.85);   // shut off from the sky, and where the claws went in
 	NORMAL = mix(N, normalize(NORMAL), eye);
 	ALBEDO = mix(a, vec3(0.01), eye);
 	ROUGHNESS = mix(mix(rough, clamp(rough + 0.22 - 0.34 * cav * mix(1.0, sc.z, close), 0.3, 1.0), sculpt), 0.05, eye);

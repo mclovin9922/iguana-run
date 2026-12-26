@@ -1,5 +1,5 @@
 # Builds a Galapagos hawk from scratch, feather by feather, on a jointed wing.
-# Length 1 (beak at -Z), half span about 1.05. Frames: 0-16 flap, 17 glide, 18 stoop, 19 strike, 20-36 flap with legs down.
+# Length 1 (beak at -Z), half span about 1.05. Frames: 0-16 flap, 17 glide, 18 stoop, 19 strike, 20-36 flap with the feet closed round prey.
 # usage: hawk.py <out dir>
 import sys;from meshkit import *;from scipy.interpolate import PchipInterpolator as PI
 out=sys.argv[1];rng=np.random.default_rng(7);up=np.array([0,1.,0]);V=lambda *a:np.array(a,float)
@@ -54,14 +54,21 @@ def tail_feather(f,p,t,s):
     sp=p['tail'];a=f['a']*lerp(1.2,8.6,sp);d=rot(V(np.sin(a),0,np.cos(a)),V(1,0,0),p.get('tilt',0.));R=V(.0035*(f['i']-5.5),.012,.175);return feather(R+up*(.0012*(5.5-abs(f['i']-5.5))),d,rot(up,V(1,0,0),p.get('tilt',0.)),f['L'],f['W'],t,s,'t',bend=-.03,roll=.07*np.sign(f['i']-5.5))
 # --- legs: s side, q 0 thigh/shank, 1 tarsus, 2.. toes
 TOE=[(0.,.074),(.62,.058),(-.62,.060),(np.pi,.050)]
+GK=1.95/2.25;GR=.0425;GAX=.081;GO=(0,-.3693,.116)                        # lizard scale in hawk lengths, grip radius, rib axis height, lizard origin
 def leg(p,s,q,u,a):
-    e=p['legs'];hip=V(s*.040,-.050,.030);k=hip+lerp(V(s*.012,-.030,-.050),V(s*.018,-.060,-.075),e);h=k+lerp(V(0,.004,.105),V(s*.008,-.085,.030),e);f=h+lerp(V(0,.010,.105),V(s*.012,-.085,-.055),e);cs=np.cos(a)[...,None];sn=np.sin(a)[...,None]
+    e=p['legs'];hip=V(s*.040,-.050,.030);k=hip+lerp(V(s*.012,-.030,-.050),V(s*.018,-.060,-.075),e);h=k+lerp(V(0,.004,.105),V(s*.008,-.085,.030),e);f=h+lerp(V(0,.010,.105),V(s*.012,-.085,-.055),e);gr=p.get('grip',0.)
+    if gr:                                                                 # closed round a lizard's ribs, one foot behind the other: numbers shared with view/grip.gd
+        zf=(-.205 if s>0 else -.110)*GK+GO[2];f=V(0,GAX*GK+GO[1]+GR*GK,zf);h=f+V(s*.022,.082,.050);k=V(s*.056,-.108,h[2]-.078)
+    cs=np.cos(a)[...,None];sn=np.sin(a)[...,None]
     def tube(c,r,ref):
         t=nrm(np.gradient(c,axis=0));sd=nrm(np.cross(t,np.broadcast_to(ref,t.shape)));w=np.cross(sd,t);return c[:,None]+r[:,None,None]*(cs*w[:,None]+sn*sd[:,None])
     x=u[:,0] if u.ndim>1 else u
     if q==0:
         c=np.where(x[:,None]<.4,lerp(hip,k,(x/.4)[:,None]),lerp(k,h,((x-.4)/.6)[:,None]));return tube(c,np.interp(x,[0,.2,.45,.8,1],[.034,.040,.034,.018,.0095]),V(1,0,0))
     if q==1:return tube(lerp(h,f,x[:,None]),np.interp(x,[0,.1,.5,.9,1],[.0088,.0082,.0068,.0082,.0092]),V(1,0,0))
+    if gr and q>=2:
+        sd,fs=[(1,-1),(1,1),(-1,-1),(-1,1)][q-2];ph=2.15*x;rr=GR+.0050*np.exp(-((x-.72)/.10)**2)-.0140*np.clip((x-.80)/.20,0,1)**1.6;st=np.clip(ph/1.3,0,1);zl=fs*(.010+.026*st*st*(3-2*st))*np.clip(x/.08,0,1);r=np.interp(x,[0,.15,.3,.45,.60,.66,.72,.86,1],[.0100,.0094,.0102,.0088,.0096,.0074,.0066,.0044,.0002])
+        return tube(np.stack([sd*np.sin(ph)*rr*GK,(GAX+np.cos(ph)*rr)*GK+GO[1],zl*GK+f[2]],1),r,V(0,0,1))
     ya,L=TOE[q-2];ax=nrm(f-h);fw=nrm(np.cross(np.cross(ax,lerp(V(0,-1.,0),V(0,.25,-1.),e)),ax));g=rot(fw,ax,ya*s*(.5+.5*e));c0=lerp(.95,.05,e)*(1 if q<5 else .8);an=c0*x*1.1+np.clip((x-.62)/.38,0,1)**1.3*1.65+.15;st=np.gradient(x)*L*1.35;dv=g[None]*np.cos(an)[:,None]+ax[None]*np.sin(an)[:,None];c=f+np.cumsum(dv*st[:,None],0)-dv[0]*st[0];r=np.interp(x,[0,.15,.3,.45,.60,.66,.72,.86,1],[.0072,.0066,.0072,.0060,.0066,.0055,.0050,.0032,.0002]);return tube(c,r,np.cross(g,ax)+1e-4)
 def beak(q,u,a):                                                           # 0 upper, 1 lower
     if q==0:
@@ -81,7 +88,7 @@ def parts(lv):                                                             # nam
         for fi,f in enumerate(FE):
             t,w=g(*((13,7) if H else (5,3)),-1.,1.);k=f['k'];P.append(('f%d_%d'%(s,fi),t,w,lambda p,B,t=t,w=w,f=f,s=s:wing_feather(f,p,B,t,w)*[s,1,1],uvc(k,t,(w+1)/2),s<0,True))
         for q in range(6):
-            nr,nc=((14,13),(12,11))[min(q,1)] if H else ((5,6),(4,5))[min(q,1)];nr=nr if q<2 else (18 if H else 6);u,v=g(nr,nc);P.append(('leg%d_%d'%(s,q),u,v,lambda p,B,u=u,v=v,s=s,q=q:leg(p,s,q,u,(v[0]*2*np.pi)[None]),uvc('leg' if q==0 else 'toe',u if q<2 else u*.999,v),False,False))
+            nr,nc=((14,13),(12,11))[min(q,1)] if H else ((5,6),(4,5))[min(q,1)];nr=nr if q<2 else (18 if H else 6);u,v=g(nr,nc);P.append(('leg%d_%d'%(s,q),u,v,lambda p,B,u=u,v=v,s=s,q=q:leg(p,s,q,u,(v[0]*2*np.pi)[None]),uvc('leg' if q==0 else 'toe',u if q==0 else u*.6 if q==1 else u*.999,v),False,False))
     for f in TF:t,w=g(*((13,7) if H else (5,3)),-1.,1.);P.append(('t%d'%f['i'],t,w,lambda p,B,t=t,w=w,f=f:tail_feather(f,p,t,w),uvc('t',t,(w+1)/2),False,True))
     for q in(0,1):u,v=g(*((18,17) if H else (6,7)));P.append(('beak%d'%q,u,v,lambda p,B,u=u,v=v,q=q:beak(q,u,v*2*np.pi-np.pi),uvc('beak' if q==0 else 'low',u,v),False,False))
     return P
@@ -95,7 +102,7 @@ base=dict(fold=0.,flap=(.10,-.04,-.03),twist=0.,load=.35,tail=.45,tilt=0.,legs=0
 def flap(k,legs=0.):
     q=2*np.pi*k;s=np.sin(q);up_=np.clip(-np.cos(q),0,1)                    # wing beats down as sin falls; folds a little on the way up
     dn=np.clip(np.sin(q-np.pi/2+np.pi),0,1);rise=np.clip(np.cos(q),0,1);return dict(fold=.42*rise**1.2,flap=(.62*s+.10,.28*np.sin(q-.75)-.05,.42*np.sin(q-1.35)),twist=-.30*np.cos(q),load=1.0*np.clip(-np.cos(q-.2),-.5,1),tail=.5+.2*s,tilt=.05*np.cos(q),legs=legs)
-POSE=[flap(i/16) for i in range(17)]+[base,dict(fold=1.0,flap=(.20,-.12,-.06),twist=0,load=0.,tail=.05,tilt=0.,legs=.12),dict(fold=.18,flap=(.72,-.08,.12),twist=.45,load=1.1,tail=1.,tilt=.42,legs=1.)]+[flap(i/16,.72) for i in range(17)]
+POSE=[flap(i/16) for i in range(17)]+[base,dict(fold=1.0,flap=(.20,-.12,-.06),twist=0,load=0.,tail=.05,tilt=0.,legs=.12),dict(fold=.18,flap=(.72,-.08,.12),twist=.45,load=1.1,tail=1.,tilt=.42,legs=1.)]+[dict(flap(i/16,.72),grip=1.) for i in range(17)]
 rest=dict(base)
 def orient(PT):                                                            # wind every part outward, feathers upward
     o=[]

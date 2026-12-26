@@ -50,6 +50,8 @@ def spine(clip,k):
         p=2*np.pi*k;x=.030*np.cos(p)*np.cos(np.pi*np.clip((z-zs)/(zh-zs),-.6,1.5));x*=np.clip((s-10)/50,.15,1);y=y+.013*np.sin(2*p+.6)*np.clip((210-s)/60,0,1)+.030*np.clip((s-165)/80,0,1)*(1+.3*np.sin(2*p));y=y+.004*np.sin(2*p)*(s<40)
     elif clip=='idle':
         p=2*np.pi*k;y=y-.022*np.clip((s-55)/20,0,1)*np.clip((230-s)/60,0,1)+.010*np.clip((60-s)/50,0,1)*np.sin(p);x=.03*np.clip((s-190)/150,0,1)*np.sin(p+1)+.10*np.clip((s-190)/185,0,1)**2
+    elif clip=='held':                                              # ribs still, everything else fighting: grips are fitted to this trunk
+        p=2*np.pi*k;x=.085*np.sin(p-(z-Z0)*7)*np.clip((s-172)/110,0,1)+.034*np.sin(2*p)*np.clip((38-s)/38,0,1)**1.3;y=y+.050*np.sin(p*2-z*5)*np.clip((s-172)/120,0,1)+.030*np.clip((38-s)/38,0,1)*(.6+.7*np.sin(p))
     else:
         p=2*np.pi*k;x=.055*np.sin(p-(z-Z0)*9)*np.clip((s+40)/170,0,1);y=y+.012*np.sin(2*p+z*8)+.020*np.clip((60-s)/50,0,1)*np.sin(p*2)
     c=np.stack([x,y,z],1);return s,c
@@ -65,6 +67,8 @@ def foot_target(which,sgn,clip,k,hip):
         else:
             u=(ph-D)/(1-D);e=u*u*(3-2*u);z=ctr+A-2*A*e;y=.0125+(.062 if not front else .042)*np.sin(np.pi*np.clip(u,0,1))**.8;pitch=-.75*(1-np.clip(u/.45,0,1))+.35*np.sin(np.pi*np.clip((u-.4)/.6,0,1));curl=np.sin(np.pi*u);y+=.020*(1-np.clip(u/.25,0,1))*(1 if not front else .5);w=w-.012*np.sin(np.pi*u)
     elif clip=='idle':z=(-.030 if not front else -.034)+(.012*sgn);y=.0125
+    elif clip=='held':
+        q=2*np.pi*(k*2)+(0 if front else 2.1)+(1.7 if sgn>0 else 0);z=(-.070 if front else .088)+.034*np.sin(q);y=.030+.036*np.cos(q);w=w*(1.0+.10*np.sin(q));pitch=.6*np.sin(q);curl=.8
     else:
         q=2*np.pi*(k*2)+ (0 if front else 2.1)+(1.7 if sgn>0 else 0);z=.055*np.sin(q);y=.045+.035*np.cos(q);w=w*(1.02+.12*np.sin(q*.5*2));pitch=.6*np.sin(q);curl=.6
     return np.array([sgn*w+hip[0]*.4,y,hip[2]+z]),pitch,curl
@@ -72,7 +76,7 @@ def leg_pose(which,sgn,clip,k,sg,c):
     L=LEG[which];s,ox,oy=L['at'];p,t,side,up=frame_at(np.array([s]),sg,c);p,t,side,up=p[0],t[0],side[0],up[0];hip=p-side*sgn*ox+up*oy
     root=p-side*sgn*ox*.35+up*(oy+.004);tgt,pitch,curl=foot_target(which,sgn,clip,k,hip);l1,l2=L['l'];v=tgt-hip;d=np.linalg.norm(v);dm=(l1+l2)*.985
     if d>dm:tgt=hip+v/d*dm;d=dm
-    a=(l1*l1-l2*l2+d*d)/(2*d);h=np.sqrt(max(l1*l1-a*a,1e-8));ax=nrm(tgt-hip);pole=np.array([sgn*.95,.50,-.80 if which=='h' else .85]);pole=nrm(pole-ax*(pole@ax));kn=hip+ax*a+pole*h
+    a=(l1*l1-l2*l2+d*d)/(2*d);h=np.sqrt(max(l1*l1-a*a,1e-8));ax=nrm(tgt-hip);pole=np.array([sgn*.95,.50,(-.80 if which=='h' else .85) if clip!='held' else (.35 if which=='h' else -.35)]);pole=nrm(pole-ax*(pole@ax));kn=hip+ax*a+pole*h
     return root,hip,kn,tgt,pitch,curl,t
 def limb_curve(root,hip,kn,an,n):
     P=[root,hip,kn,an];u=np.linspace(0,1,n)
@@ -137,7 +141,7 @@ def build(level):
                 _,es,et,nr,na=p;q,t,side,up=[x[0] for x in frame_at(np.array([es]),sg,c)];d=np.cos(et)*up+np.sin(et)*side;r0=EYR[et];o=q+d*(r0-.0034);b=nrm(np.cross(d,t));ph=np.linspace(0,np.pi*.62,nr);a=np.linspace(0,1,na+1)*2*np.pi
                 out.append((o+.0083*(np.cos(ph)[:,None,None]*d+np.sin(ph)[:,None,None]*(np.cos(a)[None,:,None]*t*1.08+np.sin(a)[None,:,None]*b*.9))).reshape(-1,3))
         out=np.vstack(out)
-        if clip!='hurt':out[:,1]=np.maximum(out[:,1],.0015)
+        if clip not in('hurt','held'):out[:,1]=np.maximum(out[:,1],.0015)
         return out
     return ev,np.vstack(uv),np.vstack(tri).astype('<i4'),np.concatenate(eye),info
 hsm=G(r-G(r,14),2.0)
@@ -152,7 +156,8 @@ if __name__=='__main__':
     c=P0-np.array([0,.08,0])*(1);b=info[0];mid=(b[2]//2)*(b[3]+1);qq=slice(mid,mid+b[3]);print('outward',(n[qq]*(P0[qq]-P0[qq].mean(0))).sum(1).mean())
     flip=(n[qq]*(P0[qq]-P0[qq].mean(0))).sum(1).mean()<0
     if flip:T=T[:,[0,2,1]]
-    F=[('run',k/24) for k in range(25)]+[('idle',k/10) for k in range(11)]+[('hurt',k/14) for k in range(15)]
+    F=[('run',k/24) for k in range(25)]+[('idle',k/10) for k in range(11)]+[('hurt',k/14) for k in range(15)]+[('held',k/14) for k in range(15)]
+    zz=np.linspace(-.40,0,21);ph_=np.arange(24)/24*2*np.pi;np.savez('igo/trunk.npz',z=zz,R=rad(np.repeat(((zz-Z0)*UN)[:,None],24,1),np.repeat(ph_[None],21,0)),y=np.interp((zz-Z0)*UN,[0,20,45,70,110,150,190],[.118,.120,.108,.090,.080,.080,.068]))     # what a grip closes on: angle 0 at the spine
     X=[ev(*f) for f in F];Nn=[normals(x,T) for x in X];print('light',len(P0),len(T),'frames',len(X),'ground',min(x[:,1].min() for x in X[:36]),'z',P0[:,2].min(),P0[:,2].max())
     X=np.array(X);X.astype('<f4').tofile('igo/pos');np.array(Nn).astype('<f4').tofile('igo/nrm');uv.astype('<f4').tofile('igo/uv');T[:,[0,2,1]].astype('<i4').tofile('igo/idx');eye.astype('<f4').tofile('igo/eye')
     # hero, bound to the light mesh in the idle pose

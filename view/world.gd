@@ -5,6 +5,7 @@ var course: Course
 var env: Environment
 var sun: DirectionalLight3D
 var near_patch: Node3D
+var tracks: Tracks
 var tiles: Array = []          # of the patch: [centre x, centre z, the same tile at three finenesses]
 var chunks: Array = []         # of the terrain: [middle progress, the same strip at three finenesses]
 var scatters: Array[Scatter] = []
@@ -41,7 +42,7 @@ func build(c: Course) -> void:
 	pm.set_shader_parameter("heights", tex); pm.set_shader_parameter("grid", grid)
 	near_patch = Node3D.new()
 	relief = Relief.new(c); pm.set_shader_parameter("relief", relief.tex); patch_mat = pm; terra_mat = tm
-	_patch(pm)
+	_patch(pm); tracks = Tracks.new(); add_child(tracks); pm.set_shader_parameter("tracks", tracks.get_texture())
 	add_child(near_patch)
 	_water(tex, grid)
 	_rocks()
@@ -338,12 +339,13 @@ func _rays() -> void:
 var _seen_at := Vector3(1e6, 0, 0)
 var _seen_f := Vector3.ZERO
 func update(cam: Camera3D, t: float, dt: float) -> void:
-	RenderingServer.global_shader_parameter_set("sim_time", t)
+	RenderingServer.global_shader_parameter_set("sim_time", t); Grip.now = t
 	var c := cam.global_position; var f := -cam.global_basis.z; f.y = 0; f = f.normalized()
 	var g := c + f * 9.0
 	near_patch.position = Vector3(snappedf(g.x, .4), 0, snappedf(g.z, .4))
 	relief.centre = Vector2(near_patch.position.x, near_patch.position.z) if near_patch.visible else Vector2(0, 9999); terra_mat.set_shader_parameter("cut", Vector3(relief.centre.x, relief.centre.y, 16.0))
 	near_patch.visible = -c.z < Course.SHORE + 16.0 or -c.z > Course.ROCK - 22.0
+	if -c.z < Course.LAVA + 12.0: tracks.follow(c + f * 6.0); patch_mat.set_shader_parameter("track_box", Vector3(tracks.at.x, tracks.at.y, 1.0))
 	_tick += 1
 	if _tick % 4 == 1 or _tick < 4 or c.distance_squared_to(_seen_at) > 9.0 or f.dot(_seen_f) < .97:
 		_seen_at = c; _seen_f = f; var v := cam.get_viewport().get_visible_rect().size

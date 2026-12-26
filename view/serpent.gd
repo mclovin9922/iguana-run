@@ -11,13 +11,14 @@ class Body:
 	var rear := 0.0
 	var wrap := 0.0
 	var lunge := 0.0
-	var prey := Vector3.ZERO
-	var prey_yaw := 0.0
+	var prey := Transform3D()           # the lizard it has hold of, see Grip
+	var out := Vector3.ZERO             # sideways push that keeps it out of rocks
 	var seen := false
 
 const STEP := .11
 const HEAD := .28          # stiff length behind the snout
 var L := 4.0
+var clear: Callable       # pushes a point out of rocks
 var weave := .17
 var mesh_mm: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new(), MultiMesh.new()]
 var mat := ShaderMaterial.new()
@@ -81,10 +82,11 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 	# Joined on so that the first point is exactly the head
 	var off := head - tr[0]
 	var lead := clampf(Vector2(off.x, off.z).length() - weave * .9, 0, STEP)   # how far the head is past the last point
-	var S := Vector3(-face.z, 0, face.x); var pf := Vector3(-sin(b.prey_yaw), 0, -cos(b.prey_yaw)); var ps := Vector3(-pf.z, 0, pf.x)
+	var S := Vector3(-face.z, 0, face.x)
+	var used_up := Grip.length() if b.wrap > .01 else 0.0; var leave := b.prey * Grip.coil(used_up) if b.wrap > .01 else Vector3.ZERO; var leave_v := (leave - b.prey * Grip.coil(used_up - .12)).normalized() if b.wrap > .01 else Vector3.ZERO
 	var neck := head        # where the raised neck meets the head, found on the way up
 	for i in range(N - 1, -1, -1):
-		var s := i * step; var k := maxf(s - lead - minf(s, L * .60) * b.wrap, 0) / STEP; var j := mini(int(k), m - 2); var q := tr[j].lerp(tr[j + 1], minf(k - j, 1.0))
+		var s := i * step; var k := maxf(s - lead - minf(s, used_up + .15) * b.wrap, 0) / STEP; var j := mini(int(k), m - 2); var q := tr[j].lerp(tr[j + 1], minf(k - j, 1.0))
 		q += off * exp(-s * 2.2)
 		if b.rear > .01:
 			# Neck gathered into an S with the head held level, looking at its prey
@@ -94,16 +96,15 @@ func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist:
 				q += (-face * sin(u * PI) * .22 - face * u * .30 + S * sin(u * TAU) * .24) * b.rear
 				neck = q
 			else: q = q.lerp(neck + face * (HEAD - s) - Vector3(0, (HEAD - s) * .22, 0), minf(b.rear * 2.0, 1.0))
-		if b.wrap > .01 and s < L * .80:
-			# Neck to the bite, then coils climbing back along the body
-			var a := (s - .30) * 5.2 + PI / 2; var z := clampf((s - .30) / (L * .80), 0, 1); var c := b.prey + pf * (.40 - z * .66) + Vector3(0, .20, 0)
-			var R := .215 + .025 * sin(s * 7.0)
-			var g := c + ps * cos(a) * R + Vector3(0, sin(a) * R, 0)
-			if s < .30: g = (b.prey + pf * .64 + Vector3(0, .33, 0)).lerp(b.prey + pf * .40 + Vector3(0, .20 + R + .03, 0), s / .30)   # jaws on the nape
-			if not free: g.y = maxf(g.y, h.call(g.x, g.z) + .06)
-			q = q.lerp(g, b.wrap * smoothstep(L * .80, L * .60, s))
-		if not free: q.y = maxf(q.y, h.call(q.x, q.z) + .05)
-		if not snap: q = b.pts[i].lerp(q, 1.0 - exp(-dt * (38.0 - i * .5)))
+		if dist < 17.0 and clear.is_valid(): q += clear.call(q, .06)
+		if b.wrap > .01:
+			# Neck along the nape, then coils laid on the ribs; the rest spills off to the ground
+			if s < used_up: q = q.lerp(b.prey * Grip.coil(s), b.wrap)
+			else:
+				var u := s - used_up; var g := leave + leave_v * u - Vector3(0, 2.2 * u * u, 0); if not free: g.y = maxf(g.y, h.call(g.x, g.z) + .05)
+				q = q.lerp(g, b.wrap * (1.0 - smoothstep(.10, .75, u)))
+		if not free and (b.wrap < .5 or s > used_up): q.y = maxf(q.y, h.call(q.x, q.z) + .05)
+		if not snap: q = b.pts[i].lerp(q, maxf(1.0 - exp(-dt * (38.0 - i * .5)), smoothstep(.75, 1.0, b.wrap) if s < used_up else 0.0))
 		b.pts[i] = q; o = (used * N + i) * 4
 		data[o] = q.x; data[o + 1] = q.y; data[o + 2] = q.z
 	mesh_mm[near].set_instance_transform(n[near], Transform3D.IDENTITY); mesh_mm[near].set_instance_custom_data(n[near], Color(used, thick, b.gape, vary)); n[near] += 1; used += 1

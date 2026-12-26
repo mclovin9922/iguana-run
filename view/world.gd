@@ -43,7 +43,7 @@ func build(c: Course) -> void:
 func _ground(m: ShaderMaterial) -> void:
 	ground_mats.append(m)
 	if gl:
-		m.set_shader_parameter("rock_shade", _shade()); m.set_shader_parameter("shade_box", Vector4(-50, -20, 100, 300))
+		m.set_shader_parameter("rock_shade", _shade()); m.set_shader_parameter("shade_box", Vector4(-50, -20, 100, 760))
 	for k in ["sand", "sand_n", "lava", "lava_n", "reef", "foam", "caustic"]:
 		m.set_shader_parameter(k, load(E + k + ".jpg"))
 
@@ -51,14 +51,14 @@ var _shade_tex: Texture2D
 ## Paints each rock's long afternoon shadow into a map the ground samples.
 func _shade() -> Texture2D:
 	if _shade_tex: return _shade_tex
-	var W := 256; var H := 768; var b := PackedByteArray(); b.resize(W * H)
+	var W := 256; var H := 1536; var b := PackedByteArray(); b.resize(W * H)
 	var ts: Vector3 = to_sun; var dn := -Vector2(ts.x, -ts.z).normalized(); var slope := Vector2(ts.x, ts.z).length() / ts.y
 	for r in course.rocks:
 		var c := Vector2(r.pos.x, -r.pos.z); var L := minf(r.h * 1.1 * slope, r.h * 2.4); var R := r.r * 1.05
 		var lo := c - Vector2.ONE * (L + R); var hi := c + Vector2.ONE * (L + R)
-		for y in range(maxi(0, int((lo.y + 20) / 300 * H)), mini(H, int((hi.y + 20) / 300 * H) + 1)):
+		for y in range(maxi(0, int((lo.y + 20) / 760 * H)), mini(H, int((hi.y + 20) / 760 * H) + 1)):
 			for x in range(maxi(0, int((lo.x + 50) / 100 * W)), mini(W, int((hi.x + 50) / 100 * W) + 1)):
-				var q := Vector2(x / float(W) * 100 - 50, y / float(H) * 300 - 20) - c
+				var q := Vector2(x / float(W) * 100 - 50, y / float(H) * 760 - 20) - c
 				var u := clampf(q.dot(dn) / L, 0, 1); var d := (q - dn * u * L).length() / (R * (1.0 - u * .45))
 				b[y * W + x] = maxi(b[y * W + x], int(255 * smoothstep(1.12, .8, d) * (1.0 - u * .25)))
 	_shade_tex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_L8, b)); return _shade_tex
@@ -75,17 +75,17 @@ func _light() -> void:
 	env.ambient_light_sky_contribution = 1.0; env.ambient_light_energy = 0.85
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
-	env.fog_enabled = true; env.fog_light_color = Color(0.86, 0.74, 0.60); env.fog_density = 0.0032
+	env.fog_enabled = true; env.fog_light_color = Color(0.80, 0.74, 0.66); env.fog_density = 0.0032
 	env.fog_sun_scatter = 0.25; env.fog_sky_affect = 0.0; env.fog_aerial_perspective = 0.0
 	env.glow_enabled = not gl; env.glow_intensity = 0.5; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1
-	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
+	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = .98
 	if gl:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.74, .72, .74)
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05; env.adjustment_enabled = false; env.background_energy_multiplier = .85
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3.ZERO, -to_sun)
-	sun.light_color = Color(1.0, 0.80, 0.56); sun.light_energy = sun_e
+	sun.light_color = Color(1.0, 0.86, 0.68); sun.light_energy = sun_e
 	sun.shadow_enabled = not gl; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 48.0; sun.directional_shadow_split_1 = 0.22
 	sun.shadow_bias = 0.04; sun.shadow_normal_bias = 1.4; sun.shadow_opacity = 0.92
@@ -170,10 +170,10 @@ func _pebbles() -> void:
 	var ico := SphereMesh.new(); ico.radius = .5; ico.height = .7; ico.radial_segments = 7; ico.rings = 3
 	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = Color(1.1, 1.0, .9)
-	for band in 8:
+	for band in 13:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = ico; mm.instance_count = 420
 		for i in 420:
-			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 8.0); var x := rng.randf_range(-44, 44)
+			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 8.0) if band < 8 else lerpf(Course.ROCK + 2, Course.FINISH + 20, (band - 8 + rng.randf()) / 5.0); var x := rng.randf_range(-44, 44)
 			var s := .035 + .20 * pow(rng.randf(), 4.0)
 			var b := Basis.from_euler(Vector3(rng.randf() * .6, rng.randf() * TAU, rng.randf() * .6)).scaled(Vector3(s * rng.randf_range(.7, 1.6), s * .7, s))
 			mm.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, -p) + .05 + s * .1, -p)))
@@ -181,8 +181,8 @@ func _pebbles() -> void:
 			mm.set_instance_color(i, Color(g, g * .93, g * .84) if rng.randf() < .8 else Color(1.5, 1.42, 1.3))
 		_mmi(mm, mat).visibility_range_end = 62.0
 	# Hatched eggs round the nests
-	var egg := SphereMesh.new(); egg.radius = .22; egg.height = .34; egg.is_hemisphere = true; egg.radial_segments = 14; egg.rings = 5
-	var em := StandardMaterial3D.new(); em.albedo_color = Color(.52, .45, .36); em.roughness = .7; em.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var egg := SphereMesh.new(); egg.radius = .075; egg.height = .11; egg.is_hemisphere = true; egg.radial_segments = 14; egg.rings = 5
+	var em := StandardMaterial3D.new(); em.albedo_color = Color(.78, .72, .62); em.roughness = .7; em.cull_mode = BaseMaterial3D.CULL_DISABLED
 	em.backlight_enabled = true; em.backlight = Color(.16, .10, .06)
 	var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.mesh = egg; mm2.instance_count = 90
 	for i in 90:
@@ -192,10 +192,14 @@ func _pebbles() -> void:
 	_mmi(mm2, em).visibility_range_end = 70.0
 	# Driftwood
 	var log_ := first_mesh("res://assets/rocks/dead_tree_trunk_02.glb"); var lm: StandardMaterial3D = log_.mesh.surface_get_material(0).duplicate(); lm.albedo_color = Color(1.15, 1.05, .95)
-	var mm3 := MultiMesh.new(); mm3.transform_format = MultiMesh.TRANSFORM_3D; mm3.mesh = log_.mesh; mm3.instance_count = 11
-	for i in 11:
-		var side := -1.0 if i % 2 else 1.0; var x := side * rng.randf_range(20, 46); var z := -rng.randf_range(18, 240)
-		mm3.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.4, 2.6)), Vector3(x, course.height(x, z) - .1, z)))
+	var lb := log_.mesh.get_aabb(); var ax := lb.size.max_axis_index()
+	var mm3 := MultiMesh.new(); mm3.transform_format = MultiMesh.TRANSFORM_3D; mm3.mesh = log_.mesh; mm3.instance_count = course.trunks.size()
+	for i in course.trunks.size():
+		var t := course.trunks[i]; var f := Vector3(t.dir.x, 0, -t.dir.y); var e := Vector3(t.pos.x, 0, t.pos.z) + f * t.half; var w := Vector3(t.pos.x, 0, t.pos.z) - f * t.half
+		e.y = course.height(e.x, e.z); w.y = course.height(w.x, w.z); f = (e - w).normalized(); var sd := f.cross(Vector3.UP).normalized(); var u := sd.cross(f)
+		var th := 1.15 / maxf(lb.size.y, .01); var ln := t.half * 2.15 / lb.size[ax]
+		var B := Basis(f * ln, u * th, sd * th) if ax == 0 else Basis(sd * th, u * th, -f * ln)
+		mm3.set_instance_transform(i, Transform3D(B, (e + w) * .5 + Vector3(0, .32, 0) - B * lb.get_center()))
 	_mmi(mm3, lm)
 
 func _reef() -> void:
@@ -242,12 +246,12 @@ func update(cam: Camera3D, t: float, dt: float) -> void:
 	water.position = Vector3(snappedf(c.x, 1.0), 0, snappedf(c.z, 1.0))
 	var sub := -c.z > Course.LAVA and c.y < Course.water(c.x, c.z, t)
 	under_k = move_toward(under_k, 1.0 if sub else 0.0, dt * 9.0)
-	env.fog_light_color = Color(0.86, 0.74, 0.60).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
+	env.fog_light_color = Color(0.80, 0.74, 0.66).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
 	env.fog_density = lerpf(0.0032, 0.052, under_k); env.fog_sun_scatter = lerpf(.25, .08, under_k)
 	env.fog_sky_affect = under_k
 	env.ambient_light_energy = lerpf(amb_e, amb_e * (.65 if not gl else 1.5), under_k)
 	if gl: env.ambient_light_color = Color(.74, .72, .74).lerp(Color(.45, 1.0, .92), under_k)
-	sun.light_color = Color(1.0, .80, .56).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
+	sun.light_color = Color(1.0, .86, .68).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
 	rays.visible = under_k > .3
 	if rays.visible:
 		var r := cam.global_basis.x

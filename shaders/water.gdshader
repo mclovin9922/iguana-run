@@ -18,7 +18,7 @@ void vertex() {
 	NORMAL = normalize(vec3(h - water_h(q + vec2(e, 0), sim_time), e, h - water_h(q + vec2(0, e), sim_time)) * vec3(far, 1.0, far));
 	VERTEX.y = h * mix(0.25, 1.0, far);
 	wp = vec3(q.x, VERTEX.y, q.y);
-	vec2 g = clamp((vec2(q.x, -q.y) - grid.xy) / grid.z, vec2(0.0), vec2(179.0, 679.0));
+	vec2 g = clamp((vec2(q.x, -q.y) - grid.xy) / grid.z, vec2(0.0), vec2(179.0, 1099.0));
 	bed = texelFetch(heights, ivec2(g + 0.5), 0).r;
 }
 void fragment() {

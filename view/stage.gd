@@ -1,0 +1,131 @@
+class_name Stage extends Node3D
+## The set pieces: the hunter and his arrows, rockfall, blowholes, and the
+## green summit with its arch, which has to read as the finish from far below.
+
+const MAN := 12.5            # a grown human, to the same scale as a hatchling
+var main: Node3D
+var man: Node3D
+var arrows: MultiMesh        # 0 is in flight, the rest stay where they landed
+var stuck := 0
+var stones: MultiMesh
+var mans_yaw := 0.0
+var beams: Array[MeshInstance3D] = []
+
+func build(m: Node3D) -> void:
+	main = m; var c: Course = m.course
+	man = load("res://assets/people/archer.glb").instantiate(); man.scale = Vector3.ONE * MAN; add_child(man)
+	for mi: MeshInstance3D in man.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var t: StandardMaterial3D = mi.mesh.surface_get_material(i).duplicate(); t.cull_mode = BaseMaterial3D.CULL_DISABLED
+			t.rim_enabled = not m.world.gl; t.rim = .35; mi.set_surface_override_material(i, t)
+	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
+	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_02.glb"); var rm: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
+	rm.albedo_color = Color(.55, .52, .50); stones = _mm(src.mesh, rm, MatchSim.N_BOULDER); _bb = src.mesh.get_aabb()
+	_arch(c, src.mesh, rm); _grass(c); _vent_rims(c)
+
+var _bb: AABB
+func _plain(c: Color, r: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = r; m.vertex_color_use_as_albedo = false; return m
+
+func _mm(mesh: Mesh, mat: Material, n: int) -> MultiMesh:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = n
+	for i in n: mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat; o.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(o); return mm
+
+## Points along -Z, tip at the origin.
+func _arrow() -> Mesh:
+	var st := SurfaceTool.new(); var L := 5.6
+	var shaft := CylinderMesh.new(); shaft.top_radius = .05; shaft.bottom_radius = .05; shaft.height = L; shaft.radial_segments = 8; shaft.rings = 0
+	var head := CylinderMesh.new(); head.top_radius = 0.0; head.bottom_radius = .15; head.height = .55; head.radial_segments = 4; head.rings = 0
+	var R := Basis(Vector3.RIGHT, -PI / 2)
+	st.append_from(shaft, 0, Transform3D(R, Vector3(0, 0, L * .5 + .3))); st.append_from(head, 0, Transform3D(R, Vector3(0, 0, .27)))
+	for i in 3:   # feathers: thin blades lying along the shaft
+		var o := Vector3(cos(i * TAU / 3 + .5), sin(i * TAU / 3 + .5), 0); var z0 := L - .95; var z1 := L + .15; var nn := o.cross(Vector3.BACK)
+		for t in [[o * .04 + Vector3(0, 0, z0), o * .24 + Vector3(0, 0, z0 + .4), o * .04 + Vector3(0, 0, z1)], [o * .24 + Vector3(0, 0, z0 + .4), o * .26 + Vector3(0, 0, z1 + .1), o * .04 + Vector3(0, 0, z1)]]:
+			for f in 2: for v in ([0, 1, 2] if f == 0 else [2, 1, 0]): st.set_normal(nn if f == 0 else -nn); st.set_uv(Vector2.ZERO); st.add_vertex(t[v])
+	return st.commit()
+
+func _arch(c: Course, rock: Mesh, rm: Material) -> void:
+	# Leaning pillars and a slab across them, silhouetted against the sky
+	var g := func(x: float, p: float) -> float: return c.height(x, -p)
+	var P := Course.FINISH
+	var parts := [[Vector3(-11.5, g.call(-11.5, P) + 1, -P), Vector3(5.2, 17, 5.6), .09], [Vector3(11.8, g.call(11.8, P) + 1, -P), Vector3(5.6, 16, 5.2), -.10],
+		[Vector3(0, g.call(0, P) + 14.2, -P), Vector3(33, 5.4, 6.4), .03], [Vector3(-17, g.call(-17, P - 3), -P + 3), Vector3(8, 6, 7), .3], [Vector3(18, g.call(18, P - 2), -P + 2), Vector3(9, 5, 7), -.2]]
+	var bb := rock.get_aabb()
+	for i in parts.size():
+		var q: Array = parts[i]; var m := MeshInstance3D.new(); m.mesh = rock; m.material_override = rm
+		var b := Basis(Vector3.BACK, q[2]) * Basis.from_scale(Vector3(q[1].x / bb.size.x, q[1].y / bb.size.y, q[1].z / bb.size.z))
+		m.transform = Transform3D(b, q[0] + Vector3(0, (q[1].y * .5 - 1.5) if i != 2 else 0.0, 0) - b * bb.get_center()); add_child(m)
+	# Light pouring through it
+	var sh := Shader.new()
+	sh.code = """shader_type spatial; render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+global uniform float sim_time; varying float d;
+void vertex(){ d=length((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz); }
+void fragment(){ float s=sin(UV.x*3.14159); float e=pow(1.-UV.y,.6)*0.+pow(UV.y,1.4); ALBEDO=vec3(1.,.80,.45); ALPHA=s*s*e*(.13+.03*sin(sim_time*1.3+UV.x*9.))*smoothstep(7.,30.,d); }"""
+	for i in 3:
+		var q := QuadMesh.new(); q.size = Vector2(24.0 - i * 6.0, 95.0); var m := MeshInstance3D.new(); m.mesh = q; var mt := ShaderMaterial.new(); mt.shader = sh; m.material_override = mt
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.position = Vector3(0, g.call(0, P) + 44.0, -P - 3.0 - i * 2.0); add_child(m); beams.append(m)
+
+func _grass(c: Course) -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 9:
+		var a := k * 2.4; var o := Vector3(cos(a), 0, sin(a)) * (.05 + .035 * k); var lean := Vector3(cos(a + .6), 0, sin(a + .6)) * (.10 + .02 * (k % 4)); var h := .30 + .07 * (k % 5); var w := Vector3(-sin(a), 0, cos(a)) * .022
+		var mid := o + lean * .4 + Vector3(0, h * .6, 0); var tip := o + lean * 1.4 + Vector3(0, h, 0)
+		for v in [[o - w, 0.0], [mid - w * .7, .6], [o + w, 0.0], [o + w, 0.0], [mid - w * .7, .6], [mid + w * .7, .6], [mid - w * .7, .6], [tip, 1.0], [mid + w * .7, .6]]:
+			st.set_normal((Vector3.UP + lean).normalized()); st.set_uv(Vector2(0, v[1])); st.add_vertex(v[0])
+	var sh := Shader.new()
+	sh.code = """shader_type spatial; render_mode cull_disabled; global uniform float sim_time; varying float h; varying float r;
+void vertex(){ h=UV.y; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*1.7+w.z*2.3); VERTEX.x+=sin(sim_time*2.2+w.x*.5+w.z*.3)*.10*h*h; NORMAL=vec3(0.,1.,0.); }
+void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(.35+.9*h); ROUGHNESS=.75; BACKLIGHT=c*.7; if(!FRONT_FACING) NORMAL=-NORMAL; }"""
+	var mat := ShaderMaterial.new(); mat.shader = sh; var rng := RandomNumberGenerator.new(); rng.seed = 12; var mesh := st.commit()
+	for band in 5:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = 900
+		for i in 900:
+			var p := lerpf(Course.SUMMIT - 42.0, Course.FINISH + 38.0, (band + rng.randf()) / 5.0); var x := rng.randf_range(-44, 44)
+			var k := smoothstep(Course.SUMMIT - 46.0, Course.SUMMIT + 4.0, p); var s := rng.randf_range(.7, 1.7) if rng.randf() < k else .001
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, c.height(x, -p) - .02, -p)))
+		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.visibility_range_end = 85.0; add_child(o)
+
+func _vent_rims(c: Course) -> void:
+	var t := TorusMesh.new(); t.inner_radius = .55; t.outer_radius = 1.25; t.rings = 18; t.ring_segments = 7
+	var mm := _mm(t, _plain(Color(.10, .10, .11), .25), c.vents.size())
+	for i in c.vents.size(): mm.set_instance_transform(i, Transform3D(World_up(c.normal(c.vents[i].x, c.vents[i].z)).scaled(Vector3(1, .7, 1)), c.vents[i]))
+
+static func World_up(n: Vector3) -> Basis:
+	var x := n.cross(Vector3.FORWARD).normalized(); return Basis(x, n, x.cross(n))
+
+func bow() -> Vector3: return man.position + Vector3(sin(man.rotation.y) * 4.5, MAN * .84, cos(man.rotation.y) * 4.5)
+
+func land(aim: Vector3) -> void:
+	var d := (aim - bow()).normalized(); stuck = stuck % 13 + 1
+	arrows.set_instance_transform(stuck, Transform3D(Basis.looking_at((d + Vector3(0, -.25, 0)).normalized()), aim + d * .8))
+
+func draw(sim: MatchSim, al: float, dt: float) -> void:
+	var h := sim.hunter; var on: bool = main.cam_pos.distance_to(h.pos) < 230.0; man.visible = on
+	if on:
+		if man.position.distance_to(h.pos) > .5: man.position = h.pos; mans_yaw = MatchSim.dir_yaw(main.cam_pos.x - h.pos.x, main.cam_pos.z - h.pos.z)
+		var want := h.yaw if h.st > 0 else MatchSim.dir_yaw(main.cam_pos.x - h.pos.x, main.cam_pos.z - h.pos.z) + sin(main.gt * .4) * .3
+		mans_yaw = lerp_angle(mans_yaw, want, 1.0 - exp(-dt * 4.0)); man.rotation = Vector3(0, mans_yaw + PI, 0)
+		var dip := atan2(h.pos.y + MAN * .84 - h.aim.y, Vector2(h.aim.x - h.pos.x, h.aim.z - h.pos.z).length()) if h.st > 0 else .1
+		man.rotation = Vector3(0, mans_yaw + PI, 0); man.rotate_object_local(Vector3.RIGHT, dip * .55)
+	if h.st == 2:
+		var u := clampf(1.0 - (h.t - al * MatchSim.DT) / MatchSim.FLY_T, 0, 1); var a := bow(); var p := a.lerp(h.aim, u) + Vector3(0, sin(u * PI) * 3.0, 0); var q := a.lerp(h.aim, u + .02) + Vector3(0, sin((u + .02) * PI) * 3.0, 0)
+		arrows.set_instance_transform(0, Transform3D(Basis.looking_at(q - p), p)); main.fx.puff(p, Vector3.ZERO, Color(.8, .76, .7), .22, .5, 0, 1.5, 0)
+	else: arrows.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
+	for i in sim.boulders.size():
+		var b := sim.boulders[i]
+		if not b.live: stones.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0))); continue
+		var s := b.r * 2.1; var B := Basis(Vector3.RIGHT, b.roll) * Basis(Vector3.FORWARD, i * 1.1) * Basis.from_scale(Vector3(s / _bb.size.x, s / _bb.size.y, s / _bb.size.z))
+		stones.set_instance_transform(i, Transform3D(B, b.prev.lerp(b.pos, al) - B * _bb.get_center()))
+		if randf() < dt * 16: main.fx.puff(b.pos - Vector3(0, b.r * .7, 0), main.fx.rnd(1.2), Color(.34, .30, .26), .6, .9, 1.0, 2.2, 0)
+	for m in beams: m.rotation.y = atan2(main.cam_pos.x - m.position.x, main.cam_pos.z - m.position.z)
+	if sim._climbers or -main.cam_pos.z > Course.ROCK - 25:
+		for i in main.course.vents.size():
+			var ph := sim.vent_phase(i); var P: Vector3 = main.course.vents[i]
+			if ph < .7 and randf() < dt * 60: main.fx.puff(P, Vector3(randf_range(-.8, .8), randf_range(9, 16), randf_range(-.8, .8)), Fx.FOAM, randf_range(.4, .9), randf_range(.6, 1.2), 13.0, 1.8, 0 if randf() < .6 else 1)
+			elif ph > MatchSim.VENT_GAP - 1.0 and randf() < dt * 14: main.fx.puff(P, Vector3(0, 1.6, 0), Fx.FOAM, .3, .6, 0, 2.0, 0)   # hisses before it blows
+	# The colony is already up there, sunning itself
+	if -main.cam_pos.z > Course.ROCK - 10:
+		for i in 46:
+			var a := i * 2.4; var x := cos(a) * (6.0 + i * .75); var z := -(Course.FINISH + 7.0 + absf(sin(a)) * i * .55); var P := Vector3(x, main.course.height(x, z) + .03, z)
+			main.iguanas.put(Transform3D(main.along(a * 1.7, main.course.normal(x, z), main.LEN * (1.0 + fmod(i * .37, .9))), P), Color(25.0 + fmod(main.gt * 4.0 + i, 9.9), 0, 0, fmod(i * .381, .98)), P.distance_to(main.cam_pos) + 5.0)

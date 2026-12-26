@@ -1,5 +1,7 @@
 // Mirror of the water functions in sim/course.gd. Change both together.
-const float SHORE = 268.0;
+const float SHORE = 372.0;
+const float LAVA = 340.0;
+const float SUMMIT = 688.0;
 const float SURGE_GAP = 58.0;
 const float SURGE_SPEED = 9.0;
 float w_calm(float p) { return smoothstep(SHORE - 14.0, SHORE + 14.0, p); }

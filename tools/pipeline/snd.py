@@ -6,7 +6,7 @@ def bp(x,lo,hi):
 def N(d,lo,hi):x=bp(R.normal(size=int(S*d)),lo,hi);return x/np.abs(x).max()
 def out(n,x,g=.8):
     x=np.nan_to_num(x);x=np.tanh(x/np.abs(x).max()*1.3)*g
-    p='build/pipeline/a.wav';w=wave.open(p,'wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(S);w.writeframes((x*32000).astype('<i2').tobytes());w.close()
+    p='/tmp/iguana_a.wav';w=wave.open(p,'wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(S);w.writeframes((x*32000).astype('<i2').tobytes());w.close()
     subprocess.run(['ffmpeg','-v','error','-y','-i',p,'-c:a','libvorbis','-q:a','3',O+n+'.ogg'],check=True)
 def lp(d,f):   # periodic modulation helper
     t=T(d);return .5+.5*np.sin(2*np.pi*f*t)

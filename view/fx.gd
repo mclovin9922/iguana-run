@@ -1,6 +1,6 @@
 class_name Fx extends MultiMeshInstance3D
 ## Ring buffer of GPU-animated sprites. Emitting costs one instance write.
-const CAP := 1400
+const CAP := 2800
 var i := 0
 var t := 0.0
 var rng := RandomNumberGenerator.new()
@@ -21,7 +21,7 @@ func puff(pos: Vector3, vel: Vector3, col: Color, size: float, life: float, grav
 
 func rnd(s: float) -> Vector3: return Vector3(rng.randf_range(-s, s), rng.randf_range(0, s), rng.randf_range(-s, s))
 
-const SAND := Color(.46, .33, .20)
+const SAND := Color(.43, .345, .24)
 const FOAM := Color(.86, .92, .92)
 
 func kick(p: Vector3, back: Vector3) -> void:
@@ -32,6 +32,16 @@ func burst(p: Vector3, n: int, pow_: float, col := SAND) -> void:
 	for k in n:
 		puff(p, rnd(pow_) + Vector3(0, pow_ * .5, 0), col * rng.randf_range(.65, 1.1), rng.randf_range(.25, .6), rng.randf_range(.5, 1.1), 6.0, 2.0, 0 if k % 3 else 1)
 
+## Ground thrown up by something hitting it like a shell: a fast dark column,
+## clods that rain back down, and dust that hangs about afterwards.
+func mortar(p: Vector3, k: float, col := SAND) -> void:
+	for i in int(26 * k):
+		var u := rng.randf(); puff(p, Vector3(rng.randf_range(-1.6, 1.6), 4.0 + u * 13.0, rng.randf_range(-1.6, 1.6)) * k, col * rng.randf_range(.45, .9), rng.randf_range(.5, 1.0) * k, rng.randf_range(.7, 1.4), 9.0, 2.4, 0)
+	for i in int(34 * k): puff(p, rnd(9.0 * k) + Vector3(0, 4.5 * k, 0), col * rng.randf_range(.3, .7), rng.randf_range(.10, .34), rng.randf_range(.8, 1.5), 15.0, 0.0, 1)
+	for i in int(14 * k):
+		var a := i * TAU / int(14 * k); puff(p + Vector3(0, .2, 0), Vector3(cos(a), .12, sin(a)) * 9.0 * k, col * 1.1, .7 * k, rng.randf_range(.9, 1.5), 0.0, 3.0, 0)
+	for i in int(6 * k): puff(p + rnd(1.0) + Vector3(0, 1.0, 0), rnd(1.2), col * 1.2, 1.7 * k, 2.4, -.2, 1.6, 0)
+
 func splash(p: Vector3, n: int, pow_: float) -> void:
 	for k in n:
 		puff(p, rnd(pow_) + Vector3(0, pow_ * .8, 0), FOAM * rng.randf_range(.8, 1.05), rng.randf_range(.3, .8), rng.randf_range(.4, .95), 9.0, 1.4, 1 if k % 3 else 0)
@@ -41,3 +51,8 @@ func feathers(p: Vector3) -> void:
 
 func bubbles(p: Vector3, n: int) -> void:
 	for k in n: puff(p + rnd(.3), rnd(.8), Color(.55, .85, .82), rng.randf_range(.12, .3), rng.randf_range(.6, 1.3), -2.5, .6, 1)
+
+## Fine sand hanging in the air, always blowing across the view.
+func haze(c: Vector3, f: Vector3) -> void:
+	var p := c + f * rng.randf_range(3.0, 16.0) + Vector3(rng.randf_range(-9, 9), rng.randf_range(-.4, 1.2), rng.randf_range(-3, 3))
+	puff(p, Vector3(rng.randf_range(2.0, 4.0), .25, .8), Color(.74, .66, .54), rng.randf_range(1.6, 3.4), rng.randf_range(2.6, 4.2), 0.0, .8, 0)

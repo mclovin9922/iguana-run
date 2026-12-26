@@ -23,22 +23,25 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 	float big = texture(foam, wp.xz * 0.011).b;
 	float mid = texture(foam, wp.xz * 0.05 + 0.3).b;
 	float side = smoothstep(0.80, 0.62, N.y);
-	float is_lava = clamp(smoothstep(220.0, 243.0, p + (mid - 0.5) * 26.0) + side * 1.2, 0.0, 1.0);
+	float is_lava = clamp(smoothstep(LAVA - 16.0, LAVA + 7.0, p + (mid - 0.5) * 26.0) + side * 1.2, 0.0, 1.0);
 	// Sand: two scales so it never tiles, warm where it is high and dry
 	vec3 s1 = texture(sand, wp.xz * 0.31).rgb;
 	vec3 s2 = texture(sand, wp.zx * 0.083).rgb;
-	vec3 sc = s1 * (0.55 + s2 * 1.5) * vec3(1.62, 1.36, 1.04) * mix(0.82, 1.18, big);
+	vec3 sc = s1 * (0.55 + s2 * 1.5) * vec3(1.42, 1.30, 1.12) * mix(0.82, 1.18, big);
 	vec2 uvl = wp.xz * 0.16;
 	vec3 lv = mix(texture(lava, uvl).rgb, abs(N.x) > abs(N.z) ? texture(lava, wp.zy * 0.11).rgb : texture(lava, wp.xy * 0.11).rgb, side) * mix(0.7, 1.7, mid);
 	vec3 rf = texture(reef, wp.xz * 0.13).rgb;
-	float w = water_h(wp.xz, sim_time) * smoothstep(225.0, 250.0, p) - 40.0 * (1.0 - smoothstep(225.0, 250.0, p));
+	float w = water_h(wp.xz, sim_time) * smoothstep(LAVA - 11.0, LAVA + 14.0, p) - 40.0 * (1.0 - smoothstep(LAVA - 11.0, LAVA + 14.0, p));
 	float depth = w - wp.y;
 	float damp = smoothstep(-1.5, -0.1, depth) * is_lava;
 	float under = smoothstep(0.3, 2.0, depth);
 	// Green algae turf where the rocks stay wet
-	float algae = smoothstep(0.42, 0.7, mid + N.y * 0.25 - 0.1) * smoothstep(-2.6, -0.5, depth) * step(262.0, p);
+	float algae = smoothstep(0.42, 0.7, mid + N.y * 0.25 - 0.1) * smoothstep(-2.6, -0.5, depth) * step(LAVA + 26.0, p) * step(p, SUMMIT - 90.0);
 	lv = mix(lv, vec3(0.16, 0.23, 0.05) * (0.5 + lv * 5.0), algae * 0.75);
 	alb = mix(sc, lv, is_lava);
+	// Turf takes over toward the top of the climb
+	float turf = smoothstep(SUMMIT - 62.0, SUMMIT - 4.0, p + (mid - 0.5) * 70.0) * smoothstep(0.55, 0.85, N.y);
+	alb = mix(alb, (0.35 + s1 * 1.6) * mix(vec3(0.12, 0.17, 0.03), vec3(0.27, 0.27, 0.07), big), turf);
 	alb = mix(alb, rf * vec3(0.8, 0.9, 0.75) * mix(0.35, 1.2, mid), under * 0.8);
 	alb *= mix(1.0, 0.5, damp * (1.0 - under));
 	rough = mix(mix(0.96, 0.82, is_lava), 0.22, damp * (1.0 - under));
@@ -69,7 +72,7 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 		alb *= 1.0 - 0.66 * sh;
 	}
 	// Thin wash of foam where the sea meets rock
-	float edge = smoothstep(0.55, 0.0, abs(depth - 0.12)) * step(238.0, p);
+	float edge = smoothstep(0.55, 0.0, abs(depth - 0.12)) * step(LAVA + 2.0, p);
 	vec3 ff = texture(foam, wp.xz * 0.95 + sim_time * vec2(0.01, 0.03)).rgb; float fo = ff.r * 0.6 + ff.g * 0.6;
 	alb = mix(alb, vec3(0.85), edge * smoothstep(0.35, 0.8, fo) * 0.7);
 }

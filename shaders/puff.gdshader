@@ -18,6 +18,8 @@ void vertex() {
 	vec2 q = mat2(vec2(cs, sn), vec2(-sn, cs)) * VERTEX.xy;
 	VERTEX = (VIEW_MATRIX * vec4(c, 1.0)).xyz + vec3(q * sz, 0.0);
 	uv = vec2((UV.x + INSTANCE_CUSTOM.z) * 0.25, UV.y);
-	col.a = smoothstep(0.0, 0.08, u) * (1.0 - u) * smoothstep(0.35, 1.1, -VERTEX.z);
+	// Anything living past 2.5 s is drifting haze: nearly clear, slow to appear
+	float haze = step(2.5, INSTANCE_CUSTOM.y);
+	col.a = mix(smoothstep(0.0, 0.08, u) * (1.0 - u), sin(clamp(u, 0.0, 1.0) * 3.14159) * 0.16, haze) * smoothstep(0.35, 1.1, -VERTEX.z);
 }
 void fragment() { float a = texture(atlas, uv).a; ALBEDO = col.rgb; ALPHA = a * col.a * 0.8; }

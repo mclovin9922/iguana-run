@@ -1,0 +1,111 @@
+class_name Serpent extends Node3D
+## Snakes and morays. Each one keeps the trail its head has drawn, and the
+## body lies along it, so it pours itself over the ground instead of sliding.
+const N := 32
+
+class Body:
+	var trail := PackedVector3Array()   # newest first, spaced by STEP
+	var pts := PackedVector3Array()     # what was drawn last
+	var dist := 0.0                     # head travel, drives the slither
+	var gape := 0.0
+	var rear := 0.0
+	var wrap := 0.0
+	var lunge := 0.0
+	var prey := Vector3.ZERO
+	var prey_yaw := 0.0
+	var seen := false
+
+const STEP := .11
+const HEAD := .28          # stiff length behind the snout
+var L := 4.0
+var weave := .17
+var mesh_mm: Array[MultiMesh] = [MultiMesh.new(), MultiMesh.new()]
+var mat := ShaderMaterial.new()
+var img: Image
+var tex: ImageTexture
+var data := PackedFloat32Array()
+var rows := 0
+var n := [0, 0]
+var used := 0
+
+func setup(species: String, cap: int, length: float, p: Dictionary) -> Serpent:
+	L = length; rows = cap; data.resize(N * cap * 4)
+	img = Image.create_from_data(N, cap, false, Image.FORMAT_RGBAF, data.to_byte_array()); tex = ImageTexture.create_from_image(img)
+	var d := "res://assets/creatures/" + species
+	mat.shader = load("res://shaders/serpent.gdshader")
+	mat.set_shader_parameter("spine", tex); mat.set_shader_parameter("points", float(N)); mat.set_shader_parameter("len", L); mat.set_shader_parameter("albedo_tex", load(d + "_albedo.jpg"))
+	for k in p: mat.set_shader_parameter(k, p[k])
+	for i in 2:
+		var mm := mesh_mm[i]
+		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = load(d + ["_mesh.res", "_lod.res"][i]); mm.instance_count = cap
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
+		mi.custom_aabb = AABB(Vector3(-900, -100, -900), Vector3(1800, 300, 1800)); add_child(mi)
+	return self
+
+func begin() -> void: n = [0, 0]; used = 0
+
+## A resting body: a loose coil, head outermost.
+static func coil(b: Body, c: Vector3, yaw: float, length: float, h: Callable) -> void:
+	b.trail.clear(); var a := yaw; var r := .62; var i := 0
+	while i * STEP < length + 1.0:
+		var q := c + Vector3(cos(a) * r, 0, sin(a) * r); q.y = h.call(q.x, q.z) + .05 + i * .0012
+		b.trail.append(q); a += STEP / r; r = maxf(.24, r - .0085); i += 1
+	b.seen = true
+
+## Extends the trail to where the head is now, adding the slither.
+func follow(b: Body, head: Vector3, h: Callable) -> void:
+	if b.trail.is_empty() or b.trail[0].distance_to(head) > 5.0:
+		b.trail.clear()
+		for i in int(L / STEP) + 6: b.trail.append(head + Vector3(0, 0, i * STEP))
+	var d := head - b.trail[0]; d.y = 0; var l := d.length()
+	var guard := 0
+	while l > STEP and guard < 60:
+		guard += 1
+		b.dist += STEP
+		var f := d / l; var q := b.trail[0] + f * STEP
+		var w := cos(b.dist * 3.6) * weave * 3.6 * STEP   # sideways step, so the path itself waves
+		q += Vector3(-f.z, 0, f.x) * w; q.y = h.call(q.x, q.z) + .06
+		b.trail.insert(0, q); d = head - q; d.y = 0; l = d.length() - weave * .9
+	var m := int(L / STEP) + 8
+	if b.trail.size() > m: b.trail.resize(m)
+
+## Draws one body. face: unit vector the head points along.
+func put(b: Body, head: Vector3, face: Vector3, thick: float, vary: float, dist: float, dt: float, h: Callable, free := false) -> void:
+	if used >= rows or b.trail.size() < 3: return
+	var near := 0 if dist < 15.0 else 1
+	var o := used * N * 4; var snap := b.pts.size() != N
+	if snap: b.pts.resize(N)
+	var step := L / (N - 1); var tr := b.trail; var m := tr.size()
+	# Joined on so that the first point is exactly the head
+	var off := head - tr[0]
+	var lead := clampf(Vector2(off.x, off.z).length() - weave * .9, 0, STEP)   # how far the head is past the last point
+	var S := Vector3(-face.z, 0, face.x); var pf := Vector3(-sin(b.prey_yaw), 0, -cos(b.prey_yaw)); var ps := Vector3(-pf.z, 0, pf.x)
+	var neck := head        # where the raised neck meets the head, found on the way up
+	for i in range(N - 1, -1, -1):
+		var s := i * step; var k := maxf(s - lead - minf(s, L * .60) * b.wrap, 0) / STEP; var j := mini(int(k), m - 2); var q := tr[j].lerp(tr[j + 1], minf(k - j, 1.0))
+		q += off * exp(-s * 2.2)
+		if b.rear > .01:
+			# Neck gathered into an S with the head held level, looking at its prey
+			var u := clampf(1.0 - (s - HEAD) / 1.5, 0, 1); var e := u * u * (3 - 2 * u)
+			if s >= HEAD:
+				q.y += e * .85 * b.rear
+				q += (-face * sin(u * PI) * .22 - face * u * .30 + S * sin(u * TAU) * .24) * b.rear
+				neck = q
+			else: q = q.lerp(neck + face * (HEAD - s) - Vector3(0, (HEAD - s) * .22, 0), minf(b.rear * 2.0, 1.0))
+		if b.wrap > .01 and s < L * .80:
+			# Neck to the bite, then coils climbing back along the body
+			var a := (s - .30) * 5.2; var z := clampf((s - .30) / (L * .80), 0, 1); var c := b.prey + pf * (.58 - z * .80) + Vector3(0, .20, 0)
+			var R := .25 + .03 * sin(s * 7.0)
+			var g := c + ps * cos(a) * R + Vector3(0, sin(a) * R, 0)
+			if s < .30: g = (b.prey + pf * .72 + Vector3(0, .36, 0)).lerp(g, s / .30)
+			if not free: g.y = maxf(g.y, h.call(g.x, g.z) + .06)
+			q = q.lerp(g, b.wrap * smoothstep(L * .80, L * .60, s))
+		if not free: q.y = maxf(q.y, h.call(q.x, q.z) + .05)
+		if not snap: q = b.pts[i].lerp(q, 1.0 - exp(-dt * (38.0 - i * .5)))
+		b.pts[i] = q; o = (used * N + i) * 4
+		data[o] = q.x; data[o + 1] = q.y; data[o + 2] = q.z
+	mesh_mm[near].set_instance_transform(n[near], Transform3D.IDENTITY); mesh_mm[near].set_instance_custom_data(n[near], Color(used, thick, b.gape, vary)); n[near] += 1; used += 1
+
+func end() -> void:
+	for i in 2: mesh_mm[i].visible_instance_count = n[i]
+	if used: img.set_data(N, rows, false, Image.FORMAT_RGBAF, data.to_byte_array()); tex.update(img)

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://do8l01hee36op"
-path="res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.ctex"
+path.s3tc="res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.s3tc.ctex"
+path.etc2="res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d116d9ccff1f5cd5222b78abe3dc6f71"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://maps/resort/art/lime_food_lime_01_rough.jpg"
-dest_files=["res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.ctex"]
+dest_files=["res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.s3tc.ctex", "res://.godot/imported/lime_food_lime_01_rough.jpg-37f45a2e9c3816cbc1ca5c06bba0d675.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

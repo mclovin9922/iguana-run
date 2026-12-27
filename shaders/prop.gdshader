@@ -27,7 +27,7 @@ void fragment() {
 	if (stripe.r > 0.0) a.rgb = mix(a.rgb, stripe, step(0.5, fract(atan(mid.y, mid.x) * 0.63662 + 0.125)));
 	vec3 orm = texture(orm_tex, UV).rgb;
 	if (bump > 0.0) {
-		vec3 m = texture(nor_tex, UV).xyz * 2.0 - 1.0; m.xy *= bump; vec3 N = normalize(NORMAL); vec3 dp1 = dFdx(VERTEX); vec3 dp2 = dFdy(VERTEX); vec2 d1 = dFdx(UV); vec2 d2 = dFdy(UV);
+		vec3 m = vec3(texture(nor_tex, UV).xy * 2.0 - 1.0, 0.0); m.z = sqrt(max(0.0, 1.0 - dot(m.xy, m.xy))); m.xy *= bump; vec3 N = normalize(NORMAL); vec3 dp1 = dFdx(VERTEX); vec3 dp2 = dFdy(VERTEX); vec2 d1 = dFdx(UV); vec2 d2 = dFdy(UV);
 		vec3 p2 = cross(dp2, N); vec3 p1 = cross(N, dp1); vec3 T = p2 * d1.x + p1 * d2.x; vec3 B = p2 * d1.y + p1 * d2.y; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
 		NORMAL = normalize(N * max(m.z, 0.3) + (T * m.x - B * m.y) * inv);
 	}

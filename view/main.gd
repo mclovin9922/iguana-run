@@ -98,7 +98,7 @@ func change_map(id: String) -> void:
 	Save.map = id; Save.store(); phys.clear(); inset.stop(); cine.stop(); rig.reset(); _put_up(id); world.props(self); _quality(_q); _menu()
 
 ## Under the sea's skin, near enough.
-func sunk(P: Vector3) -> bool: return course.has_sea(P.x, -P.z) and P.y < .4
+func sunk(P: Vector3) -> bool: return course.has_sea(P.x, -P.z) and P.y < .4 or course.deadly(P.x, P.z)
 
 ## A knock you can feel.
 func thump(ms: int) -> void: if not replay.on: Input.vibrate_handheld(ms)
@@ -381,6 +381,7 @@ func _events() -> void:
 				if e.x in KILLS and (d < 34 or mine): snd.at("kill_" + KILLS[e.x], p if not mine else _to(p, 3.0), 9 if mine else 1)
 				if d < 40: fx.blood(p + Vector3(0, .2, 0), 5, 1.4)
 				if mine and sim.mortal: g = G.DEAD; since = 0; far = maxf(far, sim.goal.score(sim, me)); _ended(); thump(350); snd.at("lose", cam_pos, 0); hud.ended()
+			"back": phys.gone.erase(tag(sim.runners[e.who])); phys.rags.erase(tag(sim.runners[e.who])); if mine: rig.steer = me.yaw; cam_pos = me.pos + Vector3(0, 2, 0)
 		world.event(e, mine, d)
 	sim.events.clear()
 
@@ -1205,7 +1206,9 @@ func _demo_arena() -> void:
 	if demo.has("who"): watch = sim.runners[int(demo.who)]
 	for t in String(demo.get("t", "6")).split(","):
 		while sim.time < float(t) and not sim.over:
-			sim.step(); replay.tape.add(sim, me.pos); _events(); fx.t = sim.time
+			if demo.has("drop") and sim.time > 3.0: var dv := String(demo.drop).split(","); demo.erase("drop"); me.pos = Vector3(float(dv[0]), float(dv[1]), float(dv[2])); me.prev = me.pos; me.peak = -99.0
+			if demo.has("end") and sim.time > 3.0: demo.erase("end"); sim.limit = sim.time
+			sim.step(); replay.tape.add(sim, me.pos); _events(); fx.t = sim.time; since += MatchSim.DT
 			if sim.time > float(t) - 3.0: gt = sim.time; phys.step(MatchSim.DT); _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		if demo.has("look"):
 			var v := String(demo.look).split(","); var o := Vector3.ZERO

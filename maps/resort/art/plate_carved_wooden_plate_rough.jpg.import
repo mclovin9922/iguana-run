@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5atgogmyncip"
-path="res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.ctex"
+path.s3tc="res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.s3tc.ctex"
+path.etc2="res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3b596af03a1e69e33dc79daf86e715d2"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://maps/resort/art/plate_carved_wooden_plate_rough.jpg"
-dest_files=["res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.ctex"]
+dest_files=["res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.s3tc.ctex", "res://.godot/imported/plate_carved_wooden_plate_rough.jpg-94f3f5b6c3944ab3ba6e32772da52554.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bb1jveeqy1lyg"
-path="res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.ctex"
+path.s3tc="res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.s3tc.ctex"
+path.etc2="res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9796409d41cd225d9468b3a99bed3a0d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://maps/resort/art/cake_2_carrot_cake_diff.jpg"
-dest_files=["res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.ctex"]
+dest_files=["res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.s3tc.ctex", "res://.godot/imported/cake_2_carrot_cake_diff.jpg-e008a95614ec75181dc122092be7a98e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

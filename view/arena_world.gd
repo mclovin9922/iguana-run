@@ -121,7 +121,6 @@ func _show_crown(al: float) -> void:
 	if not crown.visible: return
 	var P := r.prev.lerp(r.pos, al); var d := P.distance_to(main.cam_pos); var s := clampf(d * .045, .34 * r.size, 2.4)
 	crown.transform = Transform3D(Basis(Vector3.UP, main.gt * 1.1).scaled(Vector3.ONE * s), P + Vector3(0, .62 * r.size + s * .35 + sin(main.gt * 2.6) * .05, 0))
-	if r != main.me and randf() < .12: main.fx.glint(crown.position + main.fx.rnd(.3 * s), .35 + s * .3)
 
 func draw(_sim: MatchSim, al: float, _dt: float, mk: int) -> int: _show_crown(al); return mk
 

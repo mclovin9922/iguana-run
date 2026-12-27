@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqaduq26afkr7"
-path="res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.ctex"
+path.s3tc="res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.s3tc.ctex"
+path.etc2="res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "449813c83b780a04d13daa041d6c8b58"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://maps/resort/art/planter_3_planter_box_03_diff.jpg"
-dest_files=["res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.ctex"]
+dest_files=["res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.s3tc.ctex", "res://.godot/imported/planter_3_planter_box_03_diff.jpg-81e8d00191654f252d0964731cc0aec4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

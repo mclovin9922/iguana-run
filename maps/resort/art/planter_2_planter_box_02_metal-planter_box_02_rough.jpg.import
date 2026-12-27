@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csivit83hu17b"
-path="res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.ctex"
+path.s3tc="res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.s3tc.ctex"
+path.etc2="res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6f5fbc6e4597e7d1ad2ba39e3f2a0784"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://maps/resort/art/planter_2_planter_box_02_metal-planter_box_02_rough.jpg"
-dest_files=["res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.ctex"]
+dest_files=["res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.s3tc.ctex", "res://.godot/imported/planter_2_planter_box_02_metal-planter_box_02_rough.jpg-cab118cd14b4bbe7b1fd19cfc4dea45b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +45,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

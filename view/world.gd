@@ -126,7 +126,8 @@ func _terrain(mat: Material) -> void:
 					var k := j * nx + i; V.append(Vector3(course.gx + i * course.cell, h[k] - drop, -(course.gp + j * course.cell)))
 					var l := h[k - 1] if i > 0 else h[k]; var q := h[k + 1] if i < nx - 1 else h[k]; var d := h[k - nx] if j > 0 else h[k]; var u := h[k + nx] if j < course.np - 1 else h[k]
 					N.append(Vector3(l - q, 2.0 * course.cell, u - d).normalized())
-			for r in rows.size() - 1: for i in w - 1: var a := r * w + i; I.append_array([a, a + w, a + 1, a + 1, a + w, a + w + 1])
+			for r in rows.size() - 1: for i in w - 1: var a := r * w + i; if V[a].y > -24.0 or V[a + 1].y > -24.0 or V[a + w].y > -24.0 or V[a + w + 1].y > -24.0: I.append_array([a, a + w, a + 1, a + 1, a + w, a + w + 1])
+			if I.is_empty(): I = PackedInt32Array([0, 0, 0])      # nothing but sky here
 			var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = V; arr[Mesh.ARRAY_NORMAL] = N; arr[Mesh.ARRAY_INDEX] = I
 			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.visible = false; add_child(mi); lv.append(mi)

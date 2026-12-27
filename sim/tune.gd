@@ -299,3 +299,20 @@ const CAT_REACH := 1.25
 const CAT_RESTS := 3.5
 const CAT_LOW := 3.0                 # it cannot follow under anything lower
 const LIGHT_GOES_FROM := 0.5         # share of the match after which the light begins to go
+
+# --- King of the hill -----------------------------------------------------------
+const HILL_SEATS := 8
+const HILL_SECONDS := 180.0
+const HILL_TARGET := 30.0            # seconds alone on the hill that win it outright
+const HILL_MOVES := 30.0             # how long each hill is lit
+const HILL_BIRD_AFTER := 7.0        # alone up there this long and the hawk comes for you
+const HILL_BOTS_AT_ONCE := 2          # bots fighting over the top; the rest wait for a gap
+const HILL_BACK_AFTER := 3.0
+const HILL_BACK_FROM := 20.0         # nobody comes back nearer the lit hill than this
+const BUTT_SECONDS := 0.24           # how long the charge lasts
+const BUTT_SPEED := 15.0
+const BUTT_REACH := 1.15
+const BUTT_THROWS := 27.0
+const BUTT_LIFTS := 4.6
+const BUTT_STUN := 0.9
+const BUTT_COOLDOWN := 2.4

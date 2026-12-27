@@ -383,6 +383,7 @@ func _finger(c: Control, p: Vector2) -> void:
 
 ## One lizard being pulled over another.
 func _roll_icon(c: Control, b: Array) -> void:
+	if main.sim.trick == "butt": _butt_icon(c, b); return
 	var p: Vector2 = b[0]; var R: float = b[1]; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
 	c.draw_circle(p, R, Color(HOT, .34 + .16 * pulse)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8), 2.5, true)
 	for k in 2:
@@ -392,6 +393,13 @@ func _roll_icon(c: Control, b: Array) -> void:
 		for x in [-9, 9]: c.draw_line(o + Vector2(x, 4 * f), o + Vector2(x + 4, 11 * f), col, 4, true)
 	c.draw_arc(p, R * .78, -2.5, -.55, 20, Color(INK, .95), 4, true); var t := p + Vector2(cos(-.55), sin(-.55)) * R * .78
 	c.draw_colored_polygon(PackedVector2Array([t + Vector2(8, 9), t + Vector2(-9, 1), t + Vector2(6, -9)]), Color(INK, .95))
+
+## A head, going hard into something.
+func _butt_icon(c: Control, b: Array) -> void:
+	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95)
+	c.draw_circle(p, R, Color(HOT, .36)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8), 2.5, true)
+	c.draw_line(p + Vector2(-34, 6), p + Vector2(-10, 0), col, 12, true); c.draw_circle(p + Vector2(-2, -2), 11, col)
+	for a in [-.9, 0.0, .9]: var v := Vector2.from_angle(a); c.draw_line(p + Vector2(8, -2) + v * 8, p + Vector2(8, -2) + v * 22, col, 5, true)
 
 ## An arrow turning back on itself: look behind you.
 func _back_icon(c: Control, b: Array, on: bool) -> void:
@@ -404,7 +412,7 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
-	txt(c, big, main.sim.goal.title(main.sim, me) if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
 	# How well, against the best yet
 	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)

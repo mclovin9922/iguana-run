@@ -108,6 +108,8 @@ func _solve(P: Vector3, Q: Vector3, yaw: float, back0: float, up0: float, half: 
 	_turn = lerpf(_turn, bt, k); _back = lerpf(_back, bb, k); _up = lerpf(_up, bu, k); _aim = _aim.lerp(ba, k)
 	return short
 
+var _perch := Vector3.ZERO      # the last firm ground you stood on
+var _above := 0.0
 func update(al: float, dt: float) -> void:
 	var sim: MatchSim = main.sim; var me: MatchSim.Runner = main.me; var course: Ground = main.course; var G: Dictionary = main.G; var g: int = main.g
 	var r: MatchSim.Runner = main.watch
@@ -126,6 +128,12 @@ func update(al: float, dt: float) -> void:
 		cam.global_transform = Transform3D(Basis.from_euler(Vector3(lerpf(1.15, .55, me.dig), sin(gt * .9) * .05, 0)), main.cam_pos)
 		cam.translate(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * main.hud.kick_t * .03)
 		return
+	if not gone and not course.deadly(P.x, P.z): _perch = P; _above = 0.0
+	if gone and r == me and g == G.PLAY:          # out for a moment, back soon: up and away from it
+		_above = minf(_above + dt * 1.6, 1.0); var k := smoothstep(0.0, 1.0, _above); var to := _perch - _dir(steer) * (2.2 + 4.0 * k) + Vector3(0, 1.0 + 4.2 * k, 0)
+		for i in 20: if solid(to, .4): to.y += .4
+		main.cam_pos = main.cam_pos.lerp(to, 1.0 - exp(-dt * 7.0)); if solid(main.cam_pos, .1): main.cam_pos = to
+		_at = _at.lerp(_perch + (P - _perch).limit_length(5.0), 1.0 - exp(-dt * 6.0)); cam.fov = lerpf(cam.fov, 60.0, 1.0 - exp(-dt * 4.0)); cam.look_at_from_position(main.cam_pos, _at); return
 	var mine: bool = g == G.PLAY and r == me
 	if not mine: looking = false; behind = false
 	_hands(dt)

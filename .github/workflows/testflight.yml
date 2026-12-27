@@ -30,6 +30,7 @@ jobs:
         run: |
           if [ -z "$TEAM$KEY_ID$ISSUER$KEY" ]; then echo "::warning::No APPLE_ secrets: this only checks that the app compiles"; exit 0; fi
           bash tools/ios/key.sh "$RUNNER_TEMP/apple.p8"
+          . "$RUNNER_TEMP/apple.p8.ids"; python3 tools/ios/app.py "$RUNNER_TEMP/apple.p8" "$KEY_ID" "$ISSUER"
       - name: Get Godot
         run: |
           mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"

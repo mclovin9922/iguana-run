@@ -40,7 +40,7 @@ func step(dt: float) -> void:
 		var a := _g(A(), .30)
 		cam = a + Vector3(-1.9 + u * .22, .10 + u * .05, 1.7 - u * .12); cam.y = maxf(cam.y, main.course.height(cam.x, cam.z) + .22)
 		c.fov = (40.0 if not tall else 62.0) - u * 2.0
-		c.look_at_from_position(cam + j, a + Vector3(.25, .12, 0)); c.rotate_object_local(Vector3.BACK, .05)
+		c.look_at_from_position(cam + j, a + Vector3(.25 if not tall else -.45, .12, 0)); c.rotate_object_local(Vector3.BACK, .05)
 		if not hit and pt > .55:
 			hit = true; main.snd.at("crunch", a, 8, .8); main.snd.at("thud", a, 6, .6); main.fx.burst(a, 26, 3.2); main.fx.burst(a, 6, 1.4, Color(.36, .04, .02)); Input.vibrate_handheld(80)
 			pred.pos = a; main.snd.say("caught", pred, 7, 5.0)

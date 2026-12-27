@@ -20,10 +20,8 @@ func build(m: Node3D) -> void:
 			var t: StandardMaterial3D = mi.mesh.surface_get_material(i).duplicate(); t.cull_mode = BaseMaterial3D.CULL_DISABLED
 			t.rim_enabled = not m.world.gl; t.rim = .35; mi.set_surface_override_material(i, t)
 	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
-	var src := World.first_mesh("res://assets/rocks/namaqualand_boulder_02.glb"); var rm: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate()
-	rm.albedo_color = Color(.55, .52, .50)
 	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(Scatter.levels(rs.mesh, 1 << 30)[1], m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), MatchSim.N_BOULDER); stones_node = get_child(-1); _bb = rs.mesh.get_aabb()
-	_arch(c, src.mesh, rm); _grass(c); _vent_rims(c)
+	_arch(c, Scatter.levels(rs.mesh, 1 << 30)[0], m.world.rock_mat(rs, Color(.40, .37, .34), 0.0, .35)); _grass(c); _vent_rims(c)
 
 var _bb: AABB
 func _plain(c: Color, r: float) -> StandardMaterial3D:
@@ -49,16 +47,23 @@ func _arrow() -> Mesh:
 	return st.commit(am)
 
 func _arch(c: Course, rock: Mesh, rm: Material) -> void:
-	# Leaning pillars and a slab across them, silhouetted against the sky
+	# Weathered boulders piled into two legs with long slabs across them, dark against the sky
 	var g := func(x: float, p: float) -> float: return c.height(x, -p)
-	var P := Course.FINISH
-	var parts := [[Vector3(-11.5, g.call(-11.5, P) + 1, -P), Vector3(5.2, 17, 5.6), .09], [Vector3(11.8, g.call(11.8, P) + 1, -P), Vector3(5.6, 16, 5.2), -.10],
-		[Vector3(0, g.call(0, P) + 14.2, -P), Vector3(33, 5.4, 6.4), .03], [Vector3(-17, g.call(-17, P - 3), -P + 3), Vector3(8, 6, 7), .3], [Vector3(18, g.call(18, P - 2), -P + 2), Vector3(9, 5, 7), -.2]]
-	var bb := rock.get_aabb()
-	for i in parts.size():
-		var q: Array = parts[i]; var m := MeshInstance3D.new(); m.mesh = rock; m.material_override = rm
-		var b := Basis(Vector3.BACK, q[2]) * Basis.from_scale(Vector3(q[1].x / bb.size.x, q[1].y / bb.size.y, q[1].z / bb.size.z))
-		m.transform = Transform3D(b, q[0] + Vector3(0, (q[1].y * .5 - 1.5) if i != 2 else 0.0, 0) - b * bb.get_center()); add_child(m)
+	var P := Course.FINISH; var bb := rock.get_aabb(); var rng := RandomNumberGenerator.new(); rng.seed = 41
+	var parts := []      # where, how big, which way round
+	for side: float in [-1.0, 1.0]:
+		var y: float = g.call(side * 11.8, P) - 1.2
+		for k in 5:
+			var w := 6.8 - k * .45 + rng.randf_range(-.4, .4); var h := 4.4 - k * .22
+			parts.append([Vector3(side * (11.8 - k * .32) + rng.randf_range(-.3, .3), y + h * .5, -P + rng.randf_range(-.4, .4)), Vector3(w, h * 1.45, w * .95), Vector3(rng.randf_range(-.16, .16), rng.randf_range(0, TAU), rng.randf_range(-.14, .14))]); y += h * .86
+		for k in 4:
+			var a := 14.5 + k * 3.2; parts.append([Vector3(side * a, g.call(side * a, P - 2 + k * 2) + .6, -P + 3 - k * 2.2), Vector3(5.6 - k * .8, 4.4 - k * .7, 5.4 - k * .6), Vector3(rng.randf_range(-.3, .3), rng.randf_range(0, TAU), 0)])
+	var top: float = maxf(g.call(-11.8, P), g.call(11.8, P)) + 16.6
+	for q in [[-7.4, 0.0, 17.5, 5.0], [7.6, .5, 17.0, 5.2], [0.4, .7, 16.0, 4.6]]: parts.append([Vector3(q[0], top + q[1], -P + q[0] * .05), Vector3(q[2], q[3], 6.4), Vector3(.06, q[0] * .02, -q[0] * .006)])
+	for q in parts:
+		var m := MeshInstance3D.new(); m.mesh = rock; m.material_override = rm
+		var b := Basis.from_euler(q[2]) * Basis.from_scale(Vector3(q[1].x / bb.size.x, q[1].y / bb.size.y, q[1].z / bb.size.z))
+		m.transform = Transform3D(b, q[0] - b * bb.get_center()); add_child(m)
 	# Light pouring through it
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;

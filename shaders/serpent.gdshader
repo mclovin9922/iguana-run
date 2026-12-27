@@ -84,5 +84,5 @@ void fragment() {
 	// Open jaws: drop the skin stretched across the gap and show the lining behind it
 	if (mouth > 0.12 && gap > 0.10 && deep > 0.4) discard;
 	if (!FRONT_FACING && racer < 0.5) a = mix(a, vec3(0.62, 0.20, 0.19), smoothstep(0.0, 0.2, mouth));
-	ALBEDO = to_light(a); ROUGHNESS = rough - gloss; SPECULAR = 0.5; EMISSION = to_light(a * glow);
+	ALBEDO = to_light(a); ROUGHNESS = rough - gloss; SPECULAR = racer > 0.5 ? 0.3 : 0.5; EMISSION = to_light(a * glow);
 }

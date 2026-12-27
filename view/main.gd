@@ -61,7 +61,7 @@ func _ready() -> void:
 	iguanas = _crowd("lizard", 460, {rows = 2, wave_k = 7.5, desat = .45, contrast = 1.12, tint = Vector3(.33, .33, .345), tint_b = Vector3(.60, .47, .42), grips = 1.0, rough = .62, bump = 1.0, belly = .15}, true, 26 if world.gl else 60, 3 if world.gl else 12)
 	hawks = _crowd("hawk", 76, {rows = 2, nfix = 1.0, near_fade = .9, tint = Vector3(1.05, 1.02, 1.0), tint_b = Vector3(1.4, 1.32, 1.24), rough = .78, belly = .2, desat = .2}, true, 20, 3 if world.gl else 8, 2.0)
 	ground_h = world.relief.floor_h
-	snakes = Serpent.new(); add_child(snakes); snakes.setup("snake", 60, 4.3, {racer = 1.0, rough = .42, mid_y = .02}); snakes.clear = _clear
+	snakes = Serpent.new(); add_child(snakes); snakes.setup("snake", 60, 4.3, {racer = 1.0, rough = .58, mid_y = .02}); snakes.clear = _clear
 	eels = Serpent.new(); add_child(eels); eels.setup("eel", 26, 3.6, {contrast = 1.1, tint = Vector3(1.0, .86, .62), tint_b = Vector3(1.25, 1.1, .8), rough = .3, jaw_z = 0.0, mid_y = .06})
 	sharks = _crowd("shark", 24, {still = 1.0, near_fade = 1.9, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false, 8, 2 if world.gl else 5, 1.7)
 	seals = _crowd("seal", 16, {rows = 2, nfix = 1.0, near_fade = 1.2, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .34, bump = 0.0, tint = Vector3(1.25, 1.2, 1.15), tint_b = Vector3(1.75, 1.6, 1.45)}, false, 6, 2 if world.gl else 5, 1.6)
@@ -416,11 +416,16 @@ func _camera(al: float, dt: float) -> void:
 			if over < P.y + 1.5: cam_pos.y = over
 			else: off = off / (d + .001) * R; cam_pos.x = q.pos.x + off.x; cam_pos.z = q.pos.z + off.y
 	if course.trunk_hit(cam_pos * Vector3(1, 0, 1) + Vector3(0, course.height(cam_pos.x, cam_pos.z), 0), .7) != Vector3.ZERO: cam_pos.y = maxf(cam_pos.y, course.height(cam_pos.x, cam_pos.z) + 1.55)
+	var sunk := false
 	# Never sit exactly on the waterline: it is either above or below
 	if swim or -cam_pos.z > Course.LAVA:
 		var w := Course.water(cam_pos.x, cam_pos.z, sim.time)
-		if r.under: cam_pos.y = minf(cam_pos.y, w - .35)
+		# By where the body is, not what was asked for: something may have hold of you on the way up
+		if r.under or P.y < Course.water(P.x, P.z, sim.time) - .5: cam_pos.y = minf(cam_pos.y, w - .35); sunk = true
 		elif absf(cam_pos.y - w) < .28: cam_pos.y = w + .28
+	# Ground between you and the camera: come in closer rather than look at the inside of a hill
+	var eye := P + Vector3(0, .25, 0); var reach := _clear_to(eye, cam_pos, sunk)
+	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * 3.0))
 	var spd := Vector2(r.vel.x, r.vel.z).length()
 	cam.fov = lerpf(cam.fov, (54.0 if not tall else 72.0) + clampf(spd - 6, 0, 6) * 2.4 + dread * 6.0 - (9.0 if slow_t > 0 else 0.0), 1.0 - exp(-dt * 4))
 	var at := P + f * (2.6 if not air else .1) + Vector3(0, look, 0)
@@ -431,8 +436,29 @@ func _camera(al: float, dt: float) -> void:
 	var bob := sin(gt * 19.0) * .018 * clampf(spd / 8.0, 0, 1) if r.st == MatchSim.S.RUN else 0.0
 	var sh := maxf(shake * shake, dread * .10 + .02 * clampf(spd / 9.0, 0, 1))
 	var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
-	cam.look_at_from_position(cam_pos + o + Vector3(0, bob, 0), at + o * 1.6)
+	var lens := eye.lerp(cam_pos, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, ground_h.call(lens.x, lens.z) + .14)
+	cam.look_at_from_position(lens, at + o * 1.6)
 	cam.rotate_object_local(Vector3.BACK, sin(gt * 43) * sh * .04 + clampf(-r.vel.dot(cam.global_basis.x) * .008, -.07, .07) + (sin(gt * 3.1) * .22 if air else 0.0))
+
+## How much of the way from the body to the camera is open, .3..1
+var _pull := 1.0
+func _clear_to(a: Vector3, b: Vector3, sunk: bool) -> float:
+	for i in range(1, 13):
+		var k := i / 12.0; var p := a.lerp(b, k); var shut: bool = p.y < ground_h.call(p.x, p.z) + .06 + .16 * k
+		if sunk and not shut:
+			for q: Course.Rock in course.rocks_near(-p.z):
+				var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.1 + .15
+				if d < R and p.y < q.pos.y + q.h * 1.1 * sqrt(1.0 - d * d / (R * R)) + .15: shut = true; break
+		if shut: return maxf((i - 1) / 12.0, .3)
+	return 1.0
+
+## In the opening shots nobody runs between the lens and the kill.
+func _part(P: Vector3) -> Vector3:
+	var s: Vector3 = cine.A() if cine.shot == 0 else cine.B(); var a := Vector2(cam_pos.x, cam_pos.z); var b := Vector2(s.x, s.z); var p := Vector2(P.x, P.z)
+	var q := Geometry2D.get_closest_point_to_segment(p, a - (b - a).normalized() * .6, b); var d := p.distance_to(q)
+	if d >= 1.7: return P
+	p = q + ((p - q) / d if d > .01 else (b - a).orthogonal().normalized()) * 1.7
+	return Vector3(p.x, course.height(p.x, p.y) + P.y - course.height(P.x, P.z), p.y)
 
 # --- Drawing ------------------------------------------------------------
 static func along(yaw: float, up: Vector3, s: float) -> Basis:
@@ -455,6 +481,7 @@ func _draw_all(al: float, dt: float) -> void:
 		if r.st == MatchSim.S.NEST: continue
 		if r.st == MatchSim.S.DEAD and (not r.killer in [MatchSim.K.SNAKE, MatchSim.K.FALL, MatchSim.K.ARROW, MatchSim.K.BOULDER] or sim.time - r.time > 9.0) and not (r.killer == MatchSim.K.HAWK and r.held_by and r.held_by.target == r): continue
 		var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al)
+		if g == G.CINE: P = _part(P)
 		var d := P.distance_to(c)
 		if d > 130 or r.st in [MatchSim.S.RUN, MatchSim.S.SWIM, MatchSim.S.DONE] and not _seen(P, 1.6): continue
 		var spd := Vector2(r.vel.x, r.vel.z).length()
@@ -603,7 +630,9 @@ func _draw_herd(al: float, mk: int) -> int:
 	if sim.herd == null: return mk
 	var fr0 := cam.global_basis.z
 	for e in sim.herd.all:
-		var P := e.prev.lerp(e.pos, al); var to := P - cam_pos
+		var P := e.prev.lerp(e.pos, al)
+		if g == G.CINE: P = _part(P)
+		var to := P - cam_pos
 		if to.dot(fr0) > 3.0 or not _seen(P, 1.6): continue
 		var d := to.length(); var fr: float; var wa := .045; e.gait = fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() / MatchSim.DT * _sd * STRIDE, 1.0); var ph := e.gait; var wp := ph * TAU; var up := Vector3.UP
 		if e.swim: fr = 5.0; wa = .13; wp = sim.time * 9.0 + e.id; if d < 22 and randf() < .10: fx.puff(P, fx.rnd(.6) + Vector3(0, .5, 0), Fx.FOAM, .22, .7, 2.0, 1.8, 0)

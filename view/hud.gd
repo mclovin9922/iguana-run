@@ -60,6 +60,7 @@ func size() -> Vector2: return get_viewport().get_visible_rect().size
 func tall() -> bool: return size().y > size().x
 func safe() -> Rect2:
 	var s := size(); var w := Vector2(DisplayServer.window_get_size()); var a := DisplayServer.get_display_safe_area()
+	if main.demo.has("notch"): return Rect2(Vector2(14, 92), s - Vector2(28, 150))      # an iPhone's edges, for checking the layout
 	if not OS.has_feature("mobile") or w.x <= 0: return Rect2(Vector2(22, 18), s - Vector2(44, 36))
 	var k := s / w; var r := Rect2(Vector2(a.position) * k, Vector2(a.size) * k).intersection(Rect2(Vector2.ZERO, s))
 	return r.grow_individual(-14, -12, -14, -12)
@@ -163,9 +164,10 @@ func _process(dt: float) -> void:
 
 # Painting ----------------------------------------------------------------
 func txt(c: Control, f: Font, s: String, p: Vector2, sz: int, col := INK, al := 0) -> void:
+	if sz < 30 and tall(): sz = int(sz * 1.3)      # a phone held upright is narrow: small print has to grow
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	var q := p - Vector2([0.0, w * .5, w][al], 0)
-	c.draw_string_outline(f, q + Vector2(0, sz * .035), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(3, sz / 12), Color(.04, .025, .015, .34 * col.a))
+	c.draw_string_outline(f, q + Vector2(0, sz * .035), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(3, sz / 12), Color(.04, .025, .015, (.34 if sz > 40 else .6) * col.a))
 	c.draw_string(f, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 
 func ring(c: Control, p: Vector2, r: float, k: float, col: Color, w := 5.0) -> void:
@@ -221,7 +223,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var sim: MatchSim = main.sim
 	var L := r.position
 	txt(c, big, str(sim.alive), L + Vector2(4, 46), 56); var w := big.get_string_size(str(sim.alive), 0, -1, 56).x
-	txt(c, med, "ALIVE", L + Vector2(w + 12, 26), 18, Color(INK, .7)); txt(c, med, "#%d" % sim.ranking(me), L + Vector2(w + 12, 47), 22, Color(1, .84, .55))
+	txt(c, med, "ALIVE", L + Vector2(w + 12, 22), 18, Color(INK, .85)); txt(c, med, "#%d" % sim.ranking(me), L + Vector2(w + 12, 47), 22, Color(1, .84, .55))
 	# Health
 	var hb := Rect2(L + Vector2(5, 60), Vector2(132, 5)); c.draw_rect(hb, Color(0, 0, 0, .4))
 	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * hp, 5)), HOT if hp < .35 else Color(1, .90, .70))
@@ -233,12 +235,13 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 		var u := clampf(-o.pos.z / Course.FINISH, 0, 1); c.draw_line(Vector2(bx + bw * u, by - 5), Vector2(bx + bw * u, by + 5), Color(1, 1, 1, .34), 1.2)
 	var mu := clampf(-me.pos.z / Course.FINISH, 0, 1); c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
 	c.draw_line(Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Vector2(bx + bw, by), Color(.62, .86, .44, .8), 3)
-	txt(c, med, "%d m to the arch" % maxi(0, int(Course.FINISH + me.pos.z)), Vector2(bx + bw / 2, by + 28), 19, Color(INK, .75), 1)
+	txt(c, med, "%d m to the arch" % maxi(0, int(Course.FINISH + me.pos.z)), Vector2(bx + bw / 2, by + 28), 19, Color(INK, .95), 1)
+	var T := by + 28 if tall() else 0.0      # upright, everything stacks below the course strip
 	# Kill feed
 	for i in feed_.size():
 		var f: Array = feed_[i]
-		if tall() and i > 2: break
-		txt(c, med, f[0], Vector2(r.end.x, L.y + (26 if not tall() else 150) + i * 21), 17, Color(f[1], f[1].a * .85 * clampf(f[2], 0, 1)), 2)
+		if tall() and i > 1: break
+		txt(c, med, f[0], Vector2(r.end.x, (L.y + 26 + i * 21) if not tall() else T + 34 + i * 27), 17, Color(f[1], f[1].a * .85 * clampf(f[2], 0, 1)), 2)
 	if me.st == MatchSim.S.HELD:
 		var k := absf(sin(Time.get_ticks_msec() * .014)); var m := Vector2(s.x * .79, s.y * .60) if not tall() else Vector2(s.x / 2, s.y * .80)   # clear of the fight itself
 		ring(c, m, 92, me.struggle, Color(1, .90, .70) if me.struggle < .75 else HOT, 9)
@@ -246,17 +249,18 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 		txt(c, big, "TAP!", m + Vector2(0, 22), int(56 + k * 14), INK, 1)
 		var up: float = me.pos.y - main.course.height(me.pos.x, me.pos.z)
 		txt(c, med, "The higher you go, the harder you land" if me.held_by.kind == MatchSim.K.HAWK and up > 3.0 else "Break free from %s" % MatchSim.KILLER[me.held_by.kind], m + Vector2(0, 132), 25, INK, 1); return
-	_threats(c, s, me)
+	var now := _threats(c, s, me, T + 132 if tall() else s.y * .22, T + 196 if tall() else s.y * .30)
 	var hd: Herd = sim.herd     # your brother is the only one with a name over his head
 	if hd and hd.pal_st == 0 and main.g == main.G.PLAY and hd.pal.pos.distance_to(me.pos) < 14.0 and not main.cam.is_position_behind(hd.pal.pos):
 		var u: Vector2 = main.cam.unproject_position(hd.pal.pos + Vector3(0, .75, 0)); u.y = maxf(u.y, s.y * .36); txt(c, med, "YOUR BROTHER", u, 21, Color(1, .86, .62, .9), 1)
-	if msg_t > 0: txt(c, big, msg, Vector2(s.x / 2, s.y * .30), 36, Color(INK, clampf(msg_t * 2, 0, 1)), 1)
+	if now: pass
+	elif msg_t > 0: txt(c, big, msg, Vector2(s.x / 2, T + 196 if tall() else s.y * .30), 36, Color(INK, clampf(msg_t * 2, 0, 1)), 1)
 	elif head_t > 0 and sim.threats(me).is_empty():
 		var a := clampf(head_t, 0, 1) * clampf((3.6 - head_t) * 3.0, 0, 1)
 		txt(c, big, head, Vector2(s.x / 2, s.y * .30), 50, Color(INK, a), 1); txt(c, med, sub, Vector2(s.x / 2, s.y * .30 + 32), 24, Color(1, .86, .62, a), 1)
 	if arrow > 0:
 		var far: float = Vector2(me.pos.x - sim.hunter.aim.x, me.pos.z - sim.hunter.aim.z).length(); var hot := far < 7.5
-		txt(c, big if hot else med, "ARROW! GET CLEAR" if hot else "ARROW INCOMING", Vector2(s.x / 2, s.y * .17), 40 if hot else 25, Color(HOT if hot else Color(1, .84, .70), .7 + .3 * sin(Time.get_ticks_msec() * .02)), 1)
+		txt(c, big if hot else med, "ARROW! GET CLEAR" if hot else "ARROW INCOMING", Vector2(s.x / 2, T + 96 if tall() else s.y * .17), 40 if hot else 25, Color(HOT if hot else Color(1, .84, .70), .7 + .3 * sin(Time.get_ticks_msec() * .02)), 1)
 	if me.st == MatchSim.S.SWIM and me.under and me.breath < .3:
 		txt(c, big, "NO AIR! COME UP" if me.breath <= 0 else "TAP SURFACE TO BREATHE", Vector2(s.x / 2, s.y * .62), 34, Color(.62, 1, .95, .65 + .35 * sin(Time.get_ticks_msec() * .015)), 1)
 	# Controls
@@ -272,7 +276,7 @@ func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> vo
 	if k > .01: c.draw_arc(b[0], b[1], -PI / 2, -PI / 2 + TAU * minf(k, 1.0), 64, Color(col, .9 if k < 1.0 else .5), 3, true)
 	var sz := 22 if b[1] > 60 else 18; txt(c, big, s, b[0] + Vector2(0, sz * .35), sz, Color(INK, .88), 1)
 
-func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
+func _threats(c: Control, s: Vector2, me: MatchSim.Runner, y1: float, y2: float) -> bool:
 	var line := ""; var now := false
 	for q in main.sim.threats(me):
 		line = ["IT'S RIGHT BESIDE YOU" if q.st == 6 else "SNAKE: OUTRUN IT, OR FREEZE", "HAWK: SWERVE, OR GET TO A ROCK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
@@ -280,8 +284,9 @@ func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
 		c.draw_colored_polygon(PackedVector2Array([p + a * 17, p - a * 8 + n * 15, p - a * 2, p - a * 8 - n * 15]), Color(HOT, .9))
-	if now: txt(c, big, "LEAP!" if me.st == MatchSim.S.RUN else "DART!", Vector2(s.x / 2, s.y * .30), int(76 + 10 * sin(Time.get_ticks_msec() * .03)), INK, 1)
-	elif line and msg_t <= 0: txt(c, med, line, Vector2(s.x / 2, s.y * .22), 25, Color(1, .84, .70), 1)
+	if now: txt(c, big, "LEAP!" if me.st == MatchSim.S.RUN else "DART!", Vector2(s.x / 2, y2 + 16), int(76 + 10 * sin(Time.get_ticks_msec() * .03)), INK, 1)
+	elif line and msg_t <= 0: txt(c, med, line, Vector2(s.x / 2, y1), 25, Color(1, .84, .70), 1)
+	return now
 
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf((main.since - .5) * 2, 0, 1)

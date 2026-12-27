@@ -67,9 +67,9 @@ func _place(e: Ex, sim: MatchSim, first := false) -> void:
 	else: p = fp + rng.randf_range(44.0, 60.0)
 	if p > Course.FINISH - 4.0: p = fp - rng.randf_range(15.0, 27.0)
 	p = maxf(p, rng.randf_range(-7.0, 1.0))
-	var x := clampf(focus.pos.x + rng.randfn(0.0, 13.0), -Course.HALF_W + 1, Course.HALF_W - 1)
+	var x := clampf(focus.pos.x + rng.randfn(0.0, 13.0), 1.0 - Course.half(p), Course.half(p) - 1.0)
 	e.pos = Vector3(x, sim.course.height(x, -p), -p); e.prev = e.pos; e.st = H.RUN; e.t = 0; e.air = 0; e.by = -1
-	e.speed = rng.randf_range(6.6, 10.4); e.lane = clampf(x + rng.randf_range(-9, 9), -40, 40); e.yaw = 0; e.vel = Vector3(0, 0, -e.speed); e.swim = false
+	e.speed = rng.randf_range(6.0, 9.6); e.lane = clampf(x + rng.randf_range(-9, 9), 4.0 - Course.half(p), Course.half(p) - 4.0); e.yaw = 0; e.vel = Vector3(0, 0, -e.speed); e.swim = false
 
 ## The crowd thins the further you get.
 func wanted() -> int: return int(count * lerpf(1.0, .30, smoothstep(30.0, 480.0, -focus.pos.z)))
@@ -82,7 +82,7 @@ func lose(sim: MatchSim, at: Vector3) -> void:
 	pal_st = 1; pal.pos = at + Vector3(.2, 0, .5); sim.ev("brother", pal.pos, focus.id)
 
 func _follow(sim: MatchSim) -> void:
-	var e := pal; var k := focus.pos + Vector3(1.7 if focus.pos.x < 30 else -1.7, 0, -2.3) - e.pos
+	var e := pal; var k := focus.pos + Vector3(-1.7 if focus.pos.x > 0 else 1.7, 0, -2.3) - e.pos
 	if e.st != H.RUN or absf(k.z) > 26.0 or absf(k.x) > 26.0:
 		e.st = H.RUN; e.air = 0; e.pos = Vector3(focus.pos.x + 1.6, 0, focus.pos.z + 6.0); e.pos.y = sim.course.height(e.pos.x, e.pos.z); e.prev = e.pos
 	e.lane = e.pos.x + k.x; e.speed = clampf(Vector2(focus.vel.x, focus.vel.z).length() - k.z * 1.6, 1.2, 12.5)
@@ -92,7 +92,7 @@ func step(sim: MatchSim) -> void:
 	if pal_st == 0: _follow(sim)
 	var room := wanted()
 	var c := sim.course; var fp := -focus.pos.z
-	var solid := focus.st in [MatchSim.S.RUN, MatchSim.S.SWIM]
+	var solid := focus.st in [MatchSim.S.RUN, MatchSim.S.SWIM] and focus.bury < .6
 	for e in all:
 		e.prev = e.pos; e.t += DT
 		if e.st == H.CARRIED: continue
@@ -103,11 +103,11 @@ func step(sim: MatchSim) -> void:
 		var g := c.height(e.pos.x, e.pos.z)
 		if e.st == H.RUN and (sim.tick + e.id) % 4 == 0: _steer(e, sim, p, g)
 		if e.air > 0:
-			e.air -= DT; e.vel.y -= 16.0 * DT; e.pos += e.vel * DT
+			e.air -= DT; e.vel.y -= 16.0 * DT; e.pos = c.fence(e.pos + e.vel * DT)
 			if e.pos.y <= g: e.pos.y = g; e.air = 0
 			continue
 		if e.st == H.DOWN: continue
-		e.pos.x += e.vel.x * DT; e.pos.z += e.vel.z * DT
+		e.pos.x += e.vel.x * DT; e.pos.z += e.vel.z * DT; e.pos = c.fence(e.pos)
 		e.yaw = lerp_angle(e.yaw, MatchSim.dir_yaw(e.vel.x, e.vel.z), .22)
 		e.pos.y = Course.water(e.pos.x, e.pos.z, sim.time) - .16 if e.swim else g
 		var dx := e.pos.x - focus.pos.x; var dz := e.pos.z - focus.pos.z; var d2 := dx * dx + dz * dz
@@ -118,12 +118,14 @@ func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 	var c := sim.course
 	e.swim = p > Course.LAVA and Course.water(e.pos.x, e.pos.z, sim.time) - g > .45
 	var way := c.way(e.lane, p); var w := Vector2(clampf((way - e.pos.x) * .16, -.9, .9), 1.0)
-	for k: Course.Rock in c.rocks_near(p + 2.0):
+	for k: Course.Rock in c.rocks_near(p + 2.0, e.pos.x):
 		var dp := -k.pos.z - p; var dx := k.pos.x - e.pos.x; var a := absf(dx)
 		if dp > -k.r and dp < k.r + 3.0 and a < k.r + .6: w.x += (-1.0 if dx > 0 else 1.0) * (1.6 if a < k.r else .7)
 		var l := sqrt(dx * dx + dp * dp)
 		if l < k.r * .9 + .2: e.pos.x -= dx / (l + .01) * .5; e.pos.z += dp / (l + .01) * .5
-	if not e.swim and c.trunk_hit(e.pos + e.vel * .2, .2) != Vector3.ZERO: e.air = 1.0; e.vel.y = 4.4; e.pos.y += .05
+	var step := c.height(e.pos.x + e.vel.x * .15, e.pos.z + e.vel.z * .15) - g
+	if not e.swim and absf(step) > .4 and p < Course.LAVA and e.id % 3: e.air = 1.0; e.vel.y = 4.4; e.pos.y += .05
+	elif not e.swim and c.trunk_hit(e.pos + e.vel * .2, .2) != Vector3.ZERO: e.air = 1.0; e.vel.y = 4.4; e.pos.y += .05
 	if sim.hunter.st > 0:
 		var ax := e.pos.x - sim.hunter.aim.x; var az := e.pos.z - sim.hunter.aim.z
 		if ax * ax + az * az < 30.0: w.x += signf(ax) * 1.4
@@ -136,7 +138,7 @@ func _press(sim: MatchSim) -> void:
 	var cells := {}
 	for r in sim.runners:
 		var pin := sim.pinned(r)
-		if (pin or r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM) and r.pos.distance_squared_to(focus.pos) < 1600.0: cells.get_or_add(Vector2i(floori(r.pos.x), floori(r.pos.z)), []).append([r.pos, 1.0 if pin else 0.0, -1])
+		if (pin or r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM) and r.bury < .6 and r.pos.distance_squared_to(focus.pos) < 1600.0: cells.get_or_add(Vector2i(floori(r.pos.x), floori(r.pos.z)), []).append([r.pos, 1.0 if pin else 0.0, -1])
 	for e in all: if e.st != H.CARRIED and e.pos.y > -50.0: cells.get_or_add(Vector2i(floori(e.pos.x), floori(e.pos.z)), []).append([e.pos, .7 if e.st == H.DOWN else 0.0, e.id])
 	for e in all:
 		if (e.id + sim.tick) % 2 or e.st != H.RUN or e.air > 0 or e.pos.y < -50.0: continue
@@ -150,7 +152,7 @@ func _press(sim: MatchSim) -> void:
 		if px or pz: e.pos.x += clampf(px, -.16, .16); e.pos.z += clampf(pz, -.12, .12); e.vel.x += clampf(px, -.16, .16) * 6.0
 
 func _bump(e: Ex, sim: MatchSim, dx: float, dz: float, d: float) -> void:
-	var nx := dx / (d + .01); var nz := dz / (d + .01); var k := MatchSim.BODY - d
+	var nx := dx / (d + .01); var nz := dz / (d + .01); var k := Tune.BODY - d
 	e.pos.x += nx * k * .6; e.pos.z += nz * k * .6; focus.pos.x -= nx * k * .4; focus.pos.z -= nz * k * .4
 	var into := (focus.vel.x - e.vel.x) * nx + (focus.vel.z - e.vel.z) * nz
 	if into > 0:
@@ -180,7 +182,7 @@ func _shells(sim: MatchSim) -> void:
 				if s.t >= 0: continue
 				var a := rng.randf_range(-.62, .62); var d := rng.randf_range(5.0, 24.0) if rng.randf() < .8 else rng.randf_range(2.0, 5.0)
 				var x := focus.pos.x + sin(a) * d; var z := focus.pos.z + focus.vel.z * FALL - cos(a) * d
-				if absf(x) > Course.HALF_W - 2.0 or -z > Course.LAVA + 14.0: break
+				if absf(x) > Course.half(-z) - 2.0 or -z > Course.LAVA + 14.0: break
 				s.t = 0.0; s.at = Vector3(x, sim.course.height(x, z), z); sim.ev("shell", s.at, focus.id); break
 	for s in shells:
 		if s.t < 0: continue

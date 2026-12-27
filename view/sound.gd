@@ -51,6 +51,8 @@ func start() -> void:
 
 func bed(n: String, v: float) -> void: beds[n].volume_db = linear_to_db(maxf(v if on else 0.0, .0005))
 
+func pitch(n: String, v: float) -> void: beds[n].pitch_scale = v
+
 func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
 	if not on: return
 	var p := pool[k]; k = (k + 1) % pool.size()
@@ -84,14 +86,14 @@ func score(n: String) -> void:
 	for m in music: if m != n: music[m].stop()
 	if n: level = 1.0 if n == "chase" else 0.0; music[n].play()
 
-func mood(v: float, under: float, rate: float, dread: float) -> void:
+func mood(v: float, under: float, dread: float) -> void:
 	if not tune: return
 	# Silence is part of the score: it drops out for a lull and slams back in
 	gone = maxf(0, gone - get_process_delta_time())
 	level = lerpf(level, 0.0 if gone > 0 else v * (.42 + dread * .58) * (1.0 - under * .25), .05 if gone > 0 else .10 if dread > .5 else .02)
 	music[tune].volume_db = linear_to_db(maxf(level * .62 if on else 0.0, .0005))
-	# Muffled under water, and sucked away in slow motion
-	var c := 20000.0 if rate > .7 else 1300.0
+	# Muffled under water or sand
+	var c := 20000.0
 	if under > .4: c = 700.0
 	deaf = maxf(0, deaf - .016)
 	if deaf > 0: c = 350.0

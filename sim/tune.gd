@@ -1,0 +1,132 @@
+class_name Tune
+## Every number that shapes how the run plays. Metres, seconds, metres a second,
+## unless a name says otherwise. Nothing here is about looks.
+
+# --- Moving ---------------------------------------------------------------
+const WALK_SPEED := 3.4            # stick held part way
+const RUN_SPEED := 6.6             # stick held out; free, and there when you are spent
+const SPRINT_SPEED := 9.9
+const SWIM_SPEED := 5.2
+const SWIM_SPRINT_SPEED := 7.6
+const WALK_STICK := 0.70           # stick shorter than this walks
+const SCRAMBLE_SLOPE := 1.0        # rise per metre that needs hands as well as feet
+const SCRAMBLE := 0.42             # share of speed left while scrambling
+
+# --- Stamina: never shown as a number --------------------------------------
+const SPRINT_SECONDS := 4.0        # from full to empty
+const SWIM_SPRINT_SECONDS := 4.5
+const REFILL_SECONDS := 6.0        # from empty to full, on the move
+const REFILL_STILL := 1.8          # times faster standing still
+const REFILL_DUG_IN := 2.4         # times faster buried
+const SPRINT_AGAIN_AT := 0.22      # once empty, this much has to come back first
+const FADE_FROM := 0.40            # sprint speed starts slipping below this much
+const LEAP_STAMINA := 0.12
+
+# --- Noise: how far off predators notice you, as a share of a walker --------
+const NOISE_STILL := 0.45
+const NOISE_WALK := 1.0
+const NOISE_RUN := 1.45
+const NOISE_SPRINT := 2.0
+const NOISE_FADES := 1.2           # per second, after you slow down
+
+# --- Digging in -------------------------------------------------------------
+const DIG_SECONDS := 1.0
+const BURST_SECONDS := 0.4
+const SNAKE_FINDS_AFTER := 4.0     # seconds buried before a close snake smells you
+const SNAKE_FINDS_WITHIN := 3.6
+const BURIED_BLAST := 0.5          # share of a blast that reaches you
+
+# --- Leaping ----------------------------------------------------------------
+const LEAP_SECONDS := 0.42
+const LEAP_COOLDOWN := 1.5
+const LEAP_SPEED := 12.0
+const LEAP_UP := 4.4
+const LEAP_CLEARS := 0.32          # feet this far off the ground are over a strike
+
+# --- Birds: patrol, notice, lock on, attack, give up --------------------------
+const N_HAWK := 24
+const HAWK_SIGHT := 14.0           # along the ground, for a walker
+const HAWK_RING := 11.0            # radius of the circle it flies
+const HAWK_HEIGHT := 14.0
+const HAWK_PATROL_SPEED := 10.0
+const HAWK_NOTICE := 0.8
+const HAWK_LOCK := 1.35            # the screech; the last moment to get under
+const HAWK_STOOP := 1.15           # the dive itself. Digging no longer helps
+const HAWK_FORGETS := 0.35         # out of sight this long and it loses interest
+const HAWK_REST := 2.4
+const HAWK_LEFT_SHARE := 0.45      # of rings over the open left; the rest mid, then right
+const HAWK_MID_SHARE := 0.33
+const HAWKS_AT_ONCE := 0.066       # attacks under way at once, per lizard still alive
+
+# --- Snakes: patrol (watch), notice, lock on (chase), attack, give up ---------
+const N_SNAKE_RIGHT := 32
+const N_SNAKE_MID := 17
+const N_SNAKE_LEFT := 8
+const N_SNAKE_CLIMB := 11
+const SNAKE_SIGHT := 7.0           # for a walker
+const SNAKE_CONE := 1.25           # half the angle it watches, radians
+const SNAKE_FEELS := 2.2           # notices anything that moves this close, any side
+const SNAKE_SWEEP := 0.55          # how far its head swings either way
+const SNAKE_SWEEP_RATE := 0.7
+const SNAKE_NOTICE := 0.6
+const SNAKE_CHASE_MIN := 3.0       # seconds it will run before giving up
+const SNAKE_CHASE_MAX := 5.0
+const SNAKE_FAST := 10.4           # fresh
+const SNAKE_TIRED := 7.6
+const SNAKE_FORGETS := 0.9         # out of sight this long and it goes home
+const SNAKE_LOSES_AT := 20.0
+const SNAKE_STRIKE_AT := 2.7
+const REAR_SECONDS := 0.44         # its tell: from rearing up to the bite
+const LUNGE_SECONDS := 0.15
+const SNAKE_SEARCH := 7.0          # noses about where you went under
+const SNAKE_REST := 2.0
+
+# --- The beach ---------------------------------------------------------------
+const HALF_WIDTH := 88.0           # middle to cliff on the beach
+const HALF_WIDTH_CLIMB := 44.0     # and up the climb; the cliffs close in through the surf
+const SIDE_FROM := 0.33            # left and right begin this share of the way out
+const ROCK_CLUSTERS_LEFT := 9
+const ROCK_CLUSTERS_MID := 25
+const ROCK_CLUSTERS_RIGHT := 46
+const TRUNKS_BEACH := 30
+const OVERHANGS_LEFT := 2
+const OVERHANGS_MID := 4
+const OVERHANGS_RIGHT := 6
+const TRENCHES := 13               # gaps to leap; you can always climb through
+const TRENCH_WIDTH := 3.0
+const TRENCH_DEPTH := 1.25
+const LEDGE_HEIGHT := 0.8          # shortcut openings in the boulder walls
+const LOW_ROCK := 0.38            # rows of small rocks to clear
+const NEST_HALF_WIDTH := 46.0      # how far the hundred nests are spread, either way
+const NEST_DEPTH := 6.0
+
+# --- Bots ----------------------------------------------------------------------
+const BOT_RECKLESS := 0.22         # below this skill they just sprint
+const BOT_DIGS := 0.55             # chance, times skill, to dig in when a bird calls
+const BOT_DIG_MIN := 1.6
+const BOT_DIG_MAX := 3.2
+const BOT_SPRINT_FROM := 0.95
+const BOT_SPRINT_TO := 0.55
+const BOT_WANDER := 14.0           # how far off its own share of the width a bot may pick its lane
+
+# --- Being caught, by predator: snake, hawk, shark, moray, sea lion --------------
+const GRIP_TAP := [0.095, 0.066, 0.078, 0.10, 0.085]     # gained per tap
+const GRIP_LOSS := [0.16, 0.20, 0.20, 0.14, 0.18]        # lost per second
+const GRIP_SECONDS := [2.9, 3.6, 2.8, 2.4, 2.6]
+const GRIP_HURT := [0.18, 0.10, 0.42, 0.20, 0.25]
+
+# --- The rest of the course -------------------------------------------------------
+const BREATH_SECONDS := 9.0
+const BODY := 0.80                 # how close two lizards can stand
+const ARROW_EVERY := 10.0
+const DRAW_SECONDS := 1.7          # between the hunter picking a spot and letting go
+const ARROW_FLIGHT := 0.55
+const VENT_GAP := 5.0
+const N_BOULDER := 7
+const N_SHARK := 16
+const N_SEALION := 12
+const MATCH_SECONDS := 330.0
+
+# --- Steering, on the device ---------------------------------------------------------
+const STICK_STRAIGHT := 9.0        # degrees either side of straight ahead that count as straight
+const CAMERA_FOLLOWS := 0.55       # share of your heading the camera turns; higher multiplies thumb error

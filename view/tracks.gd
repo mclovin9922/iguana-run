@@ -29,6 +29,7 @@ func _init() -> void:
 	art.body = _art(func(x, y): var d := sqrt(x * x + y * y); return [-.055 * maxf(0, 1.0 - d * d * 2.4) + .024 * exp(-pow((d - .80) / .11, 2)), smoothstep(1.0, .82, d)])
 	art.groove = _art(func(x, y): return [-.034 * maxf(0, 1.0 - x * x * 3.4) + .016 * exp(-pow((absf(x) - .74) / .13, 2)), smoothstep(1.0, .86, absf(x)) * smoothstep(1.0, .55, absf(y))])
 	art.bowl = _art(func(x, y): var d := sqrt(x * x + y * y); var a := atan2(y, x); return [-.095 * maxf(0, 1.0 - d * d * 2.0) + .035 * exp(-pow((d - .78 - .05 * sin(a * 7.0)) / .10, 2)), smoothstep(1.0, .86, d)])
+	art.mound = _art(func(x, y): var d := sqrt(x * x + y * y * .8); return [.078 * exp(-d * d * 3.6) - .022 * exp(-pow((d - .86) / .10, 2)), smoothstep(1.0, .8, d)])
 	art.paw = _art(func(x, y):
 		var h := -.042 * exp(-(x * x * 9.0 + pow(y - .30, 2) * 7.0)); var m := maxf(absf(x) * .9, absf(y))
 		for i in 5:

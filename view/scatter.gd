@@ -3,7 +3,7 @@ class_name Scatter extends Node3D
 ## detail its size on screen needs, and copies behind the camera are left out.
 ## Shares are of the scan's triangles; steps are distances in rock sizes.
 const SHARE := [1.0, .30, .09, .03]
-const STEP := [2.6, 11.0, 34.0]
+const STEP := [2.4, 8.0, 20.0]
 var at: Array[Transform3D] = []
 var mid: PackedVector3Array = []
 var rad: PackedFloat32Array = []

@@ -11,7 +11,7 @@ func _initialize() -> void:
 		var t0 := Time.get_ticks_usec()
 		var marks := {}
 		if "herd" in a: s.herd = Herd.new(s.runners[0], s)
-		while not s.over and s.tick < 30 * 260:
+		while not s.over and s.tick < 30 * 340:
 			s.step()
 			for e in s.events:
 				if e.t == "death": k[e.x] += 1

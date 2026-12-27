@@ -1,6 +1,6 @@
 class_name Hud extends CanvasLayer
 ## Touch controls and everything drawn over the game. Multi-touch, plus keys
-## (WASD, Shift, Space, F/C) for desktop.
+## (WASD, Shift, Space, F/C, Alt to walk) for desktop.
 
 var main: Node3D
 var pad: Control
@@ -14,7 +14,6 @@ var msg := ""
 var msg_t := 0.0
 var feed_: Array = []
 var danger := 0.0
-var bars := 0.0            # letterbox, 0..1
 var hp := 1.0
 var dive := false          # a toggle: down until you say otherwise
 var arrow := 0.0           # seconds until an arrow lands somewhere
@@ -66,7 +65,7 @@ func safe() -> Rect2:
 	return r.grow_individual(-14, -12, -14, -12)
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
-	return {sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], still = [c + Vector2(-78, -238), 50.0]}
+	return {sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0]}
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
@@ -88,7 +87,6 @@ func _input(e: InputEvent) -> void:
 		if e.keycode in [KEY_SPACE, KEY_ENTER]:
 			if credits: credits = false
 			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > 1.4: main.play()
-			elif main.g == main.G.CINE: main.cine.skip = true
 			else: taps += 1; leap = true
 		elif e.keycode in [KEY_F, KEY_C] and main.me and main.me.st == MatchSim.S.SWIM: dive = not dive
 
@@ -106,18 +104,28 @@ func _down(i: int, p: Vector2) -> void:
 		main.G.DEAD, main.G.WON:
 			if main.since > 1.4 and cta().grow(24).has_point(p): main.play()
 		main.G.DIG: taps += 1
-		main.G.CINE: if main.since > .5: main.cine.skip = true
 		main.G.PLAY:
 			if main.me.st == MatchSim.S.HELD: taps += 1; return
 			var b := buttons()
 			for k in b:
 				if p.distance_to(b[k][0]) < b[k][1] * 1.22:
 					held[i] = k; if k == "leap": leap = true
-					elif k == "still" and main.me.st == MatchSim.S.SWIM: dive = not dive
+					elif k == "dig" and main.me.st == MatchSim.S.SWIM: dive = not dive
 					return
 			if p.x < size().x * .5 and stick_id < 0: stick_id = i; stick_o = p; stick = Vector2.ZERO
 
 func down(k: String) -> bool: return held.values().has(k)
+
+## A thumb swings in an arc and rarely pushes dead straight. Close to straight
+## counts as straight; past that the rest of the range is evened out.
+static func straighten(v: Vector2) -> Vector2:
+	var a := rad_to_deg(atan2(v.x, v.y)); var k := Tune.STICK_STRAIGHT
+	if absf(a) >= 90.0: return v
+	a = 0.0 if absf(a) < k else signf(a) * (absf(a) - k) * 90.0 / (90.0 - k)
+	return Vector2(sin(deg_to_rad(a)), cos(deg_to_rad(a))) * v.length()
+
+var look := 0.0            # sideways push on the stick, to look about from under the sand
+var gap := 0.0             # how far shut the sand is over your eyes
 
 ## Writes this frame's controls into the simulation's input.
 func feed(i: MatchSim.Inp, yaw: float) -> void:
@@ -128,26 +136,30 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 		if kx or ky: v = Vector2(kx, ky).normalized()
 	else: v = Vector2.ZERO
 	if v.length() < .16: v = Vector2.ZERO
-	elif v.length() > .6: v = v.normalized()
+	elif Input.is_key_pressed(KEY_ALT): v *= .5
+	v = straighten(v); look = v.x
 	i.move = v.rotated(yaw)
 	i.sprint = down("sprint") or Input.is_key_pressed(KEY_SHIFT)
-	var st := down("still") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
+	var st := down("dig") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
 	var swim: bool = main.me.st == MatchSim.S.SWIM
 	if main.me.st == MatchSim.S.RUN: dive = false
-	i.freeze = st and not swim; i.dive = dive
+	i.dig = st and not swim; i.dive = dive
 	if leap: i.leap = true; leap = false
 	if taps > 0 and not i.mash: i.mash = true; taps -= 1
 	taps = mini(taps, 3)
 
 func _process(dt: float) -> void:
 	if main.sim == null or main.world == null: return
-	kick_t = maxf(0, kick_t - dt * 6); msg_t -= dt; head_t -= dt; arrow = maxf(0, arrow - dt * main.rate)
+	kick_t = maxf(0, kick_t - dt * 6); msg_t -= dt; head_t -= dt; arrow = maxf(0, arrow - dt)
 	for f in feed_: f[2] -= dt
 	feed_ = feed_.filter(func(f): return f[2] > 0)
-	var me: MatchSim.Runner = main.me; var digging: bool = main.g == main.G.DIG or (main.g == main.G.CINE and main.since < .30)
-	dig.visible = digging
+	var me: MatchSim.Runner = main.me; var digging: bool = main.g == main.G.DIG or main.g == main.G.PLAY and main.since < .30 and main.fresh
+	gap = lerpf(gap, me.bury if me and main.g == main.G.PLAY and me.st == MatchSim.S.RUN else 0.0, 1.0 - exp(-dt * 16.0))
+	dig.visible = digging or gap > .02
+	var m: ShaderMaterial = dig.material; m.set_shader_parameter("slit", 0.0 if digging else gap)
+	if not digging and dig.visible: m.set_shader_parameter("open", .55); m.set_shader_parameter("kick", kicks); m.set_shader_parameter("aspect", size().x / size().y)
 	if digging:
-		var m: ShaderMaterial = dig.material; var o: float = me.dig if main.g == main.G.DIG else 1.0 + main.since * 3.0
+		var o: float = me.dig if main.g == main.G.DIG else 1.0 + main.since * 3.0
 		m.set_shader_parameter("open", o * .72); m.set_shader_parameter("kick", kicks + kick_t * .4); m.set_shader_parameter("aspect", size().x / size().y)
 	var dz := 0.0
 	if me and main.g == main.G.PLAY:
@@ -158,7 +170,6 @@ func _process(dt: float) -> void:
 	danger = lerpf(danger, dz * (.72 + .28 * sin(Time.get_ticks_msec() * .0145)), 1.0 - exp(-dt * 9))
 	var l: ShaderMaterial = lens.material
 	l.set_shader_parameter("danger", danger * .75); l.set_shader_parameter("under", main.world.under_k)
-	bars = move_toward(bars, 1.0 if main.g == main.G.CINE else .55 if main.slow_t > 0 else 0.0, dt * 5.0)
 	if me: hp = lerpf(hp, me.hp, 1.0 - exp(-dt * 6))
 	pad.queue_redraw()
 
@@ -178,8 +189,6 @@ func paint(c: Control) -> void:
 	var s := size(); var r := safe()
 	if main.sim == null or main.world == null:
 		c.draw_rect(Rect2(Vector2.ZERO, s), Color(.07, .05, .035)); txt(c, med, "Burying the eggs…", s * .5, 28, INK, 1); return
-	if bars > 0:
-		var bh := s.y * (.115 if not tall() else .10) * bars * bars; c.draw_rect(Rect2(0, 0, s.x, bh), Color.BLACK); c.draw_rect(Rect2(0, s.y - bh, s.x, bh + 1), Color.BLACK)
 	match main.g:
 		main.G.MENU: _title(c, s, r)
 		main.G.DIG:
@@ -187,7 +196,6 @@ func paint(c: Control) -> void:
 			txt(c, big, "TAP TO DIG", Vector2(s.x / 2, y), int(64 + kick_t * 8), INK, 1)
 			c.draw_rect(Rect2(s.x / 2 - 150, y + 20, 300, 8), Color(0, 0, 0, .5)); c.draw_rect(Rect2(s.x / 2 - 150, y + 20, 300 * minf(main.me.dig, 1), 8), Color(1, .74, .36))
 			txt(c, med, "%d of 100 already out" % main.sim.runners.filter(func(o): return o.st != MatchSim.S.NEST).size(), Vector2(s.x / 2, y + 62), 24, Color(INK, .85), 1)
-		main.G.CINE: if main.since > .8: txt(c, med, "tap to skip", Vector2(s.x / 2, s.y - s.y * .035), 19, Color(INK, .55), 1)
 		main.G.PLAY: _play(c, s, r)
 		_: _end(c, s, r)
 
@@ -245,7 +253,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	if me.st == MatchSim.S.HELD:
 		var k := absf(sin(Time.get_ticks_msec() * .014)); var m := Vector2(s.x * .79, s.y * .60) if not tall() else Vector2(s.x / 2, s.y * .80)   # clear of the fight itself
 		ring(c, m, 92, me.struggle, Color(1, .90, .70) if me.struggle < .75 else HOT, 9)
-		c.draw_arc(m, 104, -PI / 2, -PI / 2 + TAU * (1.0 - me.held_t / MatchSim.GRIP_TIME[me.held_by.kind]), 48, Color(1, .3, .2, .8), 3, true)
+		c.draw_arc(m, 104, -PI / 2, -PI / 2 + TAU * (1.0 - me.held_t / Tune.GRIP_SECONDS[me.held_by.kind]), 48, Color(1, .3, .2, .8), 3, true)
 		txt(c, big, "TAP!", m + Vector2(0, 22), int(56 + k * 14), INK, 1)
 		var up: float = me.pos.y - main.course.height(me.pos.x, me.pos.z)
 		txt(c, med, "The higher you go, the harder you land" if me.held_by.kind == MatchSim.K.HAWK and up > 3.0 else "Break free from %s" % MatchSim.KILLER[me.held_by.kind], m + Vector2(0, 132), 25, INK, 1); return
@@ -267,9 +275,9 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	var home := stick_o if stick_id >= 0 else stick_home()
 	c.draw_circle(home, 62, Color(0, 0, 0, .10)); c.draw_arc(home, 62, 0, TAU, 64, Color(INK, .28), 1.5, true); c.draw_circle(home + stick * 46, 24, Color(INK, .60 if stick_id >= 0 else .28))
 	var swim := me.st == MatchSim.S.SWIM; var b := buttons()
-	_ctl(c, b.sprint, "SPRINT", down("sprint"), me.stamina, HOT if me.winded else Color(1, .80, .40))
-	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / MatchSim.LEAP_COOL, INK)
-	_ctl(c, b.still, ("SURFACE" if dive else "DIVE") if swim else "FREEZE", dive if swim else down("still"), me.breath if swim else 1.0, Color(.40, .90, .86) if swim else Color(INK, .6))
+	_ctl(c, b.sprint, "SPRINT", down("sprint"), 0.0, INK)
+	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
+	_ctl(c, b.dig, ("SURFACE" if dive else "DIVE") if swim else "DIG", dive if swim else down("dig"), me.breath if swim else 0.0, Color(.40, .90, .86) if swim else Color(INK, .6))
 
 func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> void:
 	c.draw_circle(b[0], b[1], Color(1, .97, .9, .22) if on else Color(0, 0, 0, .16)); c.draw_arc(b[0], b[1], 0, TAU, 64, Color(INK, .22), 1.5, true)
@@ -279,7 +287,8 @@ func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> vo
 func _threats(c: Control, s: Vector2, me: MatchSim.Runner, y1: float, y2: float) -> bool:
 	var line := ""; var now := false
 	for q in main.sim.threats(me):
-		line = ["IT'S RIGHT BESIDE YOU" if q.st == 6 else "SNAKE: OUTRUN IT, OR FREEZE", "HAWK: SWERVE, OR GET TO A ROCK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
+		if q.kind == MatchSim.K.HAWK and q.st == 1 or q.kind == MatchSim.K.SNAKE and q.st == 7: continue      # look up, or listen
+		line = ["IT'S RIGHT BESIDE YOU" if q.st == 6 else "SNAKE", "HAWK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
 		if q.kind == MatchSim.K.SNAKE and q.st == 3 or q.kind == MatchSim.K.HAWK and q.st == 2 and q.t < .42 or q.kind == MatchSim.K.SHARK and q.st == 2 and q.pos.distance_to(me.pos) < 4.5: now = true
 		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()

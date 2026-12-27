@@ -1,1 +1,1 @@
-0.1.1 camera, opening shot, arch and phone text fixes
+0.2.0 packet 1: wider beach, digging in, sprint cost, predators that watch and hunt, leaps

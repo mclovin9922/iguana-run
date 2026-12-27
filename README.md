@@ -21,7 +21,7 @@ Built in Godot 4.8. Currently one human plus 99 bots; online lobbies are not bui
 | Move | left stick | WASD |
 | Sprint | SPRINT | Shift |
 | Leap / dart (briefly untouchable) | LEAP / DART | Space |
-| Freeze (snakes lose you) | hold FREEZE | hold F |
+| Dig in (sand only; birds lose you, let go to burst out) | hold DIG | hold F |
 | Dive, and come back up (you never surface by yourself) | tap DIVE / SURFACE | F |
 
 Rocks give cover from hawks.

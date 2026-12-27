@@ -20,7 +20,7 @@ func build(m: Node3D) -> void:
 			var t: StandardMaterial3D = mi.mesh.surface_get_material(i).duplicate(); t.cull_mode = BaseMaterial3D.CULL_DISABLED
 			t.rim_enabled = not m.world.gl; t.rim = .35; mi.set_surface_override_material(i, t)
 	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
-	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(Scatter.levels(rs.mesh, 1 << 30)[1], m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), MatchSim.N_BOULDER); stones_node = get_child(-1); _bb = rs.mesh.get_aabb()
+	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(Scatter.levels(rs.mesh, 1 << 30)[1], m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), Tune.N_BOULDER); stones_node = get_child(-1); _bb = rs.mesh.get_aabb()
 	_arch(c, Scatter.levels(rs.mesh, 1 << 30)[0], m.world.rock_mat(rs, Color(.40, .37, .34), 0.0, .35)); _grass(c); _vent_rims(c)
 
 var _bb: AABB
@@ -91,7 +91,7 @@ void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=to_
 	for band in 5:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = 900
 		for i in 900:
-			var p := lerpf(Course.SUMMIT - 42.0, Course.FINISH + 38.0, (band + rng.randf()) / 5.0); var x := rng.randf_range(-44, 44)
+			var p := lerpf(Course.SUMMIT - 42.0, Course.FINISH + 38.0, (band + rng.randf()) / 5.0); var x := rng.randf_range(-1, 1) * Course.half(p)
 			var k := smoothstep(Course.SUMMIT - 46.0, Course.SUMMIT + 4.0, p); var s := rng.randf_range(.7, 1.7) if rng.randf() < k else .001
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, c.height(x, -p) - .02, -p)))
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; o.visibility_range_end = 85.0; add_child(o)
@@ -127,7 +127,7 @@ func draw(sim: MatchSim, al: float, dt: float) -> void:
 		var dip := atan2(h.pos.y + MAN * .84 - h.aim.y, Vector2(h.aim.x - h.pos.x, h.aim.z - h.pos.z).length()) if h.st > 0 else .1
 		man.rotation = Vector3(0, mans_yaw + PI, 0); man.rotate_object_local(Vector3.RIGHT, dip * .55)
 	if h.st == 2:
-		var u := clampf(1.0 - (h.t - al * MatchSim.DT) / MatchSim.FLY_T, 0, 1); var a := bow(); var p := a.lerp(h.aim, u) + Vector3(0, sin(u * PI) * 3.0, 0); var q := a.lerp(h.aim, u + .02) + Vector3(0, sin((u + .02) * PI) * 3.0, 0)
+		var u := clampf(1.0 - (h.t - al * MatchSim.DT) / Tune.ARROW_FLIGHT, 0, 1); var a := bow(); var p := a.lerp(h.aim, u) + Vector3(0, sin(u * PI) * 3.0, 0); var q := a.lerp(h.aim, u + .02) + Vector3(0, sin((u + .02) * PI) * 3.0, 0)
 		arrows.set_instance_transform(0, Transform3D(Basis.looking_at(q - p), p)); main.fx.puff(p, Vector3.ZERO, Color(.8, .76, .7), .22, .5, 0, 1.5, 0)
 	else: arrows.set_instance_transform(0, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
 	var live := 0
@@ -143,7 +143,7 @@ func draw(sim: MatchSim, al: float, dt: float) -> void:
 		for i in main.course.vents.size():
 			var ph := sim.vent_phase(i); var P: Vector3 = main.course.vents[i]
 			if ph < .7 and randf() < dt * 60: main.fx.puff(P, Vector3(randf_range(-.8, .8), randf_range(9, 16), randf_range(-.8, .8)), Fx.FOAM, randf_range(.4, .9), randf_range(.6, 1.2), 13.0, 1.8, 0 if randf() < .6 else 1)
-			elif ph > MatchSim.VENT_GAP - 1.0 and randf() < dt * 14: main.fx.puff(P, Vector3(0, 1.6, 0), Fx.FOAM, .3, .6, 0, 2.0, 0)   # hisses before it blows
+			elif ph > Tune.VENT_GAP - 1.0 and randf() < dt * 14: main.fx.puff(P, Vector3(0, 1.6, 0), Fx.FOAM, .3, .6, 0, 2.0, 0)   # hisses before it blows
 	# The colony is already up there, sunning itself
 	if -main.cam_pos.z > Course.ROCK - 10:
 		for i in 46:

@@ -7,7 +7,7 @@ var sun: DirectionalLight3D
 var near_patch: Node3D
 var tracks: Tracks
 var tiles: Array = []          # of the patch: [centre x, centre z, the same tile at three finenesses]
-var chunks: Array = []         # of the terrain: [middle progress, the same strip at three finenesses]
+var chunks: Array = []         # of the terrain: [middle, half its size, the same tile at three finenesses]
 var scatters: Array[Scatter] = []
 var water_far: Mesh
 var water_near: Mesh
@@ -18,7 +18,6 @@ var terra_mat: ShaderMaterial
 var water: MeshInstance3D
 var rays: MultiMeshInstance3D
 var under_k := 0.0
-var ground: PackedFloat32Array   # the drawn heights: as the course has them, but kept low where a cliff stands
 var gl := true               # no shadow maps: the ground shader draws shadows, on phones as in the browser
 var linear := false          # phone renderer: vertex colours need converting, see gamma.gdshaderinc
 var ground_mats: Array[ShaderMaterial] = []
@@ -34,7 +33,7 @@ func build(c: Course) -> void:
 	linear = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	sun_e = 1.55; amb_e = 1.0
 	_cliffs()
-	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, ground.to_byte_array()))
+	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, course.heights.to_byte_array()))
 	var grid := Vector4(Course.X0, Course.P0, Course.CELL, 16.0)
 	_light()
 	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); _ground(tm)
@@ -73,22 +72,24 @@ func crater(p: Vector3, r: float, depth: float) -> void:
 func _ground(m: ShaderMaterial) -> void:
 	ground_mats.append(m)
 	if gl:
-		m.set_shader_parameter("rock_shade", _shade()); m.set_shader_parameter("shade_box", Vector4(-50, -20, 100, 760))
+		m.set_shader_parameter("rock_shade", _shade()); m.set_shader_parameter("shade_box", Vector4(-SHADE_X, -20, 2 * SHADE_X, 760))
 	for k in ["sand", "sand_n", "lava", "lava_n", "reef", "foam", "caustic"]:
 		m.set_shader_parameter(k, load(E + k + ".jpg"))
 
 var _shade_tex: Texture2D
+const SHADE_X := 96.0
 ## Paints each rock's long afternoon shadow into a map the ground samples.
 func _shade() -> Texture2D:
 	if _shade_tex: return _shade_tex
-	var W := 256; var H := 1536; var b := PackedByteArray(); b.resize(W * H)
+	var W := 480; var H := 1536; var b := PackedByteArray(); b.resize(W * H)
 	var ts: Vector3 = to_sun; var dn := -Vector2(ts.x, -ts.z).normalized(); var slope := Vector2(ts.x, ts.z).length() / ts.y
-	for r in course.rocks:
-		var c := Vector2(r.pos.x, -r.pos.z); var L := minf(r.h * 1.1 * slope, r.h * 2.4); var R := r.r * 1.05
+	var cast: Array = course.rocks.map(func(r): return [r.pos, r.h, r.r]); cast.append_array(course.roofs.map(func(q): return [q.pos, 1.2, 3.1]))
+	for r in cast:
+		var c := Vector2(r[0].x, -r[0].z); var L := minf(r[1] * 1.1 * slope, r[1] * 2.4); var R: float = r[2] * 1.05
 		var lo := c - Vector2.ONE * (L + R); var hi := c + Vector2.ONE * (L + R)
 		for y in range(maxi(0, int((lo.y + 20) / 760 * H)), mini(H, int((hi.y + 20) / 760 * H) + 1)):
-			for x in range(maxi(0, int((lo.x + 50) / 100 * W)), mini(W, int((hi.x + 50) / 100 * W) + 1)):
-				var q := Vector2(x / float(W) * 100 - 50, y / float(H) * 760 - 20) - c
+			for x in range(maxi(0, int((lo.x + SHADE_X) / (2 * SHADE_X) * W)), mini(W, int((hi.x + SHADE_X) / (2 * SHADE_X) * W) + 1)):
+				var q := Vector2(x / float(W) * 2 * SHADE_X - SHADE_X, y / float(H) * 760 - 20) - c
 				var u := clampf(q.dot(dn) / L, 0, 1); var d := (q - dn * u * L).length() / (R * (1.0 - u * .45))
 				b[y * W + x] = maxi(b[y * W + x], int(255 * smoothstep(1.12, .8, d) * (1.0 - u * .25)))
 	_shade_tex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_L8, b)); return _shade_tex
@@ -117,20 +118,20 @@ func _light() -> void:
 	add_child(sun)
 	RenderingServer.global_shader_parameter_set("sun_dir", to_sun)
 
-## Strips of terrain, each at three finenesses. A short skirt hides the seam
-## where a fine strip meets a coarse one.
+## Tiles of terrain, each at three finenesses. A short skirt hides the seam
+## where a fine tile meets a coarse one.
 func _terrain(mat: Material) -> void:
-	var step := 40; var h := ground; var nx := Course.NX
-	for c0 in range(0, Course.NP - 1, step):
-		var c1 := mini(c0 + step, Course.NP - 1); var lv := []
+	var step := 40; var h := course.heights; var nx := Course.NX
+	for c0 in range(0, Course.NP - 1, step): for a0 in range(0, nx - 1, 97):
+		var c1 := mini(c0 + step, Course.NP - 1); var a1 := mini(a0 + 97, nx - 1); if nx - 1 - a1 < 20: a1 = nx - 1
+		if a1 - a0 < 20: continue
+		var lv := []
 		for s in [1, 2, 4]:
-			var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); var w := (nx - 1) / int(s) + 1; var rows := [c0]
-			for j in range(c0, c1 + 1, s): rows.append(j)
-			if rows[-1] != c1: rows.append(c1)
-			rows.append(c1)
+			var V := PackedVector3Array(); var N := PackedVector3Array(); var I := PackedInt32Array(); var rows := _marks(c0, c1, s); var cols := _marks(a0, a1, s); var w := cols.size()
 			for r in rows.size():
-				var j: int = rows[r]; var drop := .7 if r == 0 or r == rows.size() - 1 else 0.0
-				for i in range(0, nx, s):
+				var j: int = rows[r]
+				for c in w:
+					var i: int = cols[c]; var drop := .7 if r == 0 or r == rows.size() - 1 or c == 0 or c == w - 1 else 0.0
 					var k := j * nx + i; V.append(Vector3(Course.X0 + i * Course.CELL, h[k] - drop, -(Course.P0 + j * Course.CELL)))
 					var l := h[k - 1] if i > 0 else h[k]; var q := h[k + 1] if i < nx - 1 else h[k]; var d := h[k - nx] if j > 0 else h[k]; var u := h[k + nx] if j < Course.NP - 1 else h[k]
 					N.append(Vector3(l - q, 2.0 * Course.CELL, u - d).normalized())
@@ -138,7 +139,13 @@ func _terrain(mat: Material) -> void:
 			var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = V; arr[Mesh.ARRAY_NORMAL] = N; arr[Mesh.ARRAY_INDEX] = I
 			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.visible = false; add_child(mi); lv.append(mi)
-		chunks.append([Course.P0 + (c0 + c1) * .5 * Course.CELL, lv])
+		chunks.append([Vector2(Course.X0 + (a0 + a1) * .5 * Course.CELL, -(Course.P0 + (c0 + c1) * .5 * Course.CELL)), Vector2(a1 - a0, c1 - c0) * .5 * Course.CELL, lv])
+
+## Grid lines from a to b, with both ends doubled for the skirt.
+static func _marks(a: int, b: int, s: int) -> Array:
+	var o := [a]; for j in range(a, b + 1, s): o.append(j)
+	if o[-1] != b: o.append(b)
+	o.append(b); return o
 
 func _scatter(mesh: Mesh, mat: Material, list: Array[Transform3D], far := 0.0, cap := 1 << 30, shadow := true) -> Scatter:
 	var o := Scatter.make(mesh, mat, list, far, cap, shadow); o.keep = 0.0 if gl else 24.0; scatters.append(o); add_child(o); return o
@@ -149,8 +156,8 @@ func _detail(c: Vector3, f: Vector3, half: float) -> void:
 		var dx := maxf(absf(near_patch.position.x + t[0] - c.x) - 4.0, 0); var dz := maxf(absf(near_patch.position.z + t[1] - c.z) - 4.0, 0); var d := sqrt(dx * dx + dz * dz); var want := 0 if d < 5.0 else 1 if d < 12.0 else 2
 		for k in 3: t[2][k].visible = k == want
 	for t in chunks:
-		var d := absf(-c.z - t[0]) - 16.0; var want := 0 if d < 26.0 else 1 if d < 85.0 else 2
-		for k in 3: t[1][k].visible = k == want
+		var d := Vector2(maxf(absf(c.x - t[0].x) - t[1].x, 0), maxf(absf(c.z - t[0].y) - t[1].y, 0)).length(); var want := 0 if d < 24.0 else 1 if d < 75.0 else 2
+		for k in 3: t[2][k].visible = k == want
 	for x in scatters: x.update(c, f, half)
 	var w := water_far if -c.z < Course.LAVA - 75.0 else water_near
 	if water.mesh != w: water.mesh = w
@@ -198,32 +205,22 @@ func _rocks() -> void:
 			if r.kind != kind: continue
 			var s := Vector3(2.15 * r.r / bb.size.x, 1.25 * r.h / bb.size.y, 2.15 * r.r / bb.size.z); var b := Basis(Vector3.UP, r.yaw) * Basis().scaled(s)
 			list.append(Transform3D(b, r.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .06, bb.get_center().z)))
+		if kind == 2:      # flat slabs for the overhangs, resting on their two boulders
+			for q in course.roofs:
+				var s := Vector3(2.15 * Course.Roof.LONG / bb.size.x, 1.0 / bb.size.y, 2.3 * Course.Roof.DEEP / bb.size.z); var b := Basis(Vector3.UP, q.yaw) * Basis(Vector3.FORWARD, .05) * Basis().scaled(s)
+				list.append(Transform3D(b, q.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .12, bb.get_center().z)))
 		_scatter(src.mesh, mat, list)
 
-## Scanned sea cliffs down both sides, left open round the hunter's ledges.
+## Scanned sea cliffs down both sides and behind the nests, where the course put them.
 func _cliffs() -> void:
-	var rng := RandomNumberGenerator.new(); rng.seed = 21
 	var src := [first_mesh("res://assets/rocks/coastal_cliff_02.glb"), first_mesh("res://assets/rocks/namaqualand_cliff_02.glb")]
 	var mats := [rock_mat(src[0], Color(.40, .38, .36), .07, .7), rock_mat(src[1], Color(.36, .345, .33), .07, .7)]
 	for m in mats: m.set_shader_parameter("grain_scale", .22)
 	var lists: Array = [[] as Array[Transform3D], [] as Array[Transform3D]]
-	ground = course.heights.duplicate(); var low := PackedFloat32Array(); low.resize(Course.NP * 2)
-	for side in [-1.0, 1.0]:
-		var p := -52.0; var i := 0 if side < 0 else 1
-		while p < 735.0:
-			var k := i % 2; i += 1; var bb: AABB = src[k].mesh.get_aabb(); var s: float = [1.95, 2.75][k] * rng.randf_range(.92, 1.12); var len_ := bb.size.x * s; var mid := p + len_ * .46
-			if course.stands.any(func(q): return signf(q.x) == side and absf(-q.z - mid) < len_ * .5 + 7.0): p += 4.0; continue
-			p += len_ * .86
-			var y := 1e9
-			for q in 13: y = minf(y, course.height(side * 45.0, -mid + len_ * (q / 12.0 - .5)))
-			y -= 1.4
-			var b := Basis(Vector3.UP, -side * PI / 2 + rng.randf_range(-.07, .07)) * Basis.from_scale(Vector3(s, s * rng.randf_range(1.0, 1.25), s))
-			lists[k].append(Transform3D(b, Vector3(side * [46.6, 45.2][k], y, -mid) - b * Vector3(bb.get_center().x, bb.position.y, bb.end.z)))
-			for j in Course.NP: var d := absf(Course.P0 + j * Course.CELL - mid) - len_ * .5; low[j * 2 + int(side > 0)] = maxf(low[j * 2 + int(side > 0)], smoothstep(1.0, -3.0, d))
+	for c in course.cliffs:
+		var bb: AABB = src[c.kind].mesh.get_aabb(); var b := Basis(Vector3.UP, c.yaw) * Basis.from_scale(c.scale)
+		lists[c.kind].append(Transform3D(b, c.at - b * Vector3(bb.get_center().x, bb.position.y, bb.end.z)))
 	for k in 2: _scatter(src[k].mesh, mats[k], lists[k])
-	for j in Course.NP: for i in Course.NX:
-		var x := Course.X0 + i * Course.CELL; var w := smoothstep(43.0, 46.0, absf(x)) * low[j * 2 + int(x > 0)]
-		if w > 0.0: var k := j * Course.NX + i; ground[k] = lerpf(ground[k], minf(ground[k], course.height(signf(x) * 44.0, -(Course.P0 + j * Course.CELL)) + maxf(0, absf(x) - 49.0) * 1.3), w)
 
 func _mmi(mm: MultiMesh, mat: Material, shadow := true) -> MultiMeshInstance3D:
 	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = mat
@@ -258,24 +255,25 @@ func _pebbles() -> void:
 	var ico := SphereMesh.new(); ico.radius = .5; ico.height = .7; ico.radial_segments = 7; ico.rings = 3
 	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true; mat.vertex_color_is_srgb = linear
 	mat.albedo_color = Color(1.1, 1.0, .9)
-	for band in 39:                          # short strips, so few are drawn at once
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = small_stone(); mm.instance_count = 140
-		for i in 140:
-			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 24.0) if band < 24 else lerpf(Course.ROCK + 2, Course.FINISH + 20, (band - 24 + rng.randf()) / 15.0); var x := rng.randf_range(-44, 44)
+	for cell in 39 * 3:                      # small cells, so few are drawn at once
+		var band := cell / 3
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = small_stone(); mm.instance_count = 95
+		for i in 95:
+			var p := lerpf(-6.0, Course.SHORE, (band + rng.randf()) / 24.0) if band < 24 else lerpf(Course.ROCK + 2, Course.FINISH + 20, (band - 24 + rng.randf()) / 15.0); var x := (cell % 3 - 1.5 + rng.randf()) / 1.5 * (Course.half(p) + 1.0)
 			var s := .035 + .20 * pow(rng.randf(), 4.0)
 			var b := Basis.from_euler(Vector3(rng.randf() * .6, rng.randf() * TAU, rng.randf() * .6)).scaled(Vector3(s * rng.randf_range(.7, 1.6), s * .7, s))
 			mm.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, -p) + relief.t[posmod(roundi(-p / .1), 200) * 200 + posmod(roundi(x / .1), 200)] + s * .12, -p)))
 			var g := rng.randf_range(.35, 1.0)
 			mm.set_instance_color(i, Color(g, g * .93, g * .84) if rng.randf() < .8 else Color(1.5, 1.42, 1.3))
 		_mmi(mm, mat, false).visibility_range_end = 24.0
-		var far: MultiMesh = mm.duplicate(); far.mesh = small_stone(20); var o := _mmi(far, mat, false); o.visibility_range_begin = 24.0; o.visibility_range_end = 54.0
+		var far: MultiMesh = mm.duplicate(); far.mesh = small_stone(20); var o := _mmi(far, mat, false); o.visibility_range_begin = 24.0; o.visibility_range_end = 46.0
 	# Hatched eggs round the nests
 	var egg := SphereMesh.new(); egg.radius = .075; egg.height = .11; egg.is_hemisphere = true; egg.radial_segments = 14; egg.rings = 5
 	var em := StandardMaterial3D.new(); em.albedo_color = Color(.78, .72, .62); em.roughness = .7; em.cull_mode = BaseMaterial3D.CULL_DISABLED
 	em.backlight_enabled = true; em.backlight = Color(.16, .10, .06)
-	var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.mesh = egg; mm2.instance_count = 90
-	for i in 90:
-		var a := rng.randf() * TAU; var q := sqrt(rng.randf()); var x := cos(a) * q * 27.0; var z := sin(a) * q * 8.0
+	var mm2 := MultiMesh.new(); mm2.transform_format = MultiMesh.TRANSFORM_3D; mm2.mesh = egg; mm2.instance_count = 150
+	for i in 150:
+		var a := rng.randf() * TAU; var q := sqrt(rng.randf()); var x := cos(a) * q * (Tune.NEST_HALF_WIDTH + 6.0); var z := sin(a) * q * 8.0
 		var b := Basis.from_euler(Vector3(rng.randf_range(-2.4, 2.4), rng.randf() * TAU, 0)).scaled(Vector3.ONE * rng.randf_range(.6, 1.0))
 		mm2.set_instance_transform(i, Transform3D(b, Vector3(x, course.height(x, z) + .06, z)))
 	_mmi(mm2, em).visibility_range_end = 70.0
@@ -313,17 +311,17 @@ void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=to_li
 	var mat := ShaderMaterial.new(); mat.shader = sh
 	var plant := st.commit()
 	for band in 12:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = plant; mm.instance_count = 65
-		for i in 65:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = plant; mm.instance_count = 100
+		for i in 100:
 			var p := lerpf(Course.SHORE + 3, Course.ROCK - 4, (band + rng.randf()) / 12.0)
-			var x := roundf(rng.randf_range(-44, 44) / 9.0) * 9.0 + rng.randfn(0, 2.6); var y := course.height(x, -p)
+			var x := roundf(rng.randf_range(-1, 1) * Course.half(p) / 9.0) * 9.0 + rng.randfn(0, 2.6); var y := course.height(x, -p)
 			var s := rng.randf_range(.8, 2.6) if y < -2.4 else 0.001
 			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(x, y - .05, -p)))
 		_mmi(mm, mat, false).visibility_range_end = 60.0
 	var src := first_mesh("res://assets/rocks/coast_land_rocks_02.glb"); var bb := src.mesh.get_aabb(); var rm := rock_mat(src, Color(.42, .44, .36), 0.0, 0.0)   # outcrops on the channel floor
 	var list: Array[Transform3D] = []
-	for i in 34:
-		var p := rng.randf_range(Course.SHORE + 6, Course.ROCK - 8); var x := rng.randf_range(-44, 44); var y := course.height(x, -p); var s := rng.randf_range(.45, 1.05)
+	for i in 46:
+		var p := rng.randf_range(Course.SHORE + 6, Course.ROCK - 8); var x := rng.randf_range(-1, 1) * Course.half(p); var y := course.height(x, -p); var s := rng.randf_range(.45, 1.05)
 		if y < -2.6: var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 1.3, s)); list.append(Transform3D(b, Vector3(x, y - .25, -p) - b * Vector3(bb.get_center().x, bb.position.y, bb.get_center().z)))
 	_scatter(src.mesh, rm, list, 55.0, 1 << 30, false)
 

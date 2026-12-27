@@ -23,7 +23,7 @@ func clear() -> void: for k in CAP: multimesh.set_instance_custom_data(k, Color(
 
 func rnd(s: float) -> Vector3: return Vector3(rng.randf_range(-s, s), rng.randf_range(0, s), rng.randf_range(-s, s))
 
-const SAND := Color(.43, .345, .24)
+static var SAND := Color(.43, .345, .24)      # each map has its own
 const FOAM := Color(.86, .92, .92)
 
 func kick(p: Vector3, back: Vector3) -> void:

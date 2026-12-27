@@ -44,6 +44,7 @@ func floor_h(x: float, z: float) -> float:
 	var fx := x / CELL; var fz := z / CELL; var i := floori(fx); var j := floori(fz); var u := fx - i; var v := fz - j
 	var i0 := posmod(i, N); var i1 := (i0 + 1) % N; var j0 := posmod(j, N) * N; var j1 := posmod(j + 1, N) * N
 	var r := lerpf(lerpf(t[j0 + i0], t[j0 + i1], u), lerpf(t[j1 + i0], t[j1 + i1], u), v)
+	if course.bare: r *= course.lumps(x, z)
 	if holes: r += hole(x, z)
 	if l < .72: return h + r
 	var e := 1.0 - smoothstep(.72, .98, l); return h + maxf(0.0, r * e - (1.0 - e) * .10)

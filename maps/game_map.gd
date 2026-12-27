@@ -5,6 +5,7 @@ var id := ""                    # its folder, filled in by Maps; also names its 
 var title := "MAP"
 var order := 100                # where it comes in the picker
 var hawk := true                # can you play the hawk here?
+var roams := false              # you go every way here, so the camera follows every way
 var opening := false            # the two staged kills as you come up
 
 func ground() -> Ground: return Ground.new()                       # what is where

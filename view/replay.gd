@@ -39,7 +39,7 @@ func _trim(F: Array, i: int, id: int, k: int, pred := -1) -> bool:
 	while clip and (not clip[0].r.has(id) or not clip[0].has("look")): clip.pop_front(); hit -= 1
 	if hit < 5: clip = []; return false
 	var P: Vector3 = clip[hit].r[id][0]; var bd := 14.0
-	if by < 0 and k <= MatchSim.K.SEALION:
+	if by < 0 and (k <= MatchSim.K.SEALION or k == MatchSim.K.CAT):
 		for j in range(hit, maxi(-1, hit - 90), -1):
 			if clip[j].r.has(id) and clip[j].r[id][1] >= 0: by = clip[j].r[id][1]; break
 			for q in clip[j].q: if clip[j].q[q][3][0] == k and clip[j].q[q][0] == id and by < 0: by = q
@@ -129,7 +129,9 @@ func _camera(al: float, dt: float) -> void:
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	var q: MatchSim.Pred = _pup.preds[by] if by >= 0 else null; var K := q.prev.lerp(q.pos, al) if q else V
 	if q and K.y < -400.0: q = null
-	if q or rock >= 0:
+	var other := _pup.culprit(kind, _pup.runners[who]) if q == null else Vector3.INF; var it := other != Vector3.INF and other.distance_to(V) < 40.0
+	if it: K = other
+	if q or rock >= 0 or it:
 		if rock >= 0: var b := _pup.boulders[rock]; K = b.prev.lerp(b.pos, al) if b.live else b.gpos
 		var f := V - K; f.y = 0
 		if f.length() < .9: f = _f
@@ -141,6 +143,9 @@ func _camera(al: float, dt: float) -> void:
 			MatchSim.K.HAWK, MatchSim.K.FALL:
 				var g := (V - K).normalized() if K.distance_to(V) > 2.0 else f; c = K - g * 2.8 * far + Vector3(0, .9, 0) + side * 1.7; eye = K + Vector3(0, .3, 0); look = K.lerp(V, .7); fast = 11.0
 			MatchSim.K.EEL: c = K - f * 1.6 * far + side * .7 + Vector3(0, .6, 0); eye = K + Vector3(0, .3, 0); look = K.lerp(V, .8)
+			MatchSim.K.CAT: c = K - f * 2.6 * far + side * 1.8 + Vector3(0, 5.6, 0); eye = K + Vector3(0, 4.2, 0); look = K.lerp(V, .85)
+			MatchSim.K.CART: c = V + f * 2.2 * far + side * 3.4 + Vector3(0, 1.1, 0); eye = V + Vector3(0, .5, 0); look = V.lerp(K, .22)
+			MatchSim.K.FOOT: c = V - f * 4.0 * far + side * 4.6 + Vector3(0, 2.8, 0); eye = V + Vector3(0, .6, 0); look = K.lerp(V, .85)
 			MatchSim.K.BOULDER: c = K - f * 4.4 * far + side * 3.0 + Vector3(0, 3.6, 0); eye = K + Vector3(0, 2.0, 0); look = K.lerp(V, .6)
 			_: c = K - f * 4.6 * far + side * 1.1 + Vector3(0, 1.0, 0); eye = K + Vector3(0, .5, 0); look = K.lerp(V, .7)
 		if q and q.kind == MatchSim.K.HAWK and K.distance_to(V) > 26.0: c = V + (K - V).normalized() * 9.0 * far; eye = V; look = V      # still a speck: wait beside the victim

@@ -10,12 +10,13 @@ uniform sampler2D reef : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam : filter_linear_mipmap, repeat_enable;
 uniform sampler2D caustic : filter_linear_mipmap, repeat_enable;
 // Browser build only: analytic shadows instead of a shadow map
-uniform int casters = 0;
-uniform vec4 caster[24];   // x, z, heading, size (negative: a round blob)
+#include "res://shaders/casters.gdshaderinc"
 uniform sampler2D rock_shade : filter_linear, repeat_disable, hint_default_black;
 uniform vec4 shade_box;    // x0, p0, width, depth
 varying vec3 wp;
 varying vec3 wn;
+
+float lump_share(vec2 q) { return 1.0; }        // how much of relief.gd's lumps this ground has
 
 void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out float spec, mat4 view) {
 	float p = -wp.z;
@@ -72,16 +73,7 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 	}
 	if (casters > 0) {
 		float sh = texture(rock_shade, (vec2(wp.x, p) - shade_box.xy) / shade_box.zw).r * step(depth, 0.5);
-		vec2 dn = -normalize(sun_dir.xz);
-		for (int i = 0; i < casters; i++) {
-			float z = caster[i].w; vec2 q = wp.xz - caster[i].xy; float qq = dot(q, q); if (qq > z * z * 4.0 + 0.3) continue;
-			if (z < 0.0) { q = (q - dn * 0.12) / -z; sh = max(sh, smoothstep(1.0, 0.35, dot(q, q))); continue; }
-			vec2 fw = -vec2(sin(caster[i].z), cos(caster[i].z)); vec2 rt = vec2(-fw.y, fw.x);
-			vec2 c1 = (q - dn * 0.20 * z - fw * 0.10 * z) ; vec2 e = vec2(dot(c1, fw) / (0.62 * z), dot(c1, rt) / (0.18 * z));          // trunk and head
-			vec2 c2 = (q - dn * 0.10 * z + fw * 0.80 * z); vec2 t = vec2(dot(c2, fw) / (0.50 * z), dot(c2, rt) / (0.08 * z));          // tail
-			vec2 c3 = q - dn * 0.06 * z; vec2 k = vec2(dot(c3, fw) / (0.42 * z), dot(c3, rt) / (0.40 * z));                             // contact, under the legs
-			sh = max(sh, max(max(smoothstep(1.0, 0.55, dot(e, e)), smoothstep(1.0, 0.4, dot(t, t)) * 0.8), smoothstep(1.0, 0.0, dot(k, k)) * 0.8));
-		}
+		sh = cast_shade(sh, wp.xz);
 		// Slopes turned from the low sun
 		alb *= 1.0 - 0.66 * sh;
 	}

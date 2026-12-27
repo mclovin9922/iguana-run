@@ -13,6 +13,17 @@ func share(_sim: MatchSim, _v: float) -> float: return -1.0       # below 0: no 
 ## Did this one win?
 func won(_sim: MatchSim, r: MatchSim.Runner) -> bool: return r.st == MatchSim.S.DONE
 func place(sim: MatchSim, r: MatchSim.Runner) -> int: return sim.ranking(r)
+## How many did better, where it is the score that counts and not who got there first.
+func rank(sim: MatchSim, r: MatchSim.Runner) -> int:
+	var v := score(sim, r); return 1 + sim.runners.filter(func(o): return o != r and score(sim, o) > v).size()
+## The one with the best score, if anybody has any and nobody shares it.
+func best(sim: MatchSim) -> MatchSim.Runner:
+	var o: MatchSim.Runner = null; var b := 0.0
+	for r in sim.runners:
+		var v := score(sim, r)
+		if v > b: b = v; o = r
+		elif v == b: o = null
+	return o
 ## Who is out in front, for the world to show.
 func leader(_sim: MatchSim) -> MatchSim.Runner: return null
 ## Roughly where everyone is, for a hawk with nothing in sight.

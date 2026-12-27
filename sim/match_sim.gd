@@ -6,8 +6,8 @@ class_name MatchSim extends RefCounted
 const DT := 1.0 / 30.0
 
 enum S { NEST, RUN, SWIM, HELD, DEAD, DONE }
-enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL }
-const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell"]
+enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG }
+const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog"]
 
 class Inp:
 	var move := Vector2.ZERO   # x right, y toward the sea; length 0..1, short means walk
@@ -49,11 +49,13 @@ class Runner:
 	var hp := 1.0              # shells, falls and bad air wear this down; never shown
 	var grabs := 0             # times caught this run
 	var tail := true
+	var side := 0              # 1 is hunting the others
+	var size := 1.0
 	var slow := 1.0            # what it is carrying drags on it
 	var leg := 0               # the broken one: -1 left, 1 right
 	var drop := 0.0            # height a bird let go from, until we land
 	var novice := false        # never been caught before, in any run
-	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
+	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
 	# bite and roll
 	var mate: Object = null    # the Runner or Herd.Ex we are rolling onto us
 	var roll_t := 0.0
@@ -89,7 +91,7 @@ class Runner:
 	var fear_do := 0           # what it is doing about it: 0 undecided, 1 digging in, 2 making for cover, 3 bolting
 	var fear_at := Vector3.ZERO
 	var seen: Dictionary = {}
-	var hunted := PackedInt32Array([0, 0, 0, 0, 0])   # predators of each kind on us
+	var hunted := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # predators of each kind on us
 	var mark := 0.0            # best progress so far, for noticing we are stuck
 	var mark_t := 0.0
 	func alive() -> bool: return st != S.DEAD
@@ -175,6 +177,11 @@ func _spawn() -> void: pass                           # what hunts them
 func _hazards() -> void: pass                         # everything else that moves, once a tick
 func _think(_r: Runner) -> void: pass                 # a bot decides where to go
 func _arrive(_r: Runner) -> void: pass                # after every move: has it got there?
+func _hunter_of(_q: Pred) -> void: pass               # a hunter only this map has
+## Where the thing that kills this way is, when it is not one of the hunters.
+func culprit(_kind: int, _r: Runner) -> Vector3: return Vector3.INF
+func stage(_kind: int, _r: Runner) -> void: pass      # for tests: puts this one where that will get it
+func meal(_r: Runner) -> int: return 1                # what a hawk scores for this one
 func _lost(_r: Runner) -> void: pass                  # one has just died
 func _trick(r: Runner) -> void: _start_roll(r)        # what the third button does
 func can_trick(r: Runner) -> bool: return r.roll_cool <= 0 and mate_for(r) != null      # and whether to offer it
@@ -235,6 +242,7 @@ func step() -> void:
 			K.SHARK: _shark(q)
 			K.EEL: _eel(q)
 			K.SEALION: _sealion(q)
+			_: _hunter_of(q)
 	_hazards()
 	if herd: herd.step(self)
 	if not over and _done():
@@ -998,9 +1006,11 @@ func hunting(q: Pred) -> int:
 		K.SHARK: return [0, 2, 3, 0, 0, 2, 0, 0, 0, 0][q.st]
 		K.EEL: return (3 if q.t < .26 else 2) if q.st == 1 else 0
 		K.SEALION: return [0, 3, 0, 0, 0, 2, 0, 0, 0, 0][q.st]
+		K.CAT: return [0, 1, 2, 3, 0, 0, 0, 0, 0, 0][q.st]
 	return 0
 
 func ranking(r: Runner) -> int:
+	if not mortal or goal.kind != Goal.Kind.REACH: return goal.rank(self, r)
 	if r.st == S.DONE or r.st == S.DEAD: return r.place
 	var n := finished + 1
 	for o in runners:

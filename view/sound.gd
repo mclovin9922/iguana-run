@@ -28,8 +28,9 @@ var gone := 0.0               # seconds the score stays silent
 var deaf := 0.0               # ears ringing after a close blast
 
 const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "draw", "loose", "vent", "crack", "menace", "whistle",
-	"kill_hawk", "kill_snake", "kill_shark", "kill_sealion", "kill_eel", "kill_boulder", "kill_arrow"]
-const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder"]      # by MatchSim.K
+	"kill_hawk", "kill_snake", "kill_shark", "kill_sealion", "kill_eel", "kill_boulder", "kill_arrow",
+	"yowl", "butt", "prize", "toll", "turn", "beam"]
+const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart", "risen"]      # by MatchSim.K
 # Real people, recorded screaming (see README)
 const LINES := {taken = 6, caught = 7, grief = 4, panic = 4, hurt = 4}
 

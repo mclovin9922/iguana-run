@@ -247,6 +247,7 @@ func _credits(c: Control, s: Vector2, r: Rect2) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.05, .035, .025, .94)); var y := r.position.y + 46; var x := r.position.x + 20; var w := r.size.x - 40
 	txt(c, big, "CREDITS", Vector2(x, y), 46, INK, 0); y += 34
 	for l in ["Iguana rebuilt from the scan “Spiny-tailed Iguana” by RISDNaturelab, and bow hunter from “Cult Member” by DivyeSh.PanchAl. Both from sketchfab.com under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and both modified.",
+			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela. From sketchfab.com under CC BY 4.0, all modified.",
 			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Screams from Freesound (CC0). Music made with ACE-Step 1.5.",
 			"Font: Saira Condensed, SIL Open Font License 1.1.", "Made with Godot Engine. " + Engine.get_license_text().replace("\n\n", " ¶ ").replace("\n", " ").replace(" ¶ ", "  ")]:
 		var z := 13 if l.begins_with("Made") else 20
@@ -403,7 +404,7 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
-	txt(c, big, main.sim.goal.title(main.sim, me) if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, main.sim.goal.title(main.sim, me) if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
 	# How well, against the best yet
 	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)

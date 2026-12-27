@@ -133,9 +133,10 @@ func update(al: float, dt: float) -> void:
 
 	# 1. Follow ------------------------------------------------------------
 	var want := clampf(wrapf(r.yaw, -PI, PI), -1.25, 1.25) * Tune.CAMERA_FOLLOWS
+	if main.map.roams: want = steer + clampf(wrapf(r.yaw - steer, -PI, PI), -1.1, 1.1) * smoothstep(PI, 2.2, absf(wrapf(r.yaw - steer, -PI, PI))) * .8
 	var by: int = r.held_by.kind if r.held_by else -1
 	var coiled := held and (by == MatchSim.K.SNAKE or r.killer == MatchSim.K.SNAKE)
-	var jaws := held and by in [MatchSim.K.SHARK, MatchSim.K.SEALION]
+	var jaws := held and by in [MatchSim.K.SHARK, MatchSim.K.SEALION, MatchSim.K.CAT]
 	if g == G.WON: want = r.yaw + PI * .8 + since * .12
 	if (coiled or jaws) and r == me: want = main.side_yaw
 	steer = lerp_angle(steer, want, 1.0 - exp(-dt * (2.0 if not held else 1.1 if coiled else .5)) * (1.0 - low))
@@ -146,6 +147,7 @@ func update(al: float, dt: float) -> void:
 	if g == G.MENU: back = 3.0; up = .62
 	if coiled: back = 2.3; up = .75
 	if jaws: back = 4.2; up = 1.0
+	if jaws and by == MatchSim.K.CAT: back = 5.2; up = .5
 	if air: back = 2.2; up = 1.7; ahead = -.6
 	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
 	if tall: back *= 1.12; up *= 1.15

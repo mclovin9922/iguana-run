@@ -47,6 +47,7 @@ var block_buckets: Dictionary = {}
 var heights := PackedFloat32Array()
 # The height grid
 var nx := 0; var np := 0; var cell := .8; var gx := 0.0; var gp := 0.0
+var bare := false             # some of the ground here is smooth: see lumps()
 var to_sun := Vector3(0.40923, 0.35837, -0.83907)
 
 func grid(x0: float, p0: float, w: float, d: float, step: float, f: Callable) -> void:
@@ -73,6 +74,7 @@ func rough(_p: float) -> float: return 0.0                           # how hard 
 func firm(_p: float) -> bool: return true                            # ground that jumps when something slams into it
 func too_wet(_p: float) -> bool: return false                        # a snake will not follow here
 func deadly(_x: float, _z: float) -> bool: return false              # off the edge, or into the fire
+func lumps(_x: float, _z: float) -> float: return 1.0                # how uneven the ground looks, 0 for paving
 func perch() -> Vector3: return Vector3(0, 0, 12)                    # where a hawk somebody flies starts out
 
 const NONE := []

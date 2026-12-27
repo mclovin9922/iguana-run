@@ -113,8 +113,8 @@ const BOT_WANDER := 14.0           # how far off its own share of the width a bo
 
 # --- Being caught: only a snake, a bird or a moray lets you fight ---------------
 const GRABS_TO_DIE := 3            # this grab kills, whoever makes it
-const GRIP_TAPS := [13.0, 11.0, 0.0, 7.0]       # taps to break free: snake, bird, (shark), moray
-const GRIP_SECONDS := [3.2, 6.0, 0.0, 1.45]     # time you get. A bird's real limit is height, below
+const GRIP_TAPS := [13.0, 11.0, 0.0, 7.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 12.0]       # taps to break free: snake, bird, (shark), moray, ..., cat
+const GRIP_SECONDS := [3.2, 6.0, 0.0, 1.45, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0]     # time you get. A bird's real limit is height, below
 const GRIP_SLIPS_BACK := 0.15      # share of the way out you lose each second
 const SECOND_GRAB_TAPS := 1.4      # times as many taps the second time
 const FIRST_EVER_TIME := 1.8       # a new player's very first grab: this much longer
@@ -265,3 +265,37 @@ const REPLAY_BIRD_BEFORE := 2.2       # hawk rounds: seconds shown before the st
 const CLIP_WIDTH := 1280              # the shared film, in pixels
 const CLIP_HEIGHT := 720
 const CLIP_FPS := 30
+
+# --- Arenas: what all of them share --------------------------------------------
+const ARENA_THREAT_WITHIN := 13.0    # a bot starts dealing with whatever wants it this close
+const ARENA_HIDE_SECONDS := 2.6      # how long it stays in cover
+const ARENA_BIRD_RING := 14.0
+
+# --- Beach resort ----------------------------------------------------------------
+const RESORT_SEATS := 16
+const RESORT_SECONDS := 180.0
+const RESORT_HAWKS := 3
+const RESORT_HAWKS_AT_ONCE := 2
+const RESORT_FOOD := [["berry", 1, 0.94, 12], ["burger", 3, 0.80, 6], ["cake", 6, 0.62, 3]]      # what, points, speed left while carrying it, how many are out
+const RESORT_FOOD_BACK := 14.0       # seconds before the buffet is topped up
+const RESORT_HOME_REACH := 1.7       # this near your burrow and it is yours
+const RESORT_CARRIER_BONUS := 2      # extra for a hawk that takes one with food
+const RESORT_GUESTS := 3             # pairs of feet walking about
+const RESORT_STEP_SECONDS := 1.15    # a boot is in the air this long, its shadow on the ground
+const RESORT_STEP_LENGTH := 7.5
+const RESORT_FOOT := Vector2(1.0, 2.1)      # half of the sole that kills
+const RESORT_CART_SPEED := 4.2
+const RESORT_SPRINKLER_EVERY := 8.0
+const RESORT_SPRINKLER_RUNS := 3.6
+const RESORT_SPRINKLER_REACH := 10.0
+const RESORT_SPRINKLER_PUSH := 7.0
+const CAT_SIGHT := 17.0              # for a walker
+const CAT_CONE := 1.1
+const CAT_STALKS := 1.35             # low and still, staring: your warning
+const CAT_FAST := 10.8
+const CAT_TIRES := 3.6               # seconds of chase
+const CAT_WALKS := 3.2
+const CAT_REACH := 1.25
+const CAT_RESTS := 3.5
+const CAT_LOW := 3.0                 # it cannot follow under anything lower
+const LIGHT_GOES_FROM := 0.5         # share of the match after which the light begins to go

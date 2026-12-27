@@ -92,8 +92,12 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 | Bow hunter | [Cult Member](https://sketchfab.com/3d-models/0de7496d24ff4bef81a6937005ce34c1) | DivyeSh.PanchAl |
 | Snake | Our own model, `tools/pipeline/racer.py` | - |
 | Sea lion | Our own model, `tools/pipeline/sealion.py` | - |
+| Resort: cat | [Somali Cat Animated](https://sketchfab.com/3d-models/e185c3fd92b64c32b4515a32b29252fc) | DreamNoms |
+| Resort: staff | [Man Woman Walk](https://sketchfab.com/3d-models/bbaa566445074509a32ef5059a9d0bc2) | iko.gazette |
+| Resort: parasol | [Parasol](https://sketchfab.com/3d-models/6f799e5d14dd4ca28976c79e40b53fd6) | kceefer2006 |
+| Resort: lounger | [Sun lounger 3D](https://sketchfab.com/3d-models/974e74f55bbd4dc9a85c4a48fc987a18) | rodestrela |
 
-Sky, ground, cliffs, rocks and driftwood: Poly Haven scans (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
+Skies, ground, cliffs, rocks, driftwood, and the resort's food, planters, chairs, cart and paving: Poly Haven (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
 Effects are synthesised for this game. Music was generated with ACE-Step 1.5 (MIT licensed).
 The screams are real people, recorded and released as CC0 on Freesound, taken from the FSD50K set:
 ids 257691, 243376, 149825, 178313, 132828, 391362, 131709, 396799, 243380, 249791, 345450, 343965, 203594,

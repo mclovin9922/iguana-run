@@ -33,7 +33,7 @@ var close := true                   # draw the fine sand here?
 
 ## Puts the map up. Maps add their own things in dress().
 func build(c: Ground) -> void:
-	course = c; linear = RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	Fx.SAND = look.get("sand", Color(.43, .345, .24)); course = c; linear = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	sun_e = look.sun_e; amb_e = look.amb_e; _light(); relief = Relief.new(c); near_patch = Node3D.new(); tracks = Tracks.new(); tracks.soft = soft
 	var tm := ShaderMaterial.new(); tm.shader = load(ground_shaders()[0]); _ground(tm); _terrain(tm); terra_mat = tm
 	var pm := ShaderMaterial.new(); pm.shader = load(ground_shaders()[1]); _ground(pm); patch_mat = pm
@@ -59,6 +59,8 @@ func dust(_P: Vector3) -> Color: return Fx.SAND            # what gets kicked up
 func grit(_P: Vector3) -> Color: return Color(1.0, .86, .66)       # and thrown out by a blast
 func underfoot(P: Vector3) -> String: return "sand" if course.sandy(P.x, P.z) else "rock"
 func beds(_at: Vector3) -> Dictionary: return {}           # how loud each background sound is
+func blobs(_al: float) -> Array: return []                 # round shadows of big moving things: [nearness, (x, z, 0, -size)]
+func mouth(q: MatchSim.Pred, _al: float) -> Vector3: return q.pos       # where a hunter only this map has holds its catch
 func bow() -> Vector3: return Vector3.ZERO                   # where a hunter's glint comes from
 func replayed(_on: bool) -> void: pass                     # a replay starts or ends: put back what only this map keeps
 
@@ -160,7 +162,7 @@ func rock_mat(src: MeshInstance3D, tint: Color, foot := .10, dust := .5) -> Shad
 	for k in q: m.set_shader_parameter(k, q[k])
 	return m
 
-func _rocks() -> void:
+func _rocks(slabs := true) -> void:
 	for kind in ROCKS.size():
 		var src := first_mesh("res://assets/rocks/%s.glb" % ROCKS[kind]); var bb := src.mesh.get_aabb()
 		var mat := rock_mat(src, [Color(.24, .235, .235), Color(.19, .195, .21), Color(.21, .21, .21), Color(.22, .22, .22), Color(.17, .17, .18)][kind])
@@ -169,7 +171,7 @@ func _rocks() -> void:
 			if r.kind != kind: continue
 			var s := Vector3(2.15 * r.r / bb.size.x, 1.25 * r.h / bb.size.y, 2.15 * r.r / bb.size.z); var b := Basis(Vector3.UP, r.yaw) * Basis().scaled(s)
 			list.append(Transform3D(b, r.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .06, bb.get_center().z)))
-		if kind == 2:      # flat slabs for the overhangs, resting on their two boulders
+		if kind == 2 and slabs:      # flat slabs for the overhangs, resting on their two boulders
 			for q in course.roofs:
 				var s := Vector3(2.15 * q.long / bb.size.x, 1.0 / bb.size.y, 2.3 * q.deep / bb.size.z); var b := Basis(Vector3.UP, q.yaw) * Basis(Vector3.FORWARD, .05) * Basis().scaled(s)
 				list.append(Transform3D(b, q.pos - b * Vector3(bb.get_center().x, bb.position.y + bb.size.y * .12, bb.get_center().z)))

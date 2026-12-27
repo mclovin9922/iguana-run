@@ -39,7 +39,7 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 		else: _alarm(sim, q); return
 	var v := q.target
 	if q.st == 4 and v and v.st == MatchSim.S.DEAD and eat <= 0:
-		eat = Tune.BIRD_EATS; eaten += 1; sim.ev("eaten", q.pos, v.id, eaten)
+		eat = Tune.BIRD_EATS; eaten += sim.meal(v); sim.ev("eaten", q.pos, v.id, eaten)
 	if q.st == 4 and eat > 0:
 		eat -= DT
 		if eat <= 0: q.target = null; q.st = 0; wait = .2

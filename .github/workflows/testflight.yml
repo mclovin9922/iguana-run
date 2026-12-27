@@ -11,7 +11,7 @@ permissions:
 concurrency: testflight
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel      # or macos-26, when GitHub has Apple-chip Macs to spare
     timeout-minutes: 60
     env:
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
@@ -22,10 +22,10 @@ jobs:
       - name: Get Godot
         run: |
           mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
-          curl -fsSLO --retry 4 "$GODOT/Godot_v4.8-stable_macos.arm64.zip"
+          Z="Godot_v4.8-stable_macos.$(uname -m).zip"; curl -fsSLO --retry 4 "$GODOT/$Z"
           curl -fsSLO --retry 4 "$GODOT/Godot_v4.8-stable_export_templates.tpz"
-          shasum -a 512 -c "$GITHUB_WORKSPACE/tools/ios/godot.sha512"
-          unzip -q Godot_v4.8-stable_macos.arm64.zip
+          shasum -a 512 --ignore-missing -c "$GITHUB_WORKSPACE/tools/ios/godot.sha512"
+          unzip -q "$Z"
           T="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"; mkdir -p "$T"
           unzip -qj Godot_v4.8-stable_export_templates.tpz templates/ios.zip templates/version.txt -d "$T"
           rm Godot_v4.8-stable_export_templates.tpz

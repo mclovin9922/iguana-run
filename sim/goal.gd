@@ -21,7 +21,8 @@ func crowd(sim: MatchSim) -> Vector3:
 	for r in sim.runners: if r.st in [MatchSim.S.RUN, MatchSim.S.SWIM]: o += r.pos; n += 1
 	return o / maxf(n, 1)
 ## How far along a straight run this one is, 0 to 1. Below 0: there is no run to draw.
-func along(_r: MatchSim.Runner) -> float: return -1.0
+func along(r: MatchSim.Runner) -> float: return along_at(r.pos)
+func along_at(_p: Vector3) -> float: return -1.0
 var strip := []                 # the run's stretches, for the line along the top: [ends at 0 to 1, colour]
 ## What the end card says.
 func title(sim: MatchSim, r: MatchSim.Runner) -> String: return "YOU WIN" if won(sim, r) else "TIME'S UP"

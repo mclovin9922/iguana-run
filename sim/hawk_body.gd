@@ -115,6 +115,7 @@ func _rock(sim: MatchSim, a: Vector3, p: Vector3) -> bool:
 	for k: Ground.Rock in sim.course.rocks_near(-p.z, p.x):
 		var d := Vector2(p.x - k.pos.x, p.z - k.pos.z).length()
 		if d < k.r and p.y < k.pos.y + k.h * sqrt(1.0 - d * d / (k.r * k.r)): return true
+	if sim.course.blocks and sim.course.in_block(p, .1): return true
 	for f in sim.course.roofs:
 		if a.y > f.pos.y and p.y < f.pos.y + .7 and Ground._under(f, p.x, p.z, .2): return true
 	return false

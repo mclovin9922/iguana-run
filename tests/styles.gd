@@ -4,7 +4,7 @@ extends SceneTree
 ## the beach, and anyone left stuck.
 ## godot --headless --path . -s tests/styles.gd -- <matches> <seed>
 const STYLE := ["sprint held down", "never sprint or dig", "sprint in bursts", "bursts, creeping and digging"]
-class Trial extends MatchSim:
+class Trial extends BeachSim:
 	func _brain(r: Runner) -> void:
 		r.skill = .65; super._brain(r); var i := r.input; var k := r.id % 4
 		if r.st == S.NEST or r.st == S.HELD: return

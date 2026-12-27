@@ -36,7 +36,7 @@ Rocks give cover from hawks.
 - `view/rig.gd`: the one camera controller (following, looking round, framing a hunter, staying out of scenery). `view/inset.gd`: the round view through a shark's or sea lion's eyes.
 - `docs/SOUNDS.md`: every sound, what it is for, and which are placeholders.
 - `view/phys.gd`: limp bodies, clods and stones. Looks only; it never changes a result.
-- `sim/herd.gd`: the unnamed crowd that streams past one player. Not among the 100; each client would run its own.
+- `maps/beach/herd.gd`: the unnamed crowd that streams past one player. Not among the 100; each client would run its own.
 - `view/`, `shaders/`: camera, crowd, world, HUD, sound.
 - `view/grip.gd`, `shaders/grip.gdshaderinc`: how talons, coils and jaws fit a lizard, and how its body dents under them.
 - `view/tracks.gd`: the sand height map that feet, tails, snakes and bodies press into.
@@ -45,7 +45,7 @@ Rocks give cover from hawks.
 - `tests/grabs.gd`: the rules on being caught (third grab, outright killers and their warnings, bite and roll). `-- 3 1` for three matches, `-- 0 1` for the hand-made cases only
 - `tests/balance.gd`: bot matches: `godot --headless --path . -s tests/balance.gd -- 6 1`
 - `tools/shot.sh`: scripted screenshots. `tools/pipeline/`: scripts that prepared the assets (reference only).
-- Wave maths is duplicated in `sim/course.gd` and `shaders/waves.gdshaderinc`; change both together.
+- Wave maths is duplicated in `maps/beach/course.gd` and `shaders/waves.gdshaderinc`; change both together.
 
 ## iPhone builds
 
@@ -54,6 +54,20 @@ Rocks give cover from hawks.
 `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID` and `APPLE_KEY_P8` (an App Store Connect API key with Admin access).
 Without them it only checks that the app compiles. Shader colours are painted in sRGB and must end in `to_light()`
 (`shaders/gamma.gdshaderinc`), or the phone shows them too bright.
+
+## Maps
+
+Each map is a folder in `maps/` with a `map.gd` that extends `GameMap`. The picker finds it by looking, so adding one changes nothing else. It supplies:
+
+- `ground()`: a `Ground` (`sim/ground.gd`): heights, rocks, walls, slabs overhead, where you can dig, water, edges, deadly places, where the sun is. Numbers only.
+- `rules()`: a `MatchSim` with who plays, where they start, what hunts them, hazards, how bots think, and a `Goal` (`sim/goal.gd`: reach, steal, hold or survive). Scoring, the hawk and the end card only ask the goal.
+- `world()`: a `World` (`view/world.gd`): sky, light, models, weather, background sound.
+
+`maps/beach` is the gauntlet. One map is loaded at a time; `-- --shot=maps` swaps them and prints what memory is left. `--map=<folder>` starts on one.
+
+## Replays
+
+`view/tape.gd` keeps the last seconds as numbers. `view/replay.gd` puts them into an empty match and films that from the hunter's side; the real match is never touched. `tests/replay.gd` compares the two tick by tick. `view/film.gd` draws the replay again off screen for sharing and `tools/ios/share/share.mm` turns it into a video on the phone. Everything to tune starts with `REPLAY_` or `CLIP_`.
 
 ## Flying the hawk
 Pick HAWK on the title screen. The stick turns; hold the lower button to dive and let go to pull up; hold the upper one to flap; drag on the right to look, or hold the U-turn to look behind. Keyboard: A/D, Space, Shift, Q. Grab a lizard in a dive, then climb until it is finished. Diving into the sand costs two seconds on the ground.

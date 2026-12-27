@@ -13,12 +13,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15      # the biggest pool. macos-26-intel and macos-26 often have no Mac to spare
+    runs-on: macos-15-intel      # the Apple-chip Macs (macos-15, macos-26) and macos-26-intel often have none to spare
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer      # Apple takes nothing older than 26
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
     steps:
+      - name: Pick Xcode 26        # Apple takes nothing older
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); echo "$X"; test -n "$X"
+          echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -43,6 +46,10 @@ jobs:
           unzip -qj Godot_v4.8-stable_export_templates.tpz templates/ios.zip templates/version.txt -d "$T"
           rm Godot_v4.8-stable_export_templates.tpz
           echo "GD=$(ls -d "$PWD"/*.app)/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Build the share sheet
+        run: |
+          xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=15.0 -fobjc-arc -O2 -Wno-deprecated-declarations -c tools/ios/share/share.mm -o "$RUNNER_TEMP/share.o"
+          xcrun --sdk iphoneos libtool -static -o ios/plugins/share/IguanaShare.a "$RUNNER_TEMP/share.o"
       - name: Make the Xcode project
         run: |
           [ ! -f "$RUNNER_TEMP/apple.p8.ids" ] || . "$RUNNER_TEMP/apple.p8.ids"
@@ -53,6 +60,7 @@ jobs:
           "$GD" --headless --path . --import
           "$GD" --headless --path . --export-release iOS build/ios/IguanaRun.xcodeproj
           test -s build/ios/IguanaRun.pck
+          grep -q IguanaShare build/ios/IguanaRun.xcodeproj/project.pbxproj
       - name: Compile
         run: |
           xcodebuild -version

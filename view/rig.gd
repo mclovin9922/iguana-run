@@ -257,6 +257,7 @@ func solid(p: Vector3, pad := 0.0) -> bool:
 	for q: Ground.Rock in main.course.rocks_near(-p.z, p.x):
 		var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.06 + pad
 		if d < R and p.y < q.pos.y + q.h * 1.06 * sqrt(1.0 - d * d / (R * R)) + pad: return true
+	if main.course.blocks and main.course.in_block(p, pad): return true
 	return main.course.trunk_hit(p, .1 + pad) != Vector3.ZERO
 
 ## How much of the way from the body to the camera is open.

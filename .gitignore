@@ -4,3 +4,4 @@
 .DS_Store
 android/
 __pycache__/
+ios/plugins/share/*.a

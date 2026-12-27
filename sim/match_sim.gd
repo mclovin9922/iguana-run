@@ -49,6 +49,7 @@ class Runner:
 	var hp := 1.0              # shells, falls and bad air wear this down; never shown
 	var grabs := 0             # times caught this run
 	var tail := true
+	var slow := 1.0            # what it is carrying drags on it
 	var leg := 0               # the broken one: -1 left, 1 right
 	var drop := 0.0            # height a bird let go from, until we land
 	var novice := false        # never been caught before, in any run
@@ -164,7 +165,9 @@ var limit: float = Tune.MATCH_SECONDS
 const NAMES := ["Rango","Basil","Pebble","Dart","Mango","Ziggy","Olive","Kelp","Turbo","Pickle","Spike","Lava","Domino","Tank","Nacho","Saffron","Juno","Bandit","Clover","Rocket","Moss","Echo","Tiko","Gizmo","Salsa","Onyx","Reef","Biscuit","Cricket","Flint","Koa","Pippin","Sable","Tango","Umber","Vesper","Waffles","Yuzu","Zephyr","Coco","Dune","Ember","Fern","Ginger","Havoc","Indigo","Jinx","Kiwi","Lucky","Marble","Nori","Otis"]
 
 func _init(seed_ := 0, humans := 1, ground: Ground = null) -> void:
-	rng.seed = seed_; course = ground; _seat(humans); alive = runners.size(); _spawn()
+	course = ground
+	if seed_ < 0: return                    # nobody in it: a replay fills it in
+	rng.seed = seed_; _seat(humans); alive = runners.size(); _spawn()
 
 # What each map or mode fills in ------------------------------------------------
 func _seat(_humans: int) -> void: pass                # who is playing, and where they start
@@ -172,9 +175,14 @@ func _spawn() -> void: pass                           # what hunts them
 func _hazards() -> void: pass                         # everything else that moves, once a tick
 func _think(_r: Runner) -> void: pass                 # a bot decides where to go
 func _arrive(_r: Runner) -> void: pass                # after every move: has it got there?
+func _lost(_r: Runner) -> void: pass                  # one has just died
+func _trick(r: Runner) -> void: _start_roll(r)        # what the third button does
+func can_trick(r: Runner) -> bool: return r.roll_cool <= 0 and mate_for(r) != null      # and whether to offer it
 func _done() -> bool: return alive - finished <= 0
 func _ring(_q: Pred, _p: float) -> void: pass         # a new patch of sky for a hawk
 func _pressure() -> float: return 1.0                 # more or fewer hawks at once
+func film() -> Variant: return null                   # what a replay needs to know besides the animals
+func show_film(_a: Variant) -> void: pass             # and putting it back
 func _hawk_strays(_q: Pred) -> bool: return false     # has the game moved on from its patch?
 
 ## The same beach with one hawk on it, and somebody flying that. With no driver it
@@ -254,9 +262,10 @@ func _move(r: Runner) -> void:
 			r.vel = Vector3.ZERO; r.bury = 0.0; r.yaw = lerp_angle(r.yaw, by.yaw, .2); r.pos = r.pos.lerp(by.pos + Vector3(0, .17 + sin(u * PI) * .25, 0), .3); return
 		r.rolled_by = null
 	if r.roll_t > 0: _rolling(r); return
-	if i.roll: _start_roll(r); if r.roll_t > 0: return
+	if i.roll: _trick(r); if r.roll_t > 0: return
 	var p := -r.pos.z
-	var ground := course.height(r.pos.x, r.pos.z)
+	var ground := floor_under(r.pos)
+	if course.deadly(r.pos.x, r.pos.z) and r.pos.y - ground < 1.0: kill(r, K.FALL); return
 	var sea := course.sea(r.pos.x, r.pos.z, time); var by_sea := course.has_sea(r.pos.x, p)
 	var wet := by_sea and sea - ground > 0.45
 	if wet and r.st == S.RUN and r.pos.y < sea + .3:
@@ -293,7 +302,7 @@ func _move(r: Runner) -> void:
 		r.leap -= DT; top = Tune.LEAP_SPEED if not swim else 10.5
 		if mv.length() < .2: mv = Vector2(-sin(r.yaw), cos(r.yaw))
 		mv = mv.normalized()
-	top *= lerpf(.82, 1.0, clampf(r.hp * 1.6, 0, 1))   # the badly hurt slow down
+	top *= r.slow * lerpf(.82, 1.0, clampf(r.hp * 1.6, 0, 1))   # the badly hurt slow down
 	if not r.tail: top *= Tune.TAILLESS_WATER if swim else Tune.TAILLESS_LAND
 	if r.leg and not swim: top *= Tune.LIMP_SPEED; mv = mv.rotated(-Tune.LIMP_PULL * r.leg)
 	if not swim and ground < sea + .15 and by_sea: top *= 0.8  # wading
@@ -340,7 +349,8 @@ func _move(r: Runner) -> void:
 		var push := course.trunk_hit(r.pos, .18)
 		if push != Vector3.ZERO:
 			r.pos += push; var pn := push.normalized(); r.vel -= pn * minf(r.vel.dot(pn), 0.0)
-	ground = course.height(r.pos.x, r.pos.z)
+	if course.blocks: r.pos = course.shove(r.pos, .2)
+	ground = floor_under(r.pos)
 	if not swim: r.peak = maxf(r.peak, r.pos.y)
 	if r.pos.y <= ground and not swim:
 		r.pos.y = ground; r.vel.y = maxf(r.vel.y, 0.0); _land(r, ground, false)
@@ -349,6 +359,19 @@ func _move(r: Runner) -> void:
 	elif swim: r.pos.y = maxf(r.pos.y, ground + .12)
 
 	_arrive(r)
+
+## What is under these feet: the ground, or something standing on it.
+func floor_under(q: Vector3) -> float:
+	var g := course.height(q.x, q.z); return maxf(g, course.top(q)) if course.blocks else g
+
+## Back in the match, whole again.
+func revive(r: Runner, at: Vector3, yaw: float) -> void:
+	if r.held_by: r.held_by = null
+	r.pos = at; r.prev = at; r.vel = Vector3.ZERO; r.yaw = yaw; r.pyaw = yaw; r.st = S.RUN; r.killer = -1; r.place = 0; alive += 1
+	r.stamina = 1.0; r.winded = false; r.breath = 1.0; r.under = false; r.hp = 1.0; r.grabs = 0; r.tail = true; r.leg = 0; r.drop = 0.0; r.bury = 0.0; r.bury_t = 0.0; r.leap = 0.0; r.cool = 0.0
+	r.stun = 0.0; r.struggle = 0.0; r.held_t = 0.0; r.peak = -99.0; r.roll_t = 0.0; r.roll_cool = 0.0; r.mate = null; r.rolled_by = null; r.fear = 0.0; r.slow = 1.0; r.safe = 1.0
+	r.want = Vector2.ZERO; r.think = 0.0; r.mark = 0.0; r.mark_t = time; r.back = 0.0; r.bdig = 0.0
+	ev("back", at, r.id)
 
 ## Safe for good.
 func finish(r: Runner) -> void:
@@ -417,7 +440,7 @@ func kill(r: Runner, kind: int) -> void:
 	if r.roll_t > 0: _end_roll(r, false)
 	r.rolled_by = null; r.lunge_t = 0.0
 	r.st = S.DEAD; r.killer = kind; r.place = alive; r.time = time; alive -= 1
-	ev("death", r.pos, r.id, kind)
+	ev("death", r.pos, r.id, kind); _lost(r)
 
 ## Shark, sea lion, arrow, boulder. Touching one is the end: no grace after an
 ## escape, no fighting it, whatever else has hold of you.
@@ -484,7 +507,7 @@ func catchable(r: Runner) -> bool:
 	return (r.st == S.RUN or r.st == S.SWIM) and r.safe <= 0 and r.leap <= 0
 
 ## Off the ground, over the top of a strike.
-func over_it(r: Runner) -> bool: return r.pos.y - course.height(r.pos.x, r.pos.z) > Tune.LEAP_CLEARS
+func over_it(r: Runner) -> bool: return r.pos.y - floor_under(r.pos) > Tune.LEAP_CLEARS
 
 const PIN := .95        # room taken by a lizard with a snake round it
 func pinned(r: Runner) -> bool:
@@ -744,6 +767,7 @@ func _slide(q: Pred) -> void:
 	for k: Ground.Rock in course.rocks_near(-q.pos.z, q.pos.x):
 		var d := Vector2(q.pos.x - k.pos.x, q.pos.z - k.pos.z); var l := d.length() + .001
 		if l < k.r * .9: q.pos.x = k.pos.x + d.x / l * k.r * .9; q.pos.z = k.pos.z + d.y / l * k.r * .9
+	if course.blocks: q.pos = course.shove(q.pos, .25)
 	q.pos = course.fence(q.pos); q.pos.y = course.height(q.pos.x, q.pos.z)
 
 ## Can this bird make the runner out? Noise carries, rocks and slabs hide.

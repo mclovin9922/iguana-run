@@ -27,6 +27,7 @@ var tone := PackedColorArray()
 var pos := PackedVector3Array(); var vel := PackedVector3Array(); var ax := PackedVector3Array()
 var ang := PackedFloat32Array(); var om := PackedFloat32Array(); var life := PackedFloat32Array(); var sz := PackedFloat32Array()
 var at := 0
+var hold := false                     # a tape is moving the bodies
 var knocks: Array = []                # [position, speed] of hard landings since last asked
 
 func setup(ground: Callable, mesh: Mesh, mat: Material) -> void:
@@ -66,6 +67,7 @@ func rag(key: Variant, at_: Vector3, yaw: float, v: Vector3, size: float, vary: 
 
 ## Everything near a blast gets thrown again, dead or not.
 func shove(p: Vector3, radius: float, power: float) -> void:
+	if hold: return
 	for r: Rag in rags.values():
 		var d := r.p[1] - p; var l := d.length()
 		if l < radius: r.still = 0; for i in 3: r.q[i] -= (d / (l + .2) * 7.0 + Vector3(0, 6, 0)) * power * (1.0 - l / radius) * STEP * randf_range(.6, 1.4)
@@ -74,7 +76,7 @@ func step(dt: float) -> void:
 	acc = minf(acc + dt, .1); knocks.clear()
 	while acc >= STEP:
 		acc -= STEP
-		for r: Rag in rags.values(): if r.still < .7: _rag(r)
+		if not hold: for r: Rag in rags.values(): if r.still < .7: _rag(r)
 		for i in CAP: if life[i] > 0: _stone(i)
 	var n := 0
 	for i in CAP:

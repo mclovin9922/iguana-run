@@ -60,7 +60,7 @@ func grit(_P: Vector3) -> Color: return Color(1.0, .86, .66)       # and thrown 
 func underfoot(P: Vector3) -> String: return "sand" if course.sandy(P.x, P.z) else "rock"
 func beds(_at: Vector3) -> Dictionary: return {}           # how loud each background sound is
 func bow() -> Vector3: return Vector3.ZERO                   # where a hunter's glint comes from
-func shade_now() -> float: return 0.0
+func replayed(_on: bool) -> void: pass                     # a replay starts or ends: put back what only this map keeps
 
 ## Lets go of everything, the shared leftovers included.
 func leave() -> void: Scatter._made.clear(); _stone.clear(); queue_free()

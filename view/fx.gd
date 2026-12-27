@@ -19,6 +19,8 @@ func puff(pos: Vector3, vel: Vector3, col: Color, size: float, life: float, grav
 	multimesh.set_instance_custom_data(i, Color(t, life, sprite, rng.randf_range(-3, 3)))
 	i = (i + 1) % CAP
 
+func clear() -> void: for k in CAP: multimesh.set_instance_custom_data(k, Color(-99, .01, 0, 0))
+
 func rnd(s: float) -> Vector3: return Vector3(rng.randf_range(-s, s), rng.randf_range(0, s), rng.randf_range(-s, s))
 
 const SAND := Color(.43, .345, .24)

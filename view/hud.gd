@@ -60,13 +60,20 @@ func buttons() -> Dictionary:
 	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0]}
 func wings() -> Dictionary:
 	var c := safe().end; return {fold = [c + Vector2(-90, -98), 74.0], flap = [c + Vector2(-86, -252), 58.0], back = [c + Vector2(-60, -374), 42.0]}
-## For now: which one to be. The real main screen comes later.
+## For now: where to play, and which one to be. The real main screen comes later.
 func sides() -> Array:
+	if not main.map.hawk: return []
 	var b := cta(); var w := (b.size.x - 12) / 2; return [Rect2(b.position - Vector2(0, 82), Vector2(w, 64)), Rect2(b.position + Vector2(w + 12, -82), Vector2(w, 64))]
+func places() -> Array:
+	var b := cta(); var n: int = main.maps.size(); var w := (b.size.x - 8.0 * (n - 1)) / n; var y := b.position.y - (82.0 if not main.map.hawk else 146.0)
+	return range(n).map(func(k): return Rect2(b.position.x + k * (w + 8), y + 10, w, 50))
 func _pick_side(p: Vector2) -> bool:
-	for k in 2:
+	for k in sides().size():
 		if sides()[k].has_point(p): Save.hawk = k == 1; Save.store(); return true
+	if main.maps.size() > 1:
+		for k in places().size(): if places()[k].has_point(p): main.change_map(main.maps[k].id); return true
 	return false
+func share_box() -> Rect2: var b := cta(); return Rect2(b.end.x + 12, b.position.y, 82, 82) if not tall() else Rect2(b.end.x + 10, b.position.y, 82, 82)
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
@@ -88,6 +95,7 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_SPACE, KEY_ENTER]:
 			if credits: credits = false
+			elif main.film.busy: return
 			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > READY: main.play()
 			else: taps += 1; leap = true
 		elif e.keycode == KEY_E: roll = true
@@ -108,8 +116,11 @@ func _down(i: int, p: Vector2) -> void:
 			elif _pick_side(p): main.since = 0
 			elif main.since > .3: main.play()
 		main.G.DEAD, main.G.WON, main.G.FED:
-			if main.since > READY and _pick_side(p): return
-			if main.since > READY and cta().grow(60).has_point(p): main.play()
+			if main.film.busy or main.since < READY: return
+			if main.film.offer() and share_box().grow(6).has_point(p): main.film.ask()
+			elif cta().grow(24).has_point(p): main.play()
+			elif main.replay.on: main.film.want = false; main.replay.stop(); main.film.heard()
+			elif _pick_side(p): return
 		main.G.DIG: taps += 1
 		main.G.PLAY when main.bird:
 			var b := wings()
@@ -195,7 +206,7 @@ func _process(dt: float) -> void:
 	danger = lerpf(danger, dz * (.72 + .28 * sin(Time.get_ticks_msec() * .0145)), 1.0 - exp(-dt * 9))
 	var l: ShaderMaterial = lens.material
 	l.set_shader_parameter("danger", danger * .75); l.set_shader_parameter("under", main.world.under_k)
-	can_roll = me != null and main.g == main.G.PLAY and me.roll_cool <= 0 and main.sim.mate_for(me) != null
+	can_roll = me != null and main.g == main.G.PLAY and main.sim.can_trick(me)
 	pad.queue_redraw()
 
 # Painting ----------------------------------------------------------------
@@ -214,6 +225,8 @@ func paint(c: Control) -> void:
 	var s := size(); var r := safe()
 	if main.sim == null or main.world == null:
 		c.draw_rect(Rect2(Vector2.ZERO, s), Color(.07, .05, .035)); txt(c, med, "Burying the eggs…", s * .5, 28, INK, 1); return
+	if main.film.busy: _filming(c, s); return
+	if main.replay.on: _again(c, s); return
 	match main.g:
 		main.G.MENU: _title(c, s, r)
 		main.G.DIG:
@@ -248,20 +261,43 @@ func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	var y := r.position.y + (150 if not tall() else 210)
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
 	txt(c, med, "A whole beach hatches. A handful reach the summit.", Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
-	_sides(c); _button(c, "HUNT" if Save.hawk else "HATCH", cta())
+	_sides(c); _button(c, "HUNT" if hunts() else "HATCH", cta())
 
 func _button(c: Control, s: String, b: Rect2) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = HOT; sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
 	var w := big.get_string_size(s, 0, -1, 46).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, 16), s, 0, -1, 46, Color(.10, .03, .01))
 
 func _sides(c: Control) -> void:
-	for k in 2:
-		var b: Rect2 = sides()[k]; var on: bool = Save.hawk == (k == 1); var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .34); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
-		var t: String = ["LIZARD", "HAWK"][k]; var w := big.get_string_size(t, 0, -1, 32).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, 11), t, 0, -1, 32, Color(.10, .05, .02) if on else Color(INK, .8))
+	var s := sides()
+	for k in s.size(): _choice(c, s[k], ["LIZARD", "HAWK"][k], Save.hawk == (k == 1), 32)
+	if main.maps.size() > 1: for k in places().size(): _choice(c, places()[k], main.maps[k].title, main.maps[k] == main.map, 22)
+
+func _choice(c: Control, b: Rect2, t: String, on: bool, z: int) -> void:
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .34); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
+	var w := big.get_string_size(t, 0, -1, z).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, z * .35), t, 0, -1, z, Color(.10, .05, .02) if on else Color(INK, .8))
+
+## Over a replay: black bars, and the way out.
+func _again(c: Control, s: Vector2) -> void:
+	var h := s.y * (.09 if not tall() else .12); c.draw_rect(Rect2(0, 0, s.x, h), Color.BLACK); c.draw_rect(Rect2(0, s.y - h, s.x, h), Color.BLACK)
+	_button(c, _go(), cta()); if main.film.offer(): _share(c)
+
+func hunts() -> bool: return Save.hawk and main.map.hawk
+func _go() -> String: return "HUNT AGAIN" if hunts() else "HATCH AGAIN"
+
+## A box with an arrow leaving it, as on every phone.
+func _share(c: Control) -> void:
+	var b := share_box(); var p := b.get_center(); var on: bool = main.film.want; var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .45); sb.set_corner_radius_all(4); c.draw_style_box(sb, b); var k := Color(.10, .05, .02) if on else INK
+	c.draw_polyline(PackedVector2Array([p + Vector2(-8, -5), p + Vector2(-17, -5), p + Vector2(-17, 22), p + Vector2(17, 22), p + Vector2(17, -5), p + Vector2(8, -5)]), k, 4, true)
+	c.draw_line(p + Vector2(0, 10), p + Vector2(0, -22), k, 4, true); c.draw_polyline(PackedVector2Array([p + Vector2(-9, -14), p + Vector2(0, -24), p + Vector2(9, -14)]), k, 4, true)
+
+func _filming(c: Control, s: Vector2) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.03, .02, .015)); var f: Film = main.film; var w := minf(s.x, s.y * 1.6) * .92; var b := Rect2((s - Vector2(w, w * .5625)) / 2, Vector2(w, w * .5625))
+	if f.vp and f.done > 0: c.draw_texture_rect(f.vp.get_texture(), b, false)
+	ring(c, Vector2(s.x / 2, b.end.y + 52), 24, f.done, INK)
 
 ## Flying: a stick, a dive, a wingbeat and a look behind. No words, no numbers.
 func _fly(c: Control, s: Vector2, r: Rect2) -> void:
-	_strip(c, s, r.position, null, -main.bird.pos.z)
+	if main.sim.goal.strip: _strip(c, s, r.position, null, main.sim.goal.along_at(main.bird.pos))
 	var q: MatchSim.Pred = main.bird; var b := wings(); var home := stick_o if stick_id >= 0 else stick_home()
 	c.draw_circle(home, 62, Color(0, 0, 0, .10)); c.draw_arc(home, 62, 0, TAU, 64, Color(INK, .28), 1.5, true); c.draw_circle(home + stick * 46, 24, Color(INK, .60 if stick_id >= 0 else .28))
 	var climb: bool = q.st == 4 and q.target and q.target.st == MatchSim.S.HELD; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
@@ -277,7 +313,7 @@ func _fed(c: Control, s: Vector2, r: Rect2) -> void:
 	var n: int = main.bird.body.eaten; var k := clampf(main.since * 5.0, 0, 1); var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200); var top: bool = n > main.most_was
 	txt(c, big, "%d EATEN" % n, Vector2(x, y), 104, Color(INK, k), al)
 	txt(c, med, "new best" if top else "best %d" % main.most_was, Vector2(x, y + 66), 42, Color(Color(1, .82, .48) if top else INK, k), al)
-	if main.since > READY: _sides(c); _button(c, "HUNT AGAIN" if Save.hawk else "HATCH", cta())
+	if main.since > READY: _sides(c); _button(c, _go(), cta()); if main.film.offer(): _share(c)
 
 func _strip(c: Control, s: Vector2, L: Vector2, me: MatchSim.Runner, at: float) -> void:
 	# Course strip: every runner as a tick between nest and rock
@@ -377,4 +413,4 @@ func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var top: bool = main.far > main.was_best
 	txt(c, med, goal.say(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
 	txt(c, med, "new best" if top else "best " + goal.say(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
-	if main.since > READY: _sides(c); _button(c, "HUNT" if Save.hawk else "HATCH AGAIN", cta())
+	if main.since > READY: _sides(c); _button(c, _go(), cta()); if main.film.offer(): _share(c)

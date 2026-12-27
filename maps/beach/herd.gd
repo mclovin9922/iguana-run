@@ -55,6 +55,7 @@ var pal: Ex                       # your brother, hatched next to you
 var pal_st := 0                   # 0 with you, 1 gone
 
 func _init(f: MatchSim.Runner, sim: MatchSim, n := N) -> void:
+	if f == null: return                    # an empty one, for a replay to fill
 	focus = f; count = n; rng.seed = 77
 	for i in count:
 		var e := Ex.new(); e.id = i; all.append(e); _place(e, sim, true)

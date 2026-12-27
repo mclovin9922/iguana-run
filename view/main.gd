@@ -34,6 +34,8 @@ var cine := Cine.new()
 var ground_h: Callable
 var rig := Rig.new()
 var inset := Inset.new()
+var replay := Replay.new()
+var film := Film.new()
 var since := 0.0              # seconds in the current state
 var fresh := false            # only just out of the nest
 var low := 0.0                # camera down in the sand with you, 0..1
@@ -57,7 +59,7 @@ var demo := {}                # test hooks: see _demo()
 func _ready() -> void:
 	get_window().size_changed.connect(_fit); _fit()
 	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo.has("gore"): Save.gore = true; Save.apply()
-	hud = Hud.new(); hud.main = self; add_child(hud); rig.main = self; rig.cam = cam; inset.main = self; hud.add_child(inset)
+	hud = Hud.new(); hud.main = self; add_child(hud); rig.main = self; rig.cam = cam; inset.main = self; replay.main = self; film.main = self; add_child(film); hud.add_child(inset)
 	await get_tree().process_frame
 	maps = Maps.all(); _put_up(demo.get("map", Save.map))
 	fx = Fx.new(); add_child(fx)
@@ -82,6 +84,7 @@ func _ready() -> void:
 
 ## Builds a map. Whatever was up before goes first, so only one is ever in memory.
 func _put_up(id: String) -> void:
+	replay.reset()
 	if world: remove_child(world); world.leave(); world = null; ground_h = Callable(); phys.h = Callable(); course = null; sim = null; me = null; watch = null; bird = null; bodies.clear()
 	map = maps[0]
 	for m in maps: if m.id == id: map = m
@@ -98,7 +101,7 @@ func change_map(id: String) -> void:
 func sunk(P: Vector3) -> bool: return course.has_sea(P.x, -P.z) and P.y < .4
 
 ## A knock you can feel.
-func thump(ms: int) -> void: Input.vibrate_handheld(ms)
+func thump(ms: int) -> void: if not replay.on: Input.vibrate_handheld(ms)
 
 func _crowd(n: String, cap: int, p: Dictionary, nm := true, near := 0, hero := 0, size := 1.0) -> Crowd:
 	var c := Crowd.new(); add_child(c); c.setup(n, cap, p, nm, near, hero, size); return c
@@ -119,7 +122,7 @@ func _marks() -> void:
 
 # --- Flow ---------------------------------------------------------------
 func _menu() -> void:
-	g = G.MENU; since = 0; sim = map.rules(randi() % 9999, 0, course)
+	replay.reset(); g = G.MENU; since = 0; sim = map.rules(randi() % 9999, 0, course)
 	# Drop the title screen straight into a running stampede
 	for i in 30 * 9: sim.step()
 	_bodies(); snd.score("menu")
@@ -127,7 +130,7 @@ func _menu() -> void:
 
 var again := false            # not the first run since opening the app: half dug out already
 func play() -> void:
-	snd.start(); thump(20); bird = null
+	replay.reset(); film.forget(); snd.start(); thump(20); bird = null
 	if Save.hawk and map.hawk: _hunt(); return
 	sim = map.rules(randi(), 1, course); me = sim.runners[0]; watch = me; sim.herd = map.herd(me, sim, _herd_n()); rig.reset(); inset.stop(); _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
 	far = 0; was_best = Save.top(map.id); me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear()
@@ -144,12 +147,20 @@ func _hunt(driver: Driver = null) -> void:
 
 func _process(dt: float) -> void:
 	if sim == null: return
-	dt = minf(dt, .1); since += dt; gt += dt; shake = maxf(0, shake - dt * 2.2)
+	if film.busy: hud._process(0.0); return
+	dt = minf(dt, .1); since += dt
+	if replay.on:
+		if not replay.step(dt): replay.stop(); film.heard()
+		return
+	_cue()
+	gt += dt; shake = maxf(0, shake - dt * 2.2)
 	if me and g != G.MENU: hud.feed(me.input, rig.steer)
 	if bird and g == G.PLAY: hud.fly(bird.input)
 	acc += dt; var n := 0
 	while acc >= MatchSim.DT and n < 4:
-		sim.step(); acc -= MatchSim.DT; n += 1; _events()
+		sim.step(); acc -= MatchSim.DT; n += 1
+		if g in [G.PLAY, G.DEAD, G.FED, G.WON] and (me or bird): replay.tape.add(sim, bird.pos if bird else me.pos)
+		_events()
 		if me: _locks()
 	if n == 4: acc = 0
 	if g == G.MENU and (sim.over or since > 48): _menu()
@@ -171,6 +182,13 @@ func _process(dt: float) -> void:
 	_dread(dt)
 	_camera(al, dt)
 	world.update(cam, sim.time, dt); _draw_all(al, dt); _beds(dt); _chatter(dt); snd.follow(dt, cam); _auto(dt)
+	if n: replay.tape.see(self)
+
+## Shows how it ended, once there is enough on the tape to see it land.
+func _cue() -> void:
+	if replay.ran or since < Tune.REPLAY_AFTER + .1: return
+	if g == G.DEAD and replay.ready_for(me.id) or g == G.FED and replay.ready_best(): film.listen(); replay.start()
+	elif g >= G.DEAD: replay.ran = true
 
 ## Marks in the sand, one diagonal pair per half stride.
 func _step(i: int, P: Vector3, yaw: float, up: Vector3, phase: float, size: float) -> void:
@@ -234,7 +252,7 @@ func _auto(dt: float) -> void:
 func _events() -> void:
 	for e in sim.events:
 		var p: Vector3 = e.pos; var mine: bool = me != null and e.who == me.id; var d := p.distance_to(cam_pos)
-		if d > 75 and not mine and not e.t in ["death", "over"]: continue
+		if d > 75 and not mine and not replay.on and not e.t in ["death", "over"]: continue
 		match e.t:
 			"dig":
 				if mine: hud.kick(); snd.at("scratch", cam_pos, 2); thump(12)
@@ -348,7 +366,9 @@ func _events() -> void:
 			"fold": snd.at("whoosh", p, 0, .8)
 			"crash":
 				fx.mortar(p, 1.0, world.dust(p)); fx.feathers(p); snd.at("thud", p, 6); snd.at("crunch", p, -4); shake = 1.2; thump(260)
-			"eaten": snd.at("screech", p, 2); thump(120)
+			"eaten":
+				snd.at("screech", p, 2); thump(120)
+				if bird and not replay.on: replay.ate(e.who, bird.id)
 			"over":
 				if bird and g == G.PLAY:
 					g = G.FED; since = 0; hud.ended(); snd.at("win", cam_pos, 0); var n: int = bird.body.eaten; bird.input = MatchSim.Inp.new()
@@ -578,7 +598,7 @@ func _draw_all(al: float, dt: float) -> void:
 				if q.st == 2 and mk < 30:
 					var u := 1.0 - q.t / Tune.HAWK_STOOP; var s := lerpf(2.4, 1.0, u); var A := q.aim; A.y = maxf(course.height(A.x, A.z), 0.0) + .22
 					var n := course.normal(A.x, A.z); var b := along(yaw, n, s)
-					marks.set_instance_transform(mk, Transform3D(b, A)); marks.set_instance_color(mk, Color(1.0 if q.target == me else 0.0, 0, 0, .35 + u * .65)); mk += 1
+					marks.set_instance_transform(mk, Transform3D(b, A)); marks.set_instance_color(mk, Color(1.0 if q.target == me and me else 0.0, 0, 0, .35 + u * .65)); mk += 1
 			MatchSim.K.SHARK:
 				sharks.put(Transform3D(along(yaw, Vector3(0, 1, 0), 5.0), P), Color(0, [.055, .06, .085, .085, .12, .075][q.st], sim.time * [5.0, 7.0, 13.0, 13.0, 17.0, 10.0][q.st] + q.id * 3, v), d)
 				if q.st == 5 and q.target and mk < 40 and cam_pos.y > course.sea(cam_pos.x, cam_pos.z, sim.time) + .15:      # the shape beneath you
@@ -622,7 +642,7 @@ func _draw_all(al: float, dt: float) -> void:
 ## The hawk you fly, its shadow, where a dive is headed, and sand somebody has gone under.
 func _draw_bird(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, dt: float, mk: int) -> int:
 	var b: HawkBody = q.body; var hs := 2.25; var fr := 17.0; var tired := smoothstep(.45, 0.0, b.stamina)
-	lean = lerpf(lean, clampf(q.input.move.x, -1, 1) if q.st in [0, 2] and g == G.PLAY else 0.0, 1.0 - exp(-dt * 5.0))
+	lean = lerpf(lean, clampf(q.input.move.x, -1, 1) if q.st in [0, 2] and (g == G.PLAY or replay.on) else 0.0, 1.0 - exp(-dt * 5.0))
 	beat += dt * (0.0 if not b.flapping else lerpf(2.7, 1.5, tired)); var pitch := clampf(-q.vel.y * .055, -.7, 1.0); var bank := Vector3(cos(yaw), 0, -sin(yaw)) * lean * .75
 	if q.st == 8: fr = 20.0 + fmod(gt * 11.0, 16.0) if fmod(gt, 1.1) < .55 else 17.0; pitch = .25 * sin(gt * 9.0); yaw += sin(gt * 5.0) * .25      # picking itself up
 	elif q.st == 4 and q.target:
@@ -693,25 +713,28 @@ func _in_grip(q: MatchSim.Pred, A: Vector3, ayaw: float, id: int, live: bool, he
 			var B := along(yaw + PI * .5 + kick * sin(t * 25.0) * .35, (Vector3.UP + f * sin(t * 9.0) * (.35 + .5 * kick) * float(live)).normalized(), size)
 			iguanas.put(Transform3D(B, P + f * k - B * Vector3(0, Grip.AXIS, Grip.MID)), c, d, 7.0 - .7 * slip + flags); return true
 
+## The same animal has the same tag in the match and on a tape of it.
+static func tag(who: Object) -> int: return who.id if who is MatchSim.Runner else 10000 + who.id
+
 ## A body nobody is driving any more.
 func _limp(who: Object, P: Vector3, yaw: float, v: Vector3, vary: float, flags := 0.0) -> void:
-	var key := who.get_instance_id()
+	var key := tag(who)
 	if phys.gone.has(key): return            # lying with the others by now
 	var b := phys.rag(key, P, yaw, v, LEN * (.92 + vary * .18), vary, sim.time); var q := Phys.pose(b)
 	var bd := b.p[1].distance_to(cam_pos); iguanas.put(q[0], Color(30.0, q[1], q[2], vary), bd, 1.0 + flags)
-	if b.still >= .7: phys.lay(key, b, flags)
+	if b.still >= .7 and not replay.on: phys.lay(key, b, flags)
 	if bd < 11.0 and b.still < .5 and Engine.get_process_frames() % 4 == 0 and b.p[1].y < ground_h.call(b.p[1].x, b.p[1].z) + .3: world.tracks.stamp("body", b.p[1], .62, 1.15, atan2(b.p[2].x - b.p[0].x, b.p[2].z - b.p[0].z), .7)
 
 func _draw_herd(al: float, mk: int) -> int:
 	if sim.herd == null: return mk
 	var fr0 := cam.global_basis.z
 	for e in sim.herd.all:
-		if e.st != Herd.H.DOWN and phys.gone.size(): phys.gone.erase(e.get_instance_id()); phys.rags.erase(e.get_instance_id())
+		if e.st != Herd.H.DOWN and phys.gone.size(): phys.gone.erase(tag(e)); phys.rags.erase(tag(e))
 		if e.st == Herd.H.TAKEN: continue       # drawn with whatever took it
 		var P := e.prev.lerp(e.pos, al)
 		var to := P - cam_pos
 		if to.dot(fr0) > 3.0 or not _seen(P, 1.6): continue
-		var d := to.length(); var fr: float; var wa := .045; e.gait = fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() / MatchSim.DT * _sd * STRIDE, 1.0); var ph := e.gait; var wp := ph * TAU; var up := Vector3.UP
+		var d := to.length(); var fr: float; var wa := .045; e.gait = fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() / MatchSim.DT * _sd * STRIDE, 1.0) if not replay.on else fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() * al * STRIDE, 1.0); var ph := e.gait; var wp := ph * TAU; var up := Vector3.UP
 		if e.swim: fr = 5.0; wa = .13; wp = sim.time * 9.0 + e.id; if d < 22 and randf() < .10: fx.puff(P, fx.rnd(.6) + Vector3(0, .5, 0), Fx.FOAM, .22, .7, 2.0, 1.8, 0)
 		elif e.st == Herd.H.DOWN:
 			if P.y > -50.0: _limp(e, P, e.yaw, e.vel, fmod(e.id * .617, .98))
@@ -825,6 +848,8 @@ func _demo() -> void:
 	if demo.shot == "face": _demo_face(); return
 	if demo.shot == "event": _demo_event(); return
 	if demo.shot == "fly": _demo_fly(); return
+	if demo.shot == "replay": _demo_replay(); return
+	if demo.shot == "maps": _demo_maps(); return
 	var want_state := {hawk = MatchSim.K.HAWK, snake = MatchSim.K.SNAKE}
 	while sim.time < at:
 		if demo.shot == "under": me.breath = 1.0; me.bdive = true; me.think = 1.0 if sim.time > at - 1.5 else me.think
@@ -1114,4 +1139,74 @@ func _demo_arrow() -> void:
 		if h.st == 1 and h.t < .5: h.aim = me.pos + Vector3(2.5, 0, -11); h.aim.y = course.height(h.aim.x, h.aim.z)
 		_dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		if hit > 0 and sim.time >= hit + float(ts[n]): await _snap(n); n += 1
+	get_tree().quit()
+
+## A real run, filmed: --shot=replay --kind=<killer> --t=<ticks from the kill> [--hunt=1] [--film=1]
+## Also checks the tape against the match it came from.
+func _demo_replay() -> void:
+	var kind := int(demo.get("kind", "0")); var truth := {}; var ts := String(demo.get("t", "-60,-15,-3,3,14")).split(","); var dt := MatchSim.DT; var bird_ := demo.has("hunt"); set_process(false)
+	if bird_: _hunt(HawkBot.new(2, int(demo.get("seed", "3"))))
+	else: g = G.PLAY; since = 9; cine.stop()
+	var secs := 0.0
+	while secs < 170.0 and g == G.PLAY and not (bird_ and bird.body.eaten >= 1 and secs > 5.0 and bird.st != 4):
+		secs += dt
+		if me:
+			if me.st == MatchSim.S.NEST: me.dig = 1.0
+			if kind in [2, 3, 4] and secs < .2: me.pos = Vector3(0, 0, -(Course.ISLE_A + 13.0)); me.prev = me.pos
+			if kind == 7 and secs < .2: me.pos = Vector3(0, 0, -(Course.ROCK + 40.0)); me.pos.y = course.height(0, me.pos.z); me.prev = me.pos
+			me.safe = 0.0; me.grabs = maxi(me.grabs, 2) if me.st != MatchSim.S.HELD else me.grabs
+			for q in sim.preds: if q.target == me and q.kind != kind: q.target = null; q.st = 3 if q.kind == MatchSim.K.HAWK else 0; q.t = 2.0
+			if kind == 6 and sim.hunter.st > 0: sim.hunter.target = me; sim.hunter.aim = me.pos
+			if kind == 7 and me.driver: for b in sim.boulders: if b.path.size() > 30 and me.driver: var W: Vector4 = b.path[30]; me.pos = Vector3(W.x, 0, W.z); me.pos.y = course.height(W.x, W.z); me.prev = me.pos; me.vel = Vector3.ZERO; me.driver = null; me.input = MatchSim.Inp.new()
+			if kind != 0: me.bdig = 0
+		_tick_demo(truth)
+	for i in 40: _tick_demo(truth)
+	print("ended by ", me.killer if me else -1, " after %.1f s, eaten " % secs, bird.body.eaten if bird else 0)
+	var ok := replay.ready_best() if bird_ else replay.ready_for(me.id)
+	if not ok: print("nothing to replay"); get_tree().quit(); return
+	replay.start(); var n := 0; var worst := 0.0; var cmp := 0; var lost := 0; var seen := 0; var steps := 0; var inside := 0; var us := 0
+	while replay.step(1.0 / 60.0):
+		steps += 1; var f: Dictionary = replay.clip[int(replay.at)]; var T: Dictionary = truth[int(round(f.time * 30.0))]
+		if absf(replay._pup.time - f.time) < .02:
+			for id in f.r: worst = maxf(worst, T.r[id].distance_to(replay._pup.runners[id].pos)); cmp += 1
+			for id in f.q: worst = maxf(worst, T.q[id].distance_to(replay._pup.preds[id].pos)); cmp += 1
+		seen += int(not _in_view(replay._l)); inside += int(rig.solid(cam.global_position) and replay.kind != 6)
+		if replay.at > 2 and _in_view(replay._pup.runners[replay.who].pos) == false: lost += 1
+		if n < ts.size() and replay.at >= replay.hit + float(ts[n]): hud._process(dt); await _snap(n); n += 1
+	replay.stop()
+	print("REPLAY kind ", replay.kind, " hunter ", replay.by, " compared ", cmp, " worst error %.5f m  victim out of picture %d of %d  camera inside something %d  watched %.1f s" % [worst, lost, steps, inside, steps / 60.0])
+	if demo.has("film"):
+		RenderingServer.render_loop_enabled = true; film.want = true
+		if demo.film == "sound":        # headless: hear it through at its own speed, keep the recording
+			film.want = false; film.listen(); replay.start(); var was := Time.get_ticks_usec(); await get_tree().process_frame
+			while true:
+				var now := Time.get_ticks_usec(); if not replay.step((now - was) / 1e6): break
+				was = now; await get_tree().process_frame
+			replay.stop(); film.heard(); DirAccess.make_dir_recursive_absolute(Film.DIR); film._wav.save_to_wav(Film.DIR + "/sound.wav"); print("film sound ", film._wav.get_length()); get_tree().quit(); return
+		film._make(); while film.busy: await get_tree().process_frame
+		print("film frames ", DirAccess.get_files_at(Film.DIR).size())
+	get_tree().quit()
+
+func _tick_demo(truth: Dictionary) -> void:
+	sim.step(); var T := {r = {}, q = {}}
+	for r in sim.runners: T.r[r.id] = r.pos
+	for q in sim.preds: T.q[q.id] = q.pos
+	truth[int(round(sim.time * 30.0))] = T
+	replay.tape.add(sim, bird.pos if bird else me.pos); _events(); fx.t = sim.time; gt = sim.time; phys.step(MatchSim.DT); _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); replay.tape.see(self)
+
+## Swaps maps back and forth and reports what is left behind: --shot=maps
+func _demo_maps() -> void:
+	set_process(false); _menu(); since = 1; for k in 30: _process(MatchSim.DT)
+	await _snap(0)
+	if demo.has("end"): play(); sim.runners[0].st = MatchSim.S.RUN; for k in 200: _process(MatchSim.DT)
+	if demo.has("end"): sim.kill(me, 0); for k in 14: _process(MatchSim.DT)
+	if demo.has("end"): replay.stop(); for k in 25: _process(MatchSim.DT)
+	if demo.has("end"): replay.stop(); await _snap(1); get_tree().quit(); return
+	for i in 8:
+		change_map(maps[(i + 1) % maps.size()].id); since = 1; for k in 30: _process(MatchSim.DT)
+		RenderingServer.render_loop_enabled = true; for k in 2: await get_tree().process_frame
+		RenderingServer.render_loop_enabled = false
+		print("MAP ", map.id, "  nodes ", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "  objects ", Performance.get_monitor(Performance.OBJECT_COUNT), "  memory %.1f MB  video %.1f MB" % [Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576])
+		if i < 2: play(); for k in 90: _process(MatchSim.DT)
+		if i < 2: await _snap(i + 1)
 	get_tree().quit()

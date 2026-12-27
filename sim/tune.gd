@@ -254,3 +254,14 @@ const BIRD_CAMERA_BACK := 6.0
 const BIRD_CAMERA_UP := 2.1
 const BIRD_CAMERA_TIPS := 0.24     # looks down at the beach by this much in a glide
 const BIRD_CAMERA_TURNS := 7.0
+
+# --- The replay after a death, and the clip you can share -------------------
+const REPLAY_SECONDS := 4.0           # shown before the end
+const REPLAY_AFTER := .8              # and after it
+const REPLAY_SLOW := .30              # how fast time runs through the moment itself
+const REPLAY_SLOW_FROM := .55         # it slows this long before
+const REPLAY_SLOW_TO := .30           # and picks up again this long after
+const REPLAY_BIRD_BEFORE := 2.2       # hawk rounds: seconds shown before the strike
+const CLIP_WIDTH := 1280              # the shared film, in pixels
+const CLIP_HEIGHT := 720
+const CLIP_FPS := 30

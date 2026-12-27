@@ -19,5 +19,5 @@ if ! openssl pkey -in "$1" -noout 2>/dev/null; then
 fi
 [ $bad = 0 ] || exit 1
 for v in "$TEAM" "$KEY_ID" "$ISSUER" "$body"; do echo "::add-mask::$v"; done      # build logs are public
-echo "TEAM=$TEAM" >> "$GITHUB_ENV"; echo "KEY_ID=$KEY_ID" >> "$GITHUB_ENV"; echo "ISSUER=$ISSUER" >> "$GITHUB_ENV"
+printf 'TEAM=%s\nKEY_ID=%s\nISSUER=%s\n' "$TEAM" "$KEY_ID" "$ISSUER" > "$1.ids"      # a file, so that xcodebuild never sees them as settings
 echo "All four secrets look right"

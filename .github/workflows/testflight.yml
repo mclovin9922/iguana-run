@@ -8,7 +8,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: testflight
+concurrency:
+  group: testflight
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-26-intel      # or macos-26, when GitHub has Apple-chip Macs to spare
@@ -41,9 +43,10 @@ jobs:
           echo "GD=$(ls -d "$PWD"/*.app)/Contents/MacOS/Godot" >> "$GITHUB_ENV"
       - name: Make the Xcode project
         run: |
+          [ ! -f "$RUNNER_TEMP/apple.p8.ids" ] || . "$RUNNER_TEMP/apple.p8.ids"
           V=$(cut -d' ' -f1 tools/ios/release.txt)
           sed -i '' "s|^application/short_version=.*|application/short_version=\"$V\"|; s|^application/version=.*|application/version=\"$GITHUB_RUN_NUMBER\"|" export_presets.cfg
-          if [ -n "$TEAM" ]; then sed -i '' "s|^application/app_store_team_id=.*|application/app_store_team_id=\"$TEAM\"|" export_presets.cfg; fi
+          if [ -n "${TEAM:-}" ]; then sed -i '' "s|^application/app_store_team_id=.*|application/app_store_team_id=\"$TEAM\"|" export_presets.cfg; fi
           mkdir -p build/ios
           "$GD" --headless --path . --import
           "$GD" --headless --path . --export-release iOS build/ios/IguanaRun.xcodeproj
@@ -51,14 +54,17 @@ jobs:
       - name: Compile
         run: |
           xcodebuild -version
-          xcodebuild archive -project build/ios/IguanaRun.xcodeproj -scheme IguanaRun -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/IguanaRun.xcarchive CODE_SIGNING_ALLOWED=NO -quiet
+          # xcodebuild sometimes hangs: give it a few minutes, then one more go
+          go() {
+            perl -e 'alarm shift; exec @ARGV' 420 xcodebuild archive -project build/ios/IguanaRun.xcodeproj -scheme IguanaRun -configuration Release \
+              -destination 'generic/platform=iOS' -archivePath build/IguanaRun.xcarchive CODE_SIGNING_ALLOWED=NO > build/xcode.log 2>&1
+          }
+          go || { tail -40 build/xcode.log; echo "::warning::First compile did not finish, trying again"; killall -9 XCBBuildService ibtoold actool 2>/dev/null || true; rm -rf build/IguanaRun.xcarchive; go || { tail -60 build/xcode.log; exit 1; }; }
           du -sh build/IguanaRun.xcarchive/Products/Applications/*.app
       - name: Sign and send to TestFlight
-        if: env.KEY_ID != ''
         run: |
-          P="$RUNNER_TEMP/apple.p8"; D="$HOME/.appstoreconnect/private_keys"; mkdir -p "$D"
-          trap 'rm -f "$P" "$D"/AuthKey_*' EXIT
+          P="$RUNNER_TEMP/apple.p8"; [ -f "$P" ] || exit 0; . "$P.ids"; D="$HOME/.appstoreconnect/private_keys"; mkdir -p "$D"
+          trap 'rm -f "$P" "$P.ids" "$D"/AuthKey_*' EXIT
           (umask 077; cp "$P" "$D/AuthKey_$KEY_ID.p8")
           cat > build/export.plist <<X
           <?xml version="1.0" encoding="UTF-8"?>

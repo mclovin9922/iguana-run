@@ -29,7 +29,7 @@ func step(dt: float, me: MatchSim.Runner) -> void:
 	var k := smoothstep(0.0, .12, t) * smoothstep(Tune.INSET_SECONDS, Tune.INSET_SECONDS - .15, t); (pic.material as ShaderMaterial).set_shader_parameter("open", k)
 	# From its snout, always below the surface and never through the player
 	var to := me.pos - who.pos; var l := maxf(to.length(), .01); var p := who.pos + to / l * clampf(l - 1.5, .0, 1.2)
-	p.y = minf(p.y, Course.water(p.x, p.z, main.sim.time) - 1.3); p.y = maxf(p.y, main.ground_h.call(p.x, p.z) + .3)
+	p.y = minf(p.y, main.course.sea(p.x, p.z, main.sim.time) - 1.3); p.y = maxf(p.y, main.ground_h.call(p.x, p.z) + .3)
 	eye.fov = clampf(rad_to_deg(2.0 * atan(1.25 / maxf(p.distance_to(me.pos), .5))) , 9.0, 70.0)      # locked on: you fill its eye
 	eye.look_at_from_position(p, me.pos + Vector3(sin(t * 7.0) * .06, -.10, 0)); eye.rotate_object_local(Vector3.BACK, sin(t * 5.0) * .07)
 	n += 1; if n % 2 == 1: vp.render_target_update_mode = SubViewport.UPDATE_ONCE      # half rate: it is small, and it costs

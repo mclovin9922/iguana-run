@@ -1,0 +1,13 @@
+class_name GameMap extends RefCounted
+## One place to play. To add a map, make a folder in res://maps with a map.gd that
+## extends this: the picker finds it, and nothing else has to know.
+var id := ""                    # its folder, filled in by Maps; also names its records
+var title := "MAP"
+var order := 100                # where it comes in the picker
+var hawk := true                # can you play the hawk here?
+var opening := false            # the two staged kills as you come up
+
+func ground() -> Ground: return Ground.new()                       # what is where
+func rules(_seed: int, _humans: int, _ground: Ground) -> MatchSim: return null      # the match and its goal
+func world() -> World: return World.new()                          # what it looks like
+func herd(_focus: MatchSim.Runner, _sim: MatchSim, _n: int) -> Herd: return null    # extras

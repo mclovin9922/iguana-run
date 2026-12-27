@@ -32,9 +32,10 @@ func burst(p: Vector3, n: int, pow_: float, col := SAND) -> void:
 	for k in n:
 		puff(p, rnd(pow_) + Vector3(0, pow_ * .5, 0), col * rng.randf_range(.65, 1.1), rng.randf_range(.25, .6), rng.randf_range(.5, 1.1), 6.0, 2.0, 0 if k % 3 else 1)
 
+var wet: Callable           # is this spot in the sea?
 ## Low gore: just more sand. Full: a brief red puff.
 func blood(p: Vector3, n: int, pow_: float) -> void:
-	burst(p, n * 2 if Save.gore else n, pow_, (Color(.42, .03, .02) if Save.gore else SAND if p.y > .4 or -p.z < Course.LAVA else FOAM))
+	burst(p, n * 2 if Save.gore else n, pow_, (Color(.42, .03, .02) if Save.gore else FOAM if wet.is_valid() and wet.call(p) else SAND))
 
 ## A star of light off a bow being drawn.
 func glint(p: Vector3, k: float) -> void:

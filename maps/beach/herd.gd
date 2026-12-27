@@ -71,7 +71,7 @@ func _place(e: Ex, sim: MatchSim, first := false) -> void:
 	if p > Course.FINISH - 4.0: p = fp - rng.randf_range(15.0, 27.0)
 	p = maxf(p, rng.randf_range(-7.0, 1.0))
 	var x := clampf(focus.pos.x + rng.randfn(0.0, 13.0), 1.0 - Course.half(p), Course.half(p) - 1.0)
-	e.pos = Vector3(x, sim.course.height(x, -p), -p); e.prev = e.pos; e.st = H.RUN; e.t = 0; e.air = 0; e.by = -1
+	e.pos = Vector3(x, _c(sim).height(x, -p), -p); e.prev = e.pos; e.st = H.RUN; e.t = 0; e.air = 0; e.by = -1
 	e.speed = rng.randf_range(6.0, 9.6); e.lane = clampf(x + rng.randf_range(-9, 9), 4.0 - Course.half(p), Course.half(p) - 4.0); e.yaw = 0; e.vel = Vector3(0, 0, -e.speed); e.swim = false
 
 ## The crowd thins the further you get.
@@ -87,14 +87,14 @@ func lose(sim: MatchSim, at: Vector3) -> void:
 func _follow(sim: MatchSim) -> void:
 	var e := pal; var k := focus.pos + Vector3(-1.7 if focus.pos.x > 0 else 1.7, 0, -2.3) - e.pos
 	if e.st != H.RUN or absf(k.z) > 26.0 or absf(k.x) > 26.0:
-		e.st = H.RUN; e.air = 0; e.pos = Vector3(focus.pos.x + 1.6, 0, focus.pos.z + 6.0); e.pos.y = sim.course.height(e.pos.x, e.pos.z); e.prev = e.pos
+		e.st = H.RUN; e.air = 0; e.pos = Vector3(focus.pos.x + 1.6, 0, focus.pos.z + 6.0); e.pos.y = _c(sim).height(e.pos.x, e.pos.z); e.prev = e.pos
 	e.lane = e.pos.x + k.x; e.speed = clampf(Vector2(focus.vel.x, focus.vel.z).length() - k.z * 1.6, 1.2, 12.5)
 	if sim.hunter.pal: e.speed = 9.0
 
 func step(sim: MatchSim) -> void:
 	if pal_st == 0: _follow(sim)
 	var room := wanted()
-	var c := sim.course; var fp := -focus.pos.z
+	var c := _c(sim); var fp := -focus.pos.z
 	var solid := focus.st in [MatchSim.S.RUN, MatchSim.S.SWIM] and focus.bury < .6
 	for e in all:
 		e.prev = e.pos; e.t += DT
@@ -123,10 +123,10 @@ func step(sim: MatchSim) -> void:
 	_press(sim); _strikes(sim); _shells(sim)
 
 func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
-	var c := sim.course
+	var c := _c(sim)
 	e.swim = p > Course.LAVA and Course.water(e.pos.x, e.pos.z, sim.time) - g > .45
 	var way := c.way(e.lane, p); var w := Vector2(clampf((way - e.pos.x) * .16, -.9, .9), 1.0)
-	for k: Course.Rock in c.rocks_near(p + 2.0, e.pos.x):
+	for k: Ground.Rock in c.rocks_near(p + 2.0, e.pos.x):
 		var dp := -k.pos.z - p; var dx := k.pos.x - e.pos.x; var a := absf(dx)
 		if dp > -k.r and dp < k.r + 3.0 and a < k.r + .6: w.x += (-1.0 if dx > 0 else 1.0) * (1.6 if a < k.r else .7)
 		var l := sqrt(dx * dx + dp * dp)
@@ -196,7 +196,7 @@ func _shells(sim: MatchSim) -> void:
 				var a := rng.randf_range(-.62, .62); var d := rng.randf_range(5.0, 24.0) if rng.randf() < .8 else rng.randf_range(2.0, 5.0)
 				var x := focus.pos.x + sin(a) * d; var z := focus.pos.z + focus.vel.z * FALL - cos(a) * d
 				if absf(x) > Course.half(-z) - 2.0 or -z > Course.LAVA + 14.0: break
-				s.t = 0.0; s.at = Vector3(x, sim.course.height(x, z), z); sim.ev("shell", s.at, focus.id); break
+				s.t = 0.0; s.at = Vector3(x, _c(sim).height(x, z), z); sim.ev("shell", s.at, focus.id); break
 	for s in shells:
 		if s.t < 0: continue
 		s.t += DT
@@ -213,9 +213,9 @@ func _strikes(sim: MatchSim) -> void:
 			var pick: Ex = null
 			for k in 24:
 				var e := all[rng.randi() % count]; var d := e.pos.distance_to(focus.pos); var ahead := focus.pos.z - e.pos.z
-				if e.st == H.RUN and e != pal and not e.swim and ahead > 3.0 and d > 5.5 and d < 30.0 and not sim.course.in_cover(e.pos): pick = e; break
+				if e.st == H.RUN and e != pal and not e.swim and ahead > 3.0 and d > 5.5 and d < 30.0 and not _c(sim).in_cover(e.pos): pick = e; break
 			if pick:
-				s.t = 0; s.prey = pick; s.aim = pick.pos + pick.vel * DIVE; s.aim.y = sim.course.height(s.aim.x, s.aim.z)
+				s.t = 0; s.prey = pick; s.aim = pick.pos + pick.vel * DIVE; s.aim.y = _c(sim).height(s.aim.x, s.aim.z)
 				s.from = s.aim + Vector3(rng.randf_range(-9, 9), 19, rng.randf_range(-13, -3)); s.pos = s.from; s.prev = s.from; sim.ev("screech", s.pos)
 			break
 	for s in strikes:
@@ -234,3 +234,5 @@ func _strikes(sim: MatchSim) -> void:
 			if s.t > DIVE + 2.6:
 				s.t = -1
 				if s.prey: _place(s.prey, sim); s.prey = null
+
+static func _c(sim: MatchSim) -> Course: return sim.course

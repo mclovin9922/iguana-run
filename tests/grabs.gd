@@ -7,7 +7,7 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); var n := int(a[0]) if a else 1; var base := int(a[1]) if a.size() > 1 else 1; var c := Course.new(11)
 	var S := MatchSim.S; var K := MatchSim.K; var last := [9e9, 9e9, 9e9]; var tally := {}; var fin := 0; var hurt_fin := 0
 	for m in n:
-		var s := MatchSim.new(base + m, 0, c); s.herd = Herd.new(s.runners[0], s); var draw := -99.0; var rolled := {}; var spot := {}
+		var s := BeachSim.new(base + m, 0, c); s.herd = Herd.new(s.runners[0], s); var draw := -99.0; var rolled := {}; var spot := {}
 		while not s.over and s.time < 330.0:
 			var was := s.runners.map(func(r): return [r.st, r.grabs, r.held_by.kind if r.held_by else -1])
 			s.step()
@@ -38,7 +38,7 @@ func _initialize() -> void:
 	print("FAILURES " if bad else "all held ", bad); quit()
 
 func pair(c: Course, herd := false) -> MatchSim:
-	var s := MatchSim.new(5, 1, c)
+	var s := BeachSim.new(5, 1, c)
 	for r in s.runners: r.st = MatchSim.S.DEAD
 	s.preds = s.preds.filter(func(q): return q.kind == MatchSim.K.SNAKE).slice(0, 1); s.hunter.t = 999
 	for i in 2: var r := s.runners[i]; r.st = MatchSim.S.RUN; r.bot = false; r.pos = Vector3(i * .9, 0, -30); r.pos.y = c.height(r.pos.x, -30); r.prev = r.pos; r.vel = Vector3.ZERO

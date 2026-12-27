@@ -6,7 +6,7 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); var s0 := int(a[0]) if a else 1; var n := int(a[1]) if a.size() > 1 else 2
 	var course := Course.new(11)
 	for k in n:
-		var sim := MatchSim.new(s0 + k, 1, course); var me := sim.runners[0]; var h := 17; var inputs := RandomNumberGenerator.new(); inputs.seed = 99 + k
+		var sim := BeachSim.new(s0 + k, 1, course); var me := sim.runners[0]; var h := 17; var inputs := RandomNumberGenerator.new(); inputs.seed = 99 + k
 		sim.herd = Herd.new(me, sim, 60)
 		while not sim.over and sim.time < 200.0:
 			if sim.tick % 9 == 0:

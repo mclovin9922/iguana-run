@@ -6,13 +6,13 @@ const N := 200                       # tiles every 20 m
 const CELL := .1
 const HALF := 16.0                   # half the width of the detailed patch
 const MAXC := 10
-var course: Course
+var course: Ground
 var t := PackedFloat32Array()
 var tex: ImageTexture
 var centre := Vector2.ZERO           # of the patch
 var holes: Array[Vector4] = []       # x, z, radius, depth
 
-func _init(c: Course) -> void:
+func _init(c: Ground) -> void:
 	course = c; t.resize(N * N); var rng := RandomNumberGenerator.new(); rng.seed = 41
 	for o in [[20, .13], [44, .06], [100, .035]]:
 		var n: int = o[0]; var g := PackedFloat32Array(); g.resize(n * n)

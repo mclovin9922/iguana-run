@@ -7,7 +7,7 @@ func _initialize() -> void:
 	var base := int(a[1]) if a.size() > 1 else 1
 	var tot := 0; var k := []; k.resize(MatchSim.K.size()); k.fill(0); var us := 0; var ticks := 0; var esc := 0; var grabs := 0
 	for m in n:
-		var s := MatchSim.new(base + m, 0)
+		var s := BeachSim.new(base + m, 0)
 		var t0 := Time.get_ticks_usec()
 		var marks := {}
 		if "herd" in a: s.herd = Herd.new(s.runners[0], s)

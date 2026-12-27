@@ -27,12 +27,12 @@ func step(dt: float) -> void:
 	if not on: return
 	var was := tb; ta += dt; tb += dt
 	if ta > HIT and not hit_a:
-		hit_a = true; var a := _g(A(), .30); main.snd.at("crunch", a, 6, .8); main.snd.at("thud", a, 4, .6); main.fx.burst(a, 26, 3.2); main.fx.blood(a, 6, 1.4); Input.vibrate_handheld(60)
+		hit_a = true; var a := _g(A(), .30); main.snd.at("crunch", a, 6, .8); main.snd.at("thud", a, 4, .6); main.fx.burst(a, 26, 3.2); main.fx.blood(a, 6, 1.4); main.thump(60)
 		pred.pos = a; main.snd.say("caught", pred, 7, 5.0)
 	if was < -.45 and tb >= -.45: main.snd.at("screech", main.cam_pos + Vector3(-2, 5, -5), 5)
 	if was < 0.0 and tb >= 0.0: bird = main.me.pos + main.me.vel * .6 * Vector3(1, 0, 1) + Vector3(-1.5, 0, -5.0); main.snd.at("whoosh", main.cam_pos, 4, .8)
 	if tb > .6 and not hit_b:
-		hit_b = true; var b := _g(B(), .2); main.snd.at("crunch", b, 6, .7); main.snd.at("thud", b, 6, .5); main.fx.burst(b, 30, 3.6); main.fx.feathers(b); main.fx.feathers(b); main.shake = maxf(main.shake, .6); Input.vibrate_handheld(100)
+		hit_b = true; var b := _g(B(), .2); main.snd.at("crunch", b, 6, .7); main.snd.at("thud", b, 6, .5); main.fx.burst(b, 30, 3.6); main.fx.feathers(b); main.fx.feathers(b); main.shake = maxf(main.shake, .6); main.thump(100)
 		main.snd.say("taken", pred, 3, 8.0)
 	if hit_b: pred.pos = _hawk()
 	if tb > 5.0 and main.cam_pos.distance_to(A()) > 26.0 or ta > 40.0: on = false

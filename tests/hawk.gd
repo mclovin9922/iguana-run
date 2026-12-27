@@ -6,7 +6,7 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args(); var style := int(a[0]) if a else 1; var n := int(a[1]) if a.size() > 1 else 4; var s0 := int(a[2]) if a.size() > 2 else 1
 	var course := Course.new(11); var tot := {eaten = 0, dives = 0, misses = 0, grabs = 0, lost = 0}; var each := []; var secs := 0.0; var bad := 0; var did := [0, 0, 0, 0]; var safe := 0; var us := 0; var ticks := 0; var rolls := 0; var others := 0
 	for k in n:
-		var sim := MatchSim.new(s0 + k, 0, course); var q := sim.fly_hawk(HawkBot.new(style, s0 + k)); var b: HawkBody = q.body; var stuck := 0.0; var was := q.pos; var t0 := Time.get_ticks_usec(); var fr := {}
+		var sim := BeachSim.new(s0 + k, 0, course); var q := sim.fly_hawk(HawkBot.new(style, s0 + k)); var b: HawkBody = q.body; var stuck := 0.0; var was := q.pos; var t0 := Time.get_ticks_usec(); var fr := {}
 		while not sim.over and sim.tick < 30 * 200:
 			sim.step()
 			stuck = stuck + MatchSim.DT if q.pos.distance_to(was) < .02 and q.st != 8 else 0.0; was = q.pos

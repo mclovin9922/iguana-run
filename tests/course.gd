@@ -6,7 +6,7 @@ extends SceneTree
 ## godot --headless --path . -s tests/course.gd
 var c := Course.new(11)
 func lone() -> MatchSim:
-	var s := MatchSim.new(3, 1, c); s.runners[0].st = MatchSim.S.RUN; return s
+	var s := BeachSim.new(3, 1, c); s.runners[0].st = MatchSim.S.RUN; return s
 func go(s: MatchSim, x: float, p: float, to: float, leap_at: float, secs := 9.0) -> float:
 	var m: MatchSim.Runner = s.runners[0]; m.pos = Vector3(x, c.height(x, -p), -p); m.vel = Vector3(0, 0, -6.6); m.stamina = 1; m.cool = 0; m.leap = 0; m.st = MatchSim.S.RUN; m.peak = -99
 	for t in int(secs * 30):

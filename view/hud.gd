@@ -282,16 +282,16 @@ func _fed(c: Control, s: Vector2, r: Rect2) -> void:
 func _strip(c: Control, s: Vector2, L: Vector2, me: MatchSim.Runner, at: float) -> void:
 	# Course strip: every runner as a tick between nest and rock
 	var bw := minf(s.x * (.40 if not tall() else .86), 480.0); var bx := (s.x - bw) / 2; var by := L.y + 22.0
-	c.draw_line(Vector2(bx, by), Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Color(1, .92, .76, .55), 3); c.draw_line(Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Color(.42, .80, .82, .6), 3)
+	var goal: Goal = main.sim.goal; var from := 0.0
+	for q in goal.strip: c.draw_line(Vector2(bx + bw * from, by), Vector2(bx + bw * q[0], by), q[1], 3); from = q[0]
 	for o in main.sim.runners:
 		if o.st == MatchSim.S.DEAD or o == me: continue
-		var u := clampf(-o.pos.z / Course.FINISH, 0, 1); c.draw_line(Vector2(bx + bw * u, by - 5), Vector2(bx + bw * u, by + 5), Color(1, 1, 1, .34), 1.2)
-	var mu := clampf(at / Course.FINISH, 0, 1); c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
-	c.draw_line(Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Vector2(bx + bw, by), Color(.62, .86, .44, .8), 3)
+		var u: float = goal.along(o); c.draw_line(Vector2(bx + bw * u, by - 5), Vector2(bx + bw * u, by + 5), Color(1, 1, 1, .34), 1.2)
+	var mu := at; c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
 
 func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var L := r.position
-	_strip(c, s, L, me, -me.pos.z)
+	if main.sim.goal.strip: _strip(c, s, L, me, main.sim.goal.along(me))
 	if me.st == MatchSim.S.HELD:      # the lizard shows how the fight is going; only a first-timer gets the finger
 		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62) if not tall() else Vector2(s.x / 2, s.y * .80))
 		return
@@ -325,7 +325,7 @@ func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 func _glint(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	var h: MatchSim.Hunter = main.sim.hunter
 	if h.st != 1 or h.aim.distance_to(me.pos) > 14.0: return
-	var at: Vector3 = main.stage.bow(); var q: Vector2 = main.cam.unproject_position(at); var d: Vector3 = main.cam.global_transform.affine_inverse() * at
+	var at: Vector3 = main.world.bow(); var q: Vector2 = main.cam.unproject_position(at); var d: Vector3 = main.cam.global_transform.affine_inverse() * at
 	if d.z > -.1 or not Rect2(Vector2.ZERO, s).has_point(q): q = Vector2(s.x if d.x > 0 else 0.0, clampf(s.y * .40 - d.y * 2.0, s.y * .22, s.y * .5))
 	var u := 1.0 - h.t / Tune.DRAW_SECONDS; var k := clampf((.35 + .65 * absf(sin(u * 11.0))) * smoothstep(0.0, .12, u), 0, 1)
 	for i in 12: c.draw_circle(q, 10.0 + i * 9.0 * k, Color(1.0, .95, .80, .075 * k), true, -1, true)
@@ -367,12 +367,14 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
-	txt(c, big, "YOU MADE IT" if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
-	txt(c, big, "#%d of %d" % [me.place, MatchSim.SEATS], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
-	# How far, against the furthest yet
-	var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = clampf(main.far / Course.FINISH, 0, 1); var b: float = clampf(maxf(main.was_best, main.far) / Course.FINISH, 0, 1); var grow := f * smoothstep(0.0, .6, main.since)
-	c.draw_rect(Rect2(x0, by, w, 10), Color(0, 0, 0, .45 * k)); c.draw_rect(Rect2(x0, by, w * grow, 10), Color(HOT, k)); c.draw_rect(Rect2(x0 + w * b - 2, by - 8, 4, 26), Color(INK, k))
+	txt(c, big, main.sim.goal.title(main.sim, me) if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
+	# How well, against the best yet
+	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)
+	if f >= 0:
+		var b: float = goal.share(main.sim, maxf(main.was_best, main.far)); var grow := f * smoothstep(0.0, .5, main.since)
+		c.draw_rect(Rect2(x0, by, w, 10), Color(0, 0, 0, .45 * k)); c.draw_rect(Rect2(x0, by, w * grow, 10), Color(HOT, k)); c.draw_rect(Rect2(x0 + w * b - 2, by - 8, 4, 26), Color(INK, k))
 	var top: bool = main.far > main.was_best
-	txt(c, med, "%d m" % int(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
-	txt(c, med, "new best" if top else "best %d m" % int(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
+	txt(c, med, goal.say(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
+	txt(c, med, "new best" if top else "best " + goal.say(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
 	if main.since > READY: _sides(c); _button(c, "HUNT" if Save.hawk else "HATCH AGAIN", cta())

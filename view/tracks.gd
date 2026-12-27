@@ -5,6 +5,7 @@ class_name Tracks extends SubViewport
 const PX := 1024
 const SPAN := 20.48          # metres across
 const DEEP := .10            # black to grey, metres
+var soft: Callable           # does the ground here take a print?
 var pen := Pen.new()
 var at := Vector2(1e6, 0)
 var art := {}
@@ -43,7 +44,7 @@ static func _art(f: Callable) -> ImageTexture:
 
 ## Press a shape into the sand: wide and long in metres, heading as the animals' yaw.
 func stamp(what: String, p: Vector3, w: float, l: float, yaw: float, alpha := 1.0) -> void:
-	if maxf(absf(p.x - at.x), absf(p.z - at.y)) > SPAN * .5 - .5 or -p.z > Course.LAVA - 6.0 or pen.jobs.size() > 2000: return
+	if maxf(absf(p.x - at.x), absf(p.z - at.y)) > SPAN * .5 - .5 or not soft.call(p) or pen.jobs.size() > 2000: return
 	pen.jobs.append([art[what], Vector2(p.x, p.z) / SPAN * PX, Vector2(w, l) / SPAN * PX, -yaw, alpha])
 
 func drag(a: Vector3, b: Vector3, w: float, alpha := 1.0) -> void:

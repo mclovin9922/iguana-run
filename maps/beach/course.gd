@@ -1,4 +1,4 @@
-class_name Course extends RefCounted
+class_name Course extends Ground
 ## The level: terrain heights, rocks and waves. No rendering in here, so a
 ## headless server and the client compute exactly the same world from a seed.
 ## Progress `p` runs from the nests (0) to the feeding rock, and world z = -p.
@@ -23,29 +23,6 @@ const P0 := -48.0
 const NX := 291
 const NP := 1101
 
-class Rock:
-	var pos: Vector3
-	var r: float       # collision radius
-	var h: float
-	var kind: int
-	var yaw: float
-	var cover: bool    # big enough that hawks cannot dive beside it
-	var low := false   # one to leap over
-
-## A fallen trunk: leap it or go round.
-class Trunk:
-	var pos: Vector3
-	var dir: Vector2     # along the trunk, in x and p
-	var half: float
-	var h := 0.55
-
-## A slab on two boulders: nothing overhead can see under it.
-class Roof:
-	var pos: Vector3     # middle of its underside
-	var yaw: float
-	const LONG := 3.9
-	const DEEP := 2.7
-
 class Cliff:
 	var kind: int
 	var at: Vector3      # foremost point of its foot
@@ -58,25 +35,21 @@ class Trench:
 	var dir: Vector2     # along it, in x and p
 	var half: float
 
-var roofs: Array[Roof] = []
 var cliffs: Array[Cliff] = []
 var trenches: Array[Trench] = []
 var ledges: Array[Vector2] = []   # x and p of shelves through the walls
 var side_l := PackedFloat32Array()     # where the cliff face stops a body, per row of the grid
 var side_r := PackedFloat32Array()
 var rear := PackedFloat32Array()       # and behind the nests, per column
-var rocks: Array[Rock] = []
-var trunks: Array[Trunk] = []
 var gaps: Array = []              # per wall, each way through: [x, half its width, 0 clear, 1 ledge, 2 low rocks]
 var vents: Array[Vector3] = []    # blowholes on the climb
 var stands: Array[Vector3] = []   # clifftops the hunter shoots from
-var buckets: Dictionary = {}
-var heights := PackedFloat32Array()
 var dens: Array[Vector3] = []     # moray holes
 var _n1 := FastNoiseLite.new()
 var _n2 := FastNoiseLite.new()
 
 func _init(seed_: int) -> void:
+	nx = NX; np = NP; cell = CELL; gx = X0; gp = P0; to_sun = TO_SUN
 	_n1.seed = seed_; _n1.frequency = 0.03; _n1.fractal_octaves = 3
 	_n2.seed = seed_ + 7; _n2.frequency = 0.11; _n2.fractal_octaves = 3
 	_n2.fractal_type = FastNoiseLite.FRACTAL_RIDGED
@@ -292,11 +265,6 @@ func _rock(rng: RandomNumberGenerator, x: float, p: float, r: float, h := 0.0) -
 	var b := _cell(p, x)
 	for j in [-64, 0, 64]: for i in [-1, 0, 1]: buckets.get_or_add(b + j + i, []).append(k)
 
-static func _cell(p: float, x: float) -> int: return int(floorf(p / 8.0) + 8.0) * 64 + clampi(int(floorf(x / 8.0)) + 32, 1, 62)
-const NONE := []
-## Every rock within reach of here, and some that are not.
-func rocks_near(p: float, x: float) -> Array: return buckets.get(_cell(p, x), NONE)
-
 ## Can something at a see something at b? Rocks stand in the way, and slabs overhead.
 func sight(a: Vector3, b: Vector3) -> bool:
 	var dx := b.x - a.x; var dz := b.z - a.z; var l := sqrt(dx * dx + dz * dz)
@@ -315,9 +283,17 @@ func sight(a: Vector3, b: Vector3) -> bool:
 			if lerpf(a.y, b.y, u / l) < k.pos.y + k.h * 1.1: return false
 	return true
 
-static func _under(q: Roof, x: float, z: float, pad: float) -> bool:
-	var d := Vector2(x - q.pos.x, q.pos.z - z).rotated(-q.yaw); return absf(d.x) < Roof.LONG + pad and absf(d.y) < Roof.DEEP + pad
 func roofed(pos: Vector3) -> bool: return roofs.any(func(q): return absf(q.pos.z - pos.z) < 6.0 and _under(q, pos.x, pos.z, .15))
+
+# How the beach answers the questions every map is asked
+func reach(p: float) -> float: return half(p)
+func ends() -> Vector2: return Vector2(-24.0, FINISH + 14.0)
+func has_sea(_x: float, p: float) -> bool: return p > LAVA
+func sea(x: float, z: float, t: float) -> float: return water(x, z, t)
+func roller(x: float, p: float, t: float) -> float: return surge_d(x, p, t)
+func rough(p: float) -> float: return calm(p)
+func firm(p: float) -> bool: return p < LAVA or p > ROCK
+func too_wet(p: float) -> bool: return p > SHORE - 1.0
 
 ## Where to steer to get through the next wall, or `x` when there is none near.
 ## Springy bodies will also use the openings that take a leap.

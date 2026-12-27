@@ -21,13 +21,14 @@ var lost := 0
 func eating() -> bool: return eat > 0
 
 static func floor_at(sim: MatchSim, x: float, z: float) -> float:
-	var g := sim.course.height(x, z); return maxf(g, Course.water(x, z, sim.time)) if -z > Course.LAVA else g
+	var g := sim.course.height(x, z); return maxf(g, sim.course.sea(x, z, sim.time)) if sim.course.has_sea(x, -z) else g
 
 ## Where its shadow falls. The sun is low and out to sea, so it trails far behind
 ## a bird that comes up from behind and runs ahead of one that comes in off the water.
 static func shadow(sim: MatchSim, p: Vector3) -> Vector3:
+	var u := sim.course.to_sun; var fall := Vector3(-u.x / u.y, 0, -u.z / u.y)      # how far a shadow lands for each metre up
 	var h := p.y - floor_at(sim, p.x, p.z); var s := p
-	for i in 2: s = p + Vector3(Course.SUN_FALLS.x, 0, Course.SUN_FALLS.y) * h; h = p.y - floor_at(sim, s.x, s.z)
+	for i in 2: s = p + fall * h; h = p.y - floor_at(sim, s.x, s.z)
 	s.y = p.y - h; return s
 
 func move(sim: MatchSim, q: MatchSim.Pred) -> void:
@@ -51,7 +52,7 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 	var help := _help(sim, q) if down else Vector2.ZERO
 	var turn := (Tune.BIRD_TURN_DIVING if down else Tune.BIRD_TURN) * (.7 if holds else 1.0)
 	q.yaw = wrapf(q.yaw - clampf(i.move.x, -1, 1) * turn * DT + help.x, -PI, PI)
-	_stay(q)
+	_stay(sim, q)
 
 	var want: float; var top := Tune.BIRD_GLIDE * (.8 if holds else 1.0)
 	if down:
@@ -81,10 +82,10 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 	if q.st != 8: _alarm(sim, q)
 
 ## Off the edge of the beach the wind turns it round.
-func _stay(q: MatchSim.Pred) -> void:
-	var p := -q.pos.z; var out := maxf(absf(q.pos.x) - Course.half(p) - 6.0, maxf(-24.0 - p, p - Course.FINISH - 14.0))
+func _stay(sim: MatchSim, q: MatchSim.Pred) -> void:
+	var p := -q.pos.z; var e := sim.course.ends(); var out := maxf(absf(q.pos.x) - sim.course.reach(p) - 6.0, maxf(e.x - p, p - e.y))
 	if out <= 0: return
-	var to := Vector2(-q.pos.x, -clampf(p, 20.0, Course.FINISH - 30.0) - q.pos.z)
+	var to := Vector2(-q.pos.x, -clampf(p, e.x + 44.0, e.y - 44.0) - q.pos.z)
 	q.yaw = rotate_toward(q.yaw, MatchSim.dir_yaw(to.x, to.y), minf(out * .25, 3.0) * MatchSim.DT)
 
 ## A thumb is not a talon: a dive that is nearly right bends the last little way.
@@ -111,11 +112,11 @@ func _hit(sim: MatchSim, a: Vector3, b: Vector3) -> MatchSim.Runner:
 	return o
 
 func _rock(sim: MatchSim, a: Vector3, p: Vector3) -> bool:
-	for k: Course.Rock in sim.course.rocks_near(-p.z, p.x):
+	for k: Ground.Rock in sim.course.rocks_near(-p.z, p.x):
 		var d := Vector2(p.x - k.pos.x, p.z - k.pos.z).length()
 		if d < k.r and p.y < k.pos.y + k.h * sqrt(1.0 - d * d / (k.r * k.r)): return true
 	for f in sim.course.roofs:
-		if absf(f.pos.z - p.z) < 6.0 and a.y > f.pos.y and p.y < f.pos.y + .7 and Course._under(f, p.x, p.z, .2): return true
+		if a.y > f.pos.y and p.y < f.pos.y + .7 and Ground._under(f, p.x, p.z, .2): return true
 	return false
 
 func _crash(sim: MatchSim, q: MatchSim.Pred) -> void:
@@ -124,7 +125,7 @@ func _crash(sim: MatchSim, q: MatchSim.Pred) -> void:
 		if not _rock(sim, q.pos + Vector3(0, 9, 0), q.pos): break
 		q.pos += Vector3(sin(q.yaw), 0, cos(q.yaw)) * .8
 	q.pos.y = floor_at(sim, q.pos.x, q.pos.z) + .35; sim.ev("crash", q.pos)
-	if -q.pos.z < Course.LAVA or -q.pos.z > Course.ROCK: sim.blast(q.pos, 0.0, 2.6, .10, MatchSim.K.HAWK, .55)
+	if sim.course.firm(-q.pos.z): sim.blast(q.pos, 0.0, 2.6, .10, MatchSim.K.HAWK, .55)
 	_panic(sim, q.pos)
 
 # --- Being noticed ------------------------------------------------------------

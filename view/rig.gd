@@ -109,7 +109,7 @@ func _solve(P: Vector3, Q: Vector3, yaw: float, back0: float, up0: float, half: 
 	return short
 
 func update(al: float, dt: float) -> void:
-	var sim: MatchSim = main.sim; var me: MatchSim.Runner = main.me; var course: Course = main.course; var G: Dictionary = main.G; var g: int = main.g
+	var sim: MatchSim = main.sim; var me: MatchSim.Runner = main.me; var course: Ground = main.course; var G: Dictionary = main.G; var g: int = main.g
 	var r: MatchSim.Runner = main.watch
 	var gone := r == null or r.st == MatchSim.S.DEAD
 	if g == G.MENU and gone or g == G.DEAD and main.since > 3.2 and gone: main.watch = main._lead(); r = main.watch
@@ -176,7 +176,7 @@ func update(al: float, dt: float) -> void:
 	if c.distance_to(tgt) > 12: c = tgt
 	c.y = maxf(c.y, main.ground_h.call(c.x, c.z) + lerpf(.26, .15, low))
 	for k in 2:                                   # over a boulder if it is low, otherwise round its side
-		for q: Course.Rock in course.rocks_near(-c.z, c.x):
+		for q: Ground.Rock in course.rocks_near(-c.z, c.x):
 			var off := Vector2(c.x - q.pos.x, c.z - q.pos.z); var d := off.length(); var R := q.r * 1.12 + .3
 			if d >= R: continue
 			var over := q.pos.y + q.h * 1.15 * sqrt(maxf(0, 1.0 - d * d / (R * R))) + .35
@@ -184,9 +184,9 @@ func update(al: float, dt: float) -> void:
 			if over < P.y + 1.5: c.y = over
 			else: off = off / (d + .001) * R; c.x = q.pos.x + off.x; c.z = q.pos.z + off.y
 	if course.trunk_hit(c * Vector3(1, 0, 1) + Vector3(0, course.height(c.x, c.z), 0), .7) != Vector3.ZERO: c.y = maxf(c.y, course.height(c.x, c.z) + 1.55)
-	if swim or -c.z > Course.LAVA:                # either above the water or below it, by where the body is
-		var w := Course.water(c.x, c.z, sim.time)
-		if r.under or P.y < Course.water(P.x, P.z, sim.time) - .5: c.y = minf(c.y, w - .35)
+	if swim or course.has_sea(c.x, -c.z):                # either above the water or below it, by where the body is
+		var w := course.sea(c.x, c.z, sim.time)
+		if r.under or P.y < course.sea(P.x, P.z, sim.time) - .5: c.y = minf(c.y, w - .35)
 		elif c.y < w + .28: c.y = w + .28
 	main.cam_pos = c
 	# Something between you and the lens: come in closer rather than look at the inside of it
@@ -254,7 +254,7 @@ func fly(q: MatchSim.Pred, al: float, dt: float) -> void:
 ## Is this point inside something solid?
 func solid(p: Vector3, pad := 0.0) -> bool:
 	if p.y < main.ground_h.call(p.x, p.z) + pad: return true
-	for q: Course.Rock in main.course.rocks_near(-p.z, p.x):
+	for q: Ground.Rock in main.course.rocks_near(-p.z, p.x):
 		var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.06 + pad
 		if d < R and p.y < q.pos.y + q.h * 1.06 * sqrt(1.0 - d * d / (R * R)) + pad: return true
 	return main.course.trunk_hit(p, .1 + pad) != Vector3.ZERO

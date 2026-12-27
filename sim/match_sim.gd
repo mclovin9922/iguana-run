@@ -4,7 +4,6 @@ class_name MatchSim extends RefCounted
 ## that has no human, so a server can run this file as is.
 
 const DT := 1.0 / 30.0
-const SEATS := 100
 
 enum S { NEST, RUN, SWIM, HELD, DEAD, DONE }
 enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL }
@@ -148,71 +147,35 @@ class Boulder:
 var hunter := Hunter.new()
 var boulders: Array[Boulder] = []
 var herd: Herd                   # unnamed hatchlings round one player; not part of the 100
-var course: Course
+var course: Ground
+var mortal := true                    # dead is dead: no coming back in this kind of match
+var goal := Goal.new()               # what everyone is here to do
 var rng := RandomNumberGenerator.new()
 var runners: Array[Runner] = []
 var preds: Array[Pred] = []
 var time := 0.0
 var tick := 0
 var finished := 0
-var alive := SEATS
+var alive := 0
 var events: Array[Dictionary] = []   # drained by the view (or sent to clients)
 var over := false
 var limit: float = Tune.MATCH_SECONDS
 
 const NAMES := ["Rango","Basil","Pebble","Dart","Mango","Ziggy","Olive","Kelp","Turbo","Pickle","Spike","Lava","Domino","Tank","Nacho","Saffron","Juno","Bandit","Clover","Rocket","Moss","Echo","Tiko","Gizmo","Salsa","Onyx","Reef","Biscuit","Cricket","Flint","Koa","Pippin","Sable","Tango","Umber","Vesper","Waffles","Yuzu","Zephyr","Coco","Dune","Ember","Fern","Ginger","Havoc","Indigo","Jinx","Kiwi","Lucky","Marble","Nori","Otis"]
 
-func _init(seed_: int, humans := 1, course_: Course = null) -> void:
-	rng.seed = seed_
-	course = course_ if course_ else Course.new(seed_)
-	for i in SEATS:
-		var r := Runner.new()
-		r.id = i; r.bot = i >= humans; r.star = not r.bot
-		r.name = "You" if i == 0 and humans > 0 else NAMES[i % NAMES.size()] + ("" if i < NAMES.size() else str(rng.randi_range(2, 99)))
-		var a := i * 2.39996; var q := sqrt(i / float(SEATS))
-		# Nests all along the back of the beach, with yours in the middle of the row
-		r.pos = Vector3((fposmod(i * .618034 + .5, 1.0) * 2.0 - 1.0) * Tune.NEST_HALF_WIDTH, 0, -(sin(a) * q * Tune.NEST_DEPTH - 1.0))
-		r.pos.y = course.height(r.pos.x, r.pos.z) - 0.5
-		r.prev = r.pos
-		r.skill = clampf(rng.randfn(0.5, 0.22), 0.05, 0.98)
-		r.lane = clampf(r.pos.x * Tune.HALF_WIDTH / Tune.NEST_HALF_WIDTH + rng.randf_range(-1, 1) * Tune.BOT_WANDER, 5.0 - Tune.HALF_WIDTH, Tune.HALF_WIDTH - 5.0)
-		runners.append(r)
-	for i in Tune.N_BOULDER: var b := Boulder.new(); b.t = i * 1.3; boulders.append(b)
-	hunter.pos = course.stands[0]
-	_spawn_preds()
+func _init(seed_ := 0, humans := 1, ground: Ground = null) -> void:
+	rng.seed = seed_; course = ground; _seat(humans); alive = runners.size(); _spawn()
 
-func _spawn_preds() -> void:
-	var hide := [[], [], [], []]          # rocks to lie beside: left, middle, right, and up the climb
-	for k in course.rocks:
-		var p := -k.pos.z
-		if not k.cover: continue
-		if p > 22.0 and p < Course.LAVA + 18.0: hide[Course.side(k.pos.x, p) + 1].append(k)
-		elif p > Course.ROCK + 40.0 and p < Course.SUMMIT: hide[3].append(k)
-	var many := [Tune.N_SNAKE_LEFT, Tune.N_SNAKE_MID, Tune.N_SNAKE_RIGHT, Tune.N_SNAKE_CLIMB]
-	for z in 4:
-		hide[z].sort_custom(func(a, b): return a.pos.z > b.pos.z)
-		for i in mini(many[z], hide[z].size()):
-			var s := _pred(K.SNAKE); var k: Course.Rock = hide[z][int((i + rng.randf()) * hide[z].size() / many[z]) % hide[z].size()]
-			# On the near side of its rock or to either flank, looking out over the open ground
-			var a := rng.randf_range(-.35, PI + .35); s.pos = Vector3(k.pos.x + cos(a) * (k.r + .3), 0, k.pos.z + sin(a) * (k.r + .3)); s.pos = course.fence(s.pos)
-			s.pos.y = course.height(s.pos.x, s.pos.z); s.home = s.pos; s.face = dir_yaw(cos(a), sin(a)); s.yaw = s.face; s.phase = rng.randf() * TAU
-	for i in Tune.N_HAWK:
-		var h := _pred(K.HAWK)
-		h.phase = rng.randf() * TAU; h.face = 1.0 if i % 2 else -1.0
-		h.t = 1.0 + i * 0.3; _ring(h, 24.0 + i * 9.0)
-		h.pos = _on_ring(h)
-	for i in Tune.N_SHARK:
-		var s := _pred(K.SHARK)
-		var p := lerpf(Course.SHORE + 18.0, Course.ROCK - 14.0, (i + .5) / Tune.N_SHARK)
-		s.home = Vector3(rng.randf_range(-.68, .68) * Course.half(p), -2.4, -p); s.pos = s.home; s.phase = rng.randf() * TAU
-	for d in course.dens:
-		var e := _pred(K.EEL)
-		e.pos = d; e.home = d; e.yaw = rng.randf() * TAU
-	for i in Tune.N_SEALION:
-		var s := _pred(K.SEALION)
-		var p := lerpf(Course.SHORE + 26.0, Course.ROCK - 18.0, (i + .5) / Tune.N_SEALION)
-		s.home = Vector3(rng.randf_range(-.64, .64) * Course.half(p), -1.6, -p); s.pos = s.home; s.phase = rng.randf() * TAU
-	for q in preds: q.prev = q.pos
+# What each map or mode fills in ------------------------------------------------
+func _seat(_humans: int) -> void: pass                # who is playing, and where they start
+func _spawn() -> void: pass                           # what hunts them
+func _hazards() -> void: pass                         # everything else that moves, once a tick
+func _think(_r: Runner) -> void: pass                 # a bot decides where to go
+func _arrive(_r: Runner) -> void: pass                # after every move: has it got there?
+func _done() -> bool: return alive - finished <= 0
+func _ring(_q: Pred, _p: float) -> void: pass         # a new patch of sky for a hawk
+func _pressure() -> float: return 1.0                 # more or fewer hawks at once
+func _hawk_strays(_q: Pred) -> bool: return false     # has the game moved on from its patch?
 
 ## The same beach with one hawk on it, and somebody flying that. With no driver it
 ## waits for its input to be filled in.
@@ -225,7 +188,7 @@ func fly_hawk(driver: Driver = null) -> Pred:
 		q.id = keep.size(); keep.append(q)
 	preds = keep; limit = Tune.BIRD_ROUND
 	h.body = HawkBody.new(); h.driver = driver; h.st = 0; h.t = 0.0; h.yaw = 0.0; h.pyaw = 0.0
-	h.pos = Vector3(0, HawkBody.floor_at(self, 0, 12) + Tune.BIRD_STARTS_AT, 12); h.prev = h.pos; h.home = h.pos
+	var at := course.perch(); h.pos = Vector3(at.x, HawkBody.floor_at(self, at.x, at.z) + Tune.BIRD_STARTS_AT, at.z); h.prev = h.pos; h.home = h.pos
 	return h
 
 func _pred(kind: int) -> Pred:
@@ -246,10 +209,8 @@ func step() -> void:
 		_move(r)
 		r.input.leap = false; r.input.mash = false; r.input.roll = false
 	_separate()
-	_climbers = 0
 	var sum := 0.0; var n := 0
 	for r in runners:
-		if r.st == S.RUN and -r.pos.z > Course.ROCK - 4.0: _climbers += 1
 		if r.st == S.RUN or r.st == S.SWIM: sum += r.pos.z; n += 1
 	if n: _pack = lerpf(_pack, -sum / n, .05)
 	for r in runners: r.hunted.fill(0)
@@ -266,10 +227,9 @@ func step() -> void:
 			K.SHARK: _shark(q)
 			K.EEL: _eel(q)
 			K.SEALION: _sealion(q)
-	_hunter(); _boulders(); _vents()
-	for r in runners: if r.star: _director(r)
+	_hazards()
 	if herd: herd.step(self)
-	if not over and alive - finished <= 0:
+	if not over and _done():
 		over = true; ev("over", Vector3.ZERO)
 	elif time > limit and not over:
 		over = true; ev("over", Vector3.ZERO)
@@ -297,8 +257,8 @@ func _move(r: Runner) -> void:
 	if i.roll: _start_roll(r); if r.roll_t > 0: return
 	var p := -r.pos.z
 	var ground := course.height(r.pos.x, r.pos.z)
-	var sea := Course.water(r.pos.x, r.pos.z, time)
-	var wet := p > Course.LAVA and sea - ground > 0.45
+	var sea := course.sea(r.pos.x, r.pos.z, time); var by_sea := course.has_sea(r.pos.x, p)
+	var wet := by_sea and sea - ground > 0.45
 	if wet and r.st == S.RUN and r.pos.y < sea + .3:
 		_land(r, sea, true); if r.st == S.DEAD: return
 		r.st = S.SWIM; ev("splash", Vector3(r.pos.x, sea, r.pos.z), r.id)
@@ -336,7 +296,7 @@ func _move(r: Runner) -> void:
 	top *= lerpf(.82, 1.0, clampf(r.hp * 1.6, 0, 1))   # the badly hurt slow down
 	if not r.tail: top *= Tune.TAILLESS_WATER if swim else Tune.TAILLESS_LAND
 	if r.leg and not swim: top *= Tune.LIMP_SPEED; mv = mv.rotated(-Tune.LIMP_PULL * r.leg)
-	if not swim and ground < sea + .15 and p > Course.LAVA: top *= 0.8  # wading
+	if not swim and ground < sea + .15 and by_sea: top *= 0.8  # wading
 	var want := Vector3(mv.x, 0, -mv.y) * top
 	# Uphill costs speed
 	if not swim:
@@ -359,9 +319,9 @@ func _move(r: Runner) -> void:
 		var ty := maxf(sea - depth, ground + 0.2)
 		r.vel.y += ((ty - r.pos.y) * 5.0 - r.vel.y) * 0.35
 		# A breaking roller throws surface swimmers back toward the beach
-		var d := Course.surge_d(r.pos.x, p, time)
-		if absf(d) < 2.4 and sea - r.pos.y < 1.2 and Course.calm(p) > .4:
-			r.vel.z += 34.0 * DT * Course.calm(p); r.vel.x += sin(time * 9.0 + r.id) * 10.0 * DT
+		var d := course.roller(r.pos.x, p, time)
+		if absf(d) < 2.4 and sea - r.pos.y < 1.2 and course.rough(p) > .4:
+			r.vel.z += 34.0 * DT * course.rough(p); r.vel.x += sin(time * 9.0 + r.id) * 10.0 * DT
 			if r.seen.get("surge", -9.0) < time - 2.5:
 				r.seen["surge"] = time; r.stamina = maxf(0, r.stamina - .18); ev("surge", r.pos, r.id)
 	else:
@@ -369,7 +329,7 @@ func _move(r: Runner) -> void:
 		r.vel.y -= 16.0 * DT
 	r.pos += r.vel * DT
 	r.pos = course.fence(r.pos)
-	for k: Course.Rock in course.rocks_near(-r.pos.z, r.pos.x):
+	for k: Ground.Rock in course.rocks_near(-r.pos.z, r.pos.x):
 		var dx := r.pos.x - k.pos.x; var rr := k.r * 0.86 + 0.22
 		if absf(dx) > rr: continue
 		var dz := r.pos.z - k.pos.z; var d2 := dx * dx + dz * dz
@@ -388,9 +348,12 @@ func _move(r: Runner) -> void:
 	elif not swim and r.leap <= 0 and r.pos.y - ground < .5 and r.vel.y <= 0: r.pos.y = maxf(ground, r.pos.y - 9.0 * DT)
 	elif swim: r.pos.y = maxf(r.pos.y, ground + .12)
 
-	if -r.pos.z > Course.FINISH and r.st == S.RUN:
-		r.st = S.DONE; finished += 1; r.place = finished; r.time = time; r.vel.y = 0
-		ev("finish", r.pos, r.id, r.place)
+	_arrive(r)
+
+## Safe for good.
+func finish(r: Runner) -> void:
+	r.st = S.DONE; finished += 1; r.place = finished; r.time = time; r.vel.y = 0
+	ev("finish", r.pos, r.id, r.place)
 
 ## Hold to go under, let go to burst out. Sand only: rock just gets scratched.
 func _digging(r: Runner, ground: float, swim: bool) -> void:
@@ -434,7 +397,7 @@ func _held(r: Runner) -> void:
 	else: r.struggle = maxf(0, r.struggle - DT * Tune.GRIP_SLIPS_BACK)
 	r.pos = q.aim
 	r.yaw += sin(time * 31.0 + r.id) * .25
-	var up := r.pos.y - maxf(course.height(r.pos.x, r.pos.z), Course.water(r.pos.x, r.pos.z, time) if -r.pos.z > Course.LAVA else -99.0)
+	var up := r.pos.y - maxf(course.height(r.pos.x, r.pos.z), course.sea(r.pos.x, r.pos.z, time) if course.has_sea(r.pos.x, -r.pos.z) else -99.0)
 	if kind == K.HAWK and up > Tune.DROP_DEADLY: kill(r, kind)
 	elif r.struggle >= 1.0:
 		r.st = S.RUN; r.held_by = null; r.safe = Tune.SAFE_AFTER_ESCAPE; r.stamina = maxf(r.stamina, .7); r.winded = false
@@ -582,103 +545,8 @@ func blast(at: Vector3, kill_r: float, hurt_r: float, dmg: float, kind: int, pow
 		ev("thrown", r.pos, r.id, kind)
 	if herd: herd.blast(at, kill_r, hurt_r, power)
 
-func _hunter() -> void:
-	var h := hunter; h.t -= DT
-	match h.st:
-		0:
-			var lead := _pack; var b := 1e9
-			for i in course.stands.size():
-				var d := absf(-course.stands[i].z - 26.0 - lead)
-				if d < b: b = d; h.stand = i
-			h.pos = course.stands[h.stand]
-			if herd and herd.doomed(self): h.pal = true; h.st = 1; h.t = Tune.DRAW_SECONDS + .5; h.target = herd.focus; h.aim = herd.pal.pos; ev("draw", h.pos, -2); return
-			if h.t > 0: return
-			var best: Runner = null; var bs := -1.0
-			for k in 14:
-				var r := runners[rng.randi() % SEATS]
-				if r.st != S.RUN or r.safe > 0 or r.hush > 0 or r.pos.distance_to(h.pos) > 150.0 or -r.pos.z < Tune.OPENING + 14.0 or r.hidden(): continue
-				var s := rng.randf() + (0.0 if r.bot else .45) - (.5 if course.in_cover(r.pos) else 0.0)
-				if s > bs: bs = s; best = r
-			if best == null: h.t = .6; return
-			h.target = best; h.st = 1; h.t = Tune.DRAW_SECONDS; h.aim = best.pos; ev("draw", h.pos, best.id)
-		1:
-			var r := h.target
-			if h.pal: h.aim = herd.pal.pos + herd.pal.vel * maxf(Tune.ARROW_FLIGHT + h.t, 0); h.aim.y = course.height(h.aim.x, h.aim.z)
-			elif h.t > Tune.ARROW_COMMITS and r.st == S.RUN:   # leads you, then commits
-				var a := r.pos + Vector3(r.vel.x, 0, r.vel.z) * (Tune.ARROW_FLIGHT + Tune.ARROW_COMMITS) * .85
-				h.aim = h.aim.lerp(a, .22); h.aim.y = course.height(h.aim.x, h.aim.z)
-			h.yaw = dir_yaw(h.aim.x - h.pos.x, h.aim.z - h.pos.z)
-			if h.t <= 0: h.st = 2; h.t = Tune.ARROW_FLIGHT; if h.pal: h.aim = herd.pal.pos + herd.pal.vel * Tune.ARROW_FLIGHT; h.aim.y = course.height(h.aim.x, h.aim.z)
-			if h.st == 2: ev("loose", h.pos, r.id)
-		2:
-			if h.t <= 0:
-				h.st = 0; h.t = Tune.ARROW_EVERY - Tune.DRAW_SECONDS - Tune.ARROW_FLIGHT
-				var pal := h.pal; h.pal = false
-				if pal:      # his, not yours: it lands on his far side
-					var off := Vector3(h.aim.x - herd.focus.pos.x, 0, h.aim.z - herd.focus.pos.z); var gap := off.length()
-					if gap < 3.4: h.aim += off / (gap + .01) * (3.4 - gap); h.aim.y = course.height(h.aim.x, h.aim.z)
-					herd.lose(self, h.aim)
-				blast(h.aim, Tune.ARROW_KILLS, Tune.ARROW_THROWS, .25, K.ARROW, 1.25)
-				if pal:   # thrown high, and back toward you
-					var to := (herd.focus.pos + herd.focus.vel * .7 - h.aim).limit_length(5.0); herd.pal.st = Herd.H.DOWN; herd.pal.vel = Vector3(to.x * .8 + 1.0, 9.5, to.z * .8)
-
-## Boulders come off the summit while there is anyone on the climb. The path is
-## worked out BOULDER_WARNS ahead of the rock, so pebbles, shadow and shaking
-## always get to a spot first.
-func _boulders() -> void:
-	var lead := int(Tune.BOULDER_WARNS / DT)
-	for b in boulders:
-		b.prev = b.pos; b.t -= DT
-		if not b.on:
-			if b.t > 0 or _climbers == 0: continue
-			b.on = true; b.going = true; b.live = false; b.path.clear(); b.told.clear(); b.r = rng.randf_range(.9, 1.6); b.gvel = Vector3(rng.randf_range(-2, 2), 0, 5); b.t = 16.0
-			var x := rng.randf_range(-34, 34); var z := -(Course.SUMMIT - rng.randf_range(0, 40)); b.gpos = Vector3(x, course.height(x, z) + b.r, z)
-			ev("crack", b.gpos)
-		if b.going: _roll_ahead(b)
-		if b.path.size() <= lead and b.going: continue
-		if b.path.is_empty(): b.on = false; b.live = false; b.t = rng.randf_range(.4, 2.2); ev("splash", b.pos); continue
-		var q: Vector4 = b.path.pop_front(); b.pos = Vector3(q.x, q.y, q.z)
-		if not b.live: b.live = true; b.prev = b.pos
-		b.roll += (b.pos.z - b.prev.z) / b.r
-		if q.w > 0: ev("knock", b.pos, -1, int(b.r * 10))
-		for r in runners:
-			if not r.st in [S.RUN, S.SWIM, S.HELD] or r.pos.y > b.pos.y + b.r * .7 or r.pos.y < b.pos.y - b.r - 1.0: continue
-			var d := Vector2(r.pos.x - b.pos.x, r.pos.z - b.pos.z)
-			if d.length_squared() < (b.r + .25) * (b.r + .25): r.warn[K.BOULDER] = b.told.get(r.id, time); strike_dead(r, K.BOULDER)
-
-func _roll_ahead(b: Boulder) -> void:
-	var n := course.normal(b.gpos.x, b.gpos.z); var hit := 0.0
-	b.gvel.x += n.x * 15.0 * DT; b.gvel.z += (n.z * 15.0 + 2.2) * DT; b.gvel.y -= 20.0 * DT
-	b.gvel.z = clampf(b.gvel.z, 3.0, 12.5); b.gvel.x = clampf(b.gvel.x, -6, 6)
-	for k: Course.Rock in course.rocks_near(-b.gpos.z, b.gpos.x):
-		var d := Vector2(b.gpos.x - k.pos.x, b.gpos.z - k.pos.z)
-		if d.length() < k.r * .8 + b.r * .8:
-			b.gpos.x += signf(d.x) * .35; b.gvel.x = signf(d.x) * 5.0; b.gvel.y = maxf(b.gvel.y, 4.0)
-	b.gpos += b.gvel * DT
-	var g := course.height(b.gpos.x, b.gpos.z) + b.r * .9
-	if b.gpos.y < g:
-		if b.gvel.y < -4.5: hit = 1.0
-		b.gpos.y = g; b.gvel.y = absf(b.gvel.y) * .35
-	b.path.append(Vector4(b.gpos.x, b.gpos.y, b.gpos.z, hit))
-	if b.t <= 0 or -b.gpos.z < Course.ROCK + 1.0 or absf(b.gpos.x) > Course.half(-b.gpos.z) + 2: b.going = false
-	for r in runners:
-		if r.st != S.RUN and r.st != S.HELD: continue
-		var d2 := Vector2(r.pos.x - b.gpos.x, r.pos.z - b.gpos.z).length_squared()
-		if d2 < 324.0 and not b.told.has(r.id): b.told[r.id] = time
-		if r.star and d2 < 12.0 and time - r.seen.get("rumble", -9.0) > 2.0: r.seen["rumble"] = time; ev("rumble", b.gpos, r.id)
-
 ## Blowholes: seawater forced up through the rock, on a beat you can learn.
 func vent_phase(i: int) -> float: return fposmod(time + i * 1.7, Tune.VENT_GAP)
-
-func _vents() -> void:
-	if _climbers == 0: return
-	for i in course.vents.size():
-		var ph := vent_phase(i)
-		if ph < DT: ev("vent", course.vents[i])
-		if ph > .35: continue
-		for r in runners:
-			if r.st == S.RUN and r.safe <= 0 and r.vel.y < 5.0 and Vector2(r.pos.x - course.vents[i].x, r.pos.z - course.vents[i].z).length_squared() < 3.2:
-				r.vel = Vector3(rng.randf_range(-4, 4), 11.0, rng.randf_range(-2, 5)); r.stun = .5; r.pos.y += .1; ev("thrown", r.pos, r.id, 90)
 
 # --- Bots ---------------------------------------------------------------
 func _brain(r: Runner) -> void:
@@ -703,82 +571,6 @@ func _brain(r: Runner) -> void:
 			i.move = to.normalized(); i.sprint = true; i.dig = false; r.bleap = false
 			if r.lunge_t <= 0 and to.length() < Tune.ROLL_REACH: i.roll = true
 	if r.bleap: i.leap = true; r.bleap = false
-
-func _think(r: Runner) -> void:
-	var p := -r.pos.z; var rim := Course.half(p) - 5.0; var sharp := r.skill > Tune.BOT_RECKLESS
-	if r.bury > 0: r.mark_t = time
-	if p > r.mark + 1.0: r.mark = p; r.mark_t = time
-	elif time - r.mark_t > 2.5:   # wedged: back off sideways and hop
-		r.mark_t = time; r.back = rng.randf_range(.7, 1.6); r.back_x = 1.0 if rng.randf() < .5 else -1.0; r.lane = r.pos.x + r.back_x * 12.0; r.bleap = true; r.mark = p - 3.0
-	if rng.randf() < .02: r.lane += rng.randf_range(-12, 12)
-	r.lane = clampf(r.lane, -rim, rim)
-	var way := course.way(r.lane, p, r.skill > .5)
-	var w := Vector2(clampf((way - r.pos.x) * (.06 if way == r.lane else .16), -.9, .9), 1.0)
-	# The sharp ones dash and ease off; the reckless hold it down until they drop
-	r.bsprint = r.stamina > .1 if not sharp else r.stamina > Tune.BOT_SPRINT_FROM or (r.bsprint and r.stamina > Tune.BOT_SPRINT_TO)
-	r.bwalk = false
-	if r.st == S.RUN and r.leap <= 0:      # a gap or a step ahead: worth a leap
-		var h := course.height(r.pos.x, r.pos.z); var hn := course.height(r.pos.x + r.vel.x * .16, r.pos.z + r.vel.z * .16)
-		if absf(hn - h) > .38 and p < Course.LAVA and rng.randf() < .3 + r.skill: r.bleap = true
-	r.bdive = r.bdive and r.breath > .22 and rng.randf() < .8
-	if r.st == S.RUN and course.trunk_hit(r.pos + Vector3(r.vel.x, 0, r.vel.z) * .22, .25) != Vector3.ZERO: r.bleap = true; if r.cool > .3: w.x += .9 if r.id % 2 else -.9
-	if hunter.st > 0 and r.st == S.RUN:
-		var a := Vector2(r.pos.x - hunter.aim.x, r.pos.z - hunter.aim.z); var al := a.length()
-		if al < 6.0 and rng.randf() < .25 + r.skill * .7: w = Vector2(a.x, -a.y) / (al + .1); r.bsprint = true
-	if _climbers and r.st == S.RUN and p > Course.ROCK:
-		for b in boulders:
-			for k in range(0, b.path.size(), 7):
-				var dx := r.pos.x - b.path[k].x
-				if absf(r.pos.z - b.path[k].z) < 3.0 and absf(dx) < b.r + 1.4:
-					if rng.randf() < .3 + r.skill * .7: w = Vector2(signf(dx + .01) * 1.2, .1); r.bsprint = true
-					break
-	for k: Course.Rock in course.rocks_near(p + 2.5, r.pos.x):
-		var dp := -k.pos.z - p; var dx := k.pos.x - r.pos.x
-		if k.low and r.skill > .5 and r.cool <= 0:
-			if dp > 0 and dp < 2.4 and absf(dx) < 1.0: r.bleap = true
-			continue
-		if dp > -k.r and dp < k.r + 3.5 and absf(dx) < k.r + .7:
-			w.x += (-1.0 if dx > 0 else 1.0) * (1.5 if absf(dx) < k.r else .7)
-	for q in preds:
-		if absf(q.pos.z - r.pos.z) > 13.0 and q.target != r: continue
-		var d := Vector2(q.pos.x - r.pos.x, q.pos.z - r.pos.z)
-		var l := d.length()
-		if l > 13 and q.kind != K.HAWK: continue
-		match q.kind:
-			K.SNAKE:
-				if q.target == r and q.st in [1, 2, 3, 6]:
-					if q.st == 2 and l < 7.0: _bot_rolls(r)
-					r.bsprint = r.stamina > .05; r.bdig = 0.0
-					if q.st == 3 and q.t < .30 and rng.randf() < r.skill * .75: r.bleap = true
-					w -= Vector2(d.x, -d.y) / (l + .1) * .8
-				elif q.st in [2, 3, 7] and l < 5: w.x -= signf(d.x) * .4
-				elif q.st == 0 and sharp and d.y < 1.0 and l < 14.0 and not r.hunted[K.HAWK]:      # one that has not seen us: keep wide and go quietly
-					if absf(wrapf(dir_yaw(-d.x, -d.y) - q.face, -PI, PI)) < Tune.SNAKE_CONE + .5 and course.sight(q.pos + Vector3(0, .45, 0), r.pos + Vector3(0, .25, 0)):
-						r.bsprint = false; w.x -= signf(d.x) * r.skill * clampf(1.6 - absf(d.x) / 9.0, 0, 1.2)
-						if l < Tune.SNAKE_SIGHT * Tune.NOISE_RUN + 1.5 and l > 3.0: r.bwalk = true
-			K.HAWK:
-				if q.target != r: continue
-				if q.st == 5 or q.st == 2 and q.t > .6: _bot_rolls(r)
-				if q.st in [1, 5] and r.bdig <= 0 and r.st == S.RUN and r.hunted[K.SNAKE] == 0 and course.sandy(r.pos.x, r.pos.z) and rng.randf() < r.skill * Tune.BOT_DIGS: r.bdig = rng.randf_range(Tune.BOT_DIG_MIN, Tune.BOT_DIG_MAX)
-				elif q.st == 2 and rng.randf() < r.skill * .30:
-					w.x += (1 if rng.randf() < .5 else -1) * 1.4
-					if q.t < .4 and rng.randf() < r.skill: r.bleap = true
-			K.SHARK, K.SEALION:
-				if q.st == (2 if q.kind == K.SHARK else 1) and q.target == r:
-					r.bsprint = true
-					w.x -= signf(d.x) * .9
-					if l < 4.5 and rng.randf() < r.skill * .5: r.bleap = true
-					if q.kind == K.SEALION and rng.randf() < r.skill: r.bdive = true
-			K.EEL:
-				if l < 5: w.x -= signf(d.x) * .5 * r.skill
-	if r.st == S.SWIM:
-		var sd := Course.surge_d(r.pos.x, p, time)
-		if sd > -9 and sd < 2.5 and r.breath > .25 and rng.randf() < .3 + r.skill * .7: r.bdive = true
-	if sharp and r.bdig <= -4.0 and r.stamina < .6 and r.hunted[K.SNAKE] == 0 and p > 20.0 and r.st == S.RUN and course.sandy(r.pos.x, r.pos.z) and rng.randf() < r.skill * .10: r.bdig = rng.randf_range(1.2, 2.2)      # catch a breath out of sight
-	r.back -= DT * 6.0
-	r.want = w.normalized() if r.back <= 0 else Vector2(r.back_x, -.5).normalized()
-	if absf(r.pos.x) > rim + 2.0 and r.want.x * r.pos.x > 0: r.want.x *= -.5
-	if r.fear > 0 and r.st == S.RUN and r.hunted[K.SNAKE] == 0: _hides(r)
 
 ## It has seen a hawk that somebody is flying: get under, get to a rock, or bolt.
 func _hides(r: Runner) -> void:
@@ -814,19 +606,6 @@ func _bot_rolls(r: Runner) -> void:
 	r.lunge_at = m; r.lunge_t = Tune.BOT_LUNGE; ev("lunge", r.pos, m.id, r.id)
 
 # --- Suspense -----------------------------------------------------------
-## Fear needs quiet. For each real player: after a stretch of trouble, a lull
-## in which nothing attacks, then the nearest snake starts to shadow them.
-func _director(r: Runner) -> void:
-	if r.st != S.RUN: r.hush = 0.0; r.calm = 0.0; return
-	var p := -r.pos.z
-	if r.hush > 0:
-		r.hush -= DT
-		if r.hush <= 0: _stalk(r)
-		return
-	r.calm += DT
-	if r.calm > 11.0 and threats(r).is_empty() and hunter.st == 0 and (p > 40.0 and p < Course.LAVA - 45.0 or p > Course.ROCK + 12.0 and p < Course.SUMMIT - 60.0):
-		r.calm = 0.0; r.hush = rng.randf_range(4.2, 6.0); hunter.t = maxf(hunter.t, r.hush + 2.0); ev("hush", r.pos, r.id)
-
 ## Sends the nearest watching snake after the player. It comes from where it lay:
 ## no snake near, nothing comes.
 func _stalk(r: Runner) -> void:
@@ -892,7 +671,7 @@ func _snake(q: Pred) -> void:
 		2:
 			var r := q.target
 			q.energy -= DT
-			if r == null or r.st != S.RUN or q.energy <= 0 or r.pos.y < .3 and -r.pos.z > Course.SHORE - 1.0: _snake_quits(q, false); return
+			if r == null or r.st != S.RUN or q.energy <= 0 or r.pos.y < .3 and course.too_wet(-r.pos.z): _snake_quits(q, false); return
 			var to := r.pos - q.pos; to.y = 0
 			var l := to.length()
 			if l > Tune.SNAKE_LOSES_AT: _snake_quits(q, false); return
@@ -962,21 +741,13 @@ func _snake(q: Pred) -> void:
 
 func _slide(q: Pred) -> void:
 	q.pos += q.vel * DT
-	for k: Course.Rock in course.rocks_near(-q.pos.z, q.pos.x):
+	for k: Ground.Rock in course.rocks_near(-q.pos.z, q.pos.x):
 		var d := Vector2(q.pos.x - k.pos.x, q.pos.z - k.pos.z); var l := d.length() + .001
 		if l < k.r * .9: q.pos.x = k.pos.x + d.x / l * k.r * .9; q.pos.z = k.pos.z + d.y / l * k.r * .9
 	q.pos = course.fence(q.pos); q.pos.y = course.height(q.pos.x, q.pos.z)
 
 ## Can this bird make the runner out? Noise carries, rocks and slabs hide.
 func _hawk_sees(q: Pred, r: Runner) -> bool: return not r.hidden() and not course.in_cover(r.pos) and course.sight(q.pos, r.pos + Vector3(0, .3, 0))
-
-## A ring to patrol: a fixed circle, mostly over open sand, ahead of the pack.
-func _ring(q: Pred, p: float) -> void:
-	p = clampf(p, 24.0, Course.SUMMIT - 10.0)
-	if p > Course.LAVA - 12.0 and p < Course.ROCK + 18.0: p = Course.LAVA - 14.0 - rng.randf() * 60.0 if _pack < Course.LAVA - 40.0 else Course.ROCK + rng.randf_range(20.0, 80.0)
-	var u := rng.randf(); var k := Tune.SIDE_FROM; var H := Course.half(p) - 10.0
-	var x := rng.randf_range(-1.0, -k) if u < Tune.HAWK_LEFT_SHARE else rng.randf_range(-k, k) if u < Tune.HAWK_LEFT_SHARE + Tune.HAWK_MID_SHARE else rng.randf_range(k, 1.0)
-	q.home = Vector3(x * H, course.height(x * H, -p), -p)
 
 func _on_ring(q: Pred) -> Vector3: return q.home + Vector3(cos(q.phase) * Tune.HAWK_RING, Tune.HAWK_HEIGHT, sin(q.phase) * Tune.HAWK_RING)
 
@@ -990,7 +761,7 @@ func _hawk(q: Pred) -> void:
 	match q.st:
 		0:
 			q.phase += DT * Tune.HAWK_PATROL_SPEED / Tune.HAWK_RING * q.face
-			if -q.home.z < _pack - 38.0 and (tick + q.id) % 30 == 0: _ring(q, _pack + rng.randf_range(12.0, 110.0))
+			if _hawk_strays(q) and (tick + q.id) % 30 == 0: _ring(q, _pack + rng.randf_range(12.0, 110.0))
 			var goal := _on_ring(q); _fly(q, goal, clampf(goal.distance_to(q.pos) * 1.6, 4.0, 19.0), 4.0)
 			if q.t > 0 or time < 3.6 or (tick + q.id) % 6: return
 			# Pressure follows the size of the pack: a frenzy early, picking off stragglers late
@@ -1022,7 +793,7 @@ func _hawk(q: Pred) -> void:
 				if catchable(r) and Vector2(r.pos.x - q.pos.x, r.pos.z - q.pos.z).length() < 1.05 and absf(r.pos.y - q.pos.y) < 1.8 and not r.under:
 					_take(q, r)
 				else:
-					if -q.pos.z < Course.LAVA or -q.pos.z > Course.ROCK: blast(q.pos, 0.0, 2.6, .10, K.HAWK, .55)
+					if course.firm(-q.pos.z): blast(q.pos, 0.0, 2.6, .10, K.HAWK, .55)
 					if r.leap > 0: ev("near", r.pos, r.id, K.HAWK)
 					q.st = 3; q.t = 2.0
 		3:  # climb away
@@ -1052,16 +823,7 @@ func _fly(q: Pred, goal: Vector3, spd: float, k: float) -> void:
 	_face(q, q.vel, 5)
 
 var _pack := 0.0             # how far the middle of the pack has got
-var _climbers := 0
-
-## How many are usually left when the pack has got this far. Matches that run
-## ahead of or behind it get fewer or more hawks, so 5 to 10 make it.
-const PACE := [[0, 100], [95, 92], [215, 69], [330, 54], [415, 42], [500, 30], [585, 19], [660, 10], [716, 6]]
-func _pressure() -> float:
-	var p := _pack; var e := 6.0
-	for i in PACE.size() - 1:
-		if p < PACE[i + 1][0]: e = remap(maxf(p, 0), PACE[i][0], PACE[i + 1][0], PACE[i][1], PACE[i + 1][1]); break
-	return clampf(1.0 + (alive - e) / e * 3.5, .15, 3.0)
+var _climbers := 0           # on the beach's last climb, where the boulders are
 
 func _hawk_pick(q: Pred) -> Runner:
 	var best: Runner = null; var bs := 1.0
@@ -1080,7 +842,7 @@ func _swim_to(q: Pred, goal: Vector3, spd: float, turn: float, crest := .22) -> 
 	q.pos += q.vel * DT
 	var g := course.height(q.pos.x, q.pos.z) + .55
 	if q.pos.y < g: q.pos.y = g
-	var top := Course.water(q.pos.x, q.pos.z, time) - crest
+	var top := course.sea(q.pos.x, q.pos.z, time) - crest
 	if q.pos.y > top: q.pos.y = top
 	if g > -.5: q.pos += (q.home - q.pos).normalized() * 9.0 * DT
 
@@ -1114,7 +876,7 @@ func _shark(q: Pred) -> void:
 			if r.st != S.SWIM: q.st = 0; q.t = 1.8; q.target = null; return
 			var a := minf(q.t * 1.5, 1.3) * q.phase       # never works round behind you
 			var goal := r.pos + Vector3(sin(a) * 7.5, 0, -cos(a) * 6.0 - 2.0) + r.vel * .5
-			goal.y = Course.water(q.pos.x, q.pos.z, time)
+			goal.y = course.sea(q.pos.x, q.pos.z, time)
 			_swim_to(q, goal, 9.0, 4.5, .30)
 			if q.t <= 0:
 				q.st = 5; q.t = Tune.SHARK_UNDER; q.home.y = -2.4; q.aim = Vector3(-4.0 * signf(q.pos.x - r.pos.x + .01), 0, -6.0); ev("beneath", q.pos, r.id)
@@ -1138,7 +900,7 @@ func _shark(q: Pred) -> void:
 func _thrash(q: Pred) -> void:
 	if q.t <= 0 or q.target == null: q.st = 0; q.t = 5.0; q.target = null; return
 	q.yaw += sin(time * 15.0) * .16
-	q.pos.y = lerpf(q.pos.y, Course.water(q.pos.x, q.pos.z, time) - .75 + sin(time * 6.0) * .35, .1)
+	q.pos.y = lerpf(q.pos.y, course.sea(q.pos.x, q.pos.z, time) - .75 + sin(time * 6.0) * .35, .1)
 	q.aim = q.pos + Vector3(-sin(q.yaw), .02, -cos(q.yaw)) * (2.35 if q.kind == K.SHARK else 1.7)
 	if q.target.held_by == q: q.target.pos = q.aim
 
@@ -1177,7 +939,7 @@ func _sealion(q: Pred) -> void:
 		5:
 			var r := q.target
 			if r.st != S.SWIM: q.st = 0; q.t = 2.0; q.target = null; return
-			var top := Course.water(q.pos.x, q.pos.z, time); var a := q.t * 7.0      # porpoising up ahead of you, where you can see it
+			var top := course.sea(q.pos.x, q.pos.z, time); var a := q.t * 7.0      # porpoising up ahead of you, where you can see it
 			var W := r.pos + r.vel * .4 + Vector3(signf(q.pos.x - r.pos.x) * 3.0, 0, -Tune.SEALION_SHOWS_AHEAD); W.y = top - .2 + sin(a) * .5
 			_swim_to(q, W, r.vel.length() + Tune.SEALION_KEEPS_UP, 6.0, -.35)
 			if q.t <= 0: q.st = 1; q.t = 3.6

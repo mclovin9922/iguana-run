@@ -34,7 +34,7 @@ func think(sim: MatchSim, animal: RefCounted) -> void:
 		if prey == null or q.st != 2 and rng.randf() < .12: prey = _pick(sim, q, style == 2)
 		if prey:
 			var at := _lead(q, b, prey); turn = _toward(q, at) + off.x * 3.0
-	if prey == null: i.move.x = _toward(q, Vector3(0, 0, -clampf(sim._pack, 20, Course.FINISH))); return
+	if prey == null: i.move.x = _toward(q, sim.goal.crowd(sim)); return
 	i.move.x = clampf(turn, -1, 1)
 	var at := _lead(q, b, prey); var flat := Vector2(at.x - q.pos.x, at.z - q.pos.z).length(); var down := atan2(q.pos.y - at.y, flat) + off.y
 	if q.st == 2:

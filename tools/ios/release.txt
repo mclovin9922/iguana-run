@@ -1,1 +1,1 @@
-0.1.0 first private build
+0.1.0 first private build, sent to TestFlight

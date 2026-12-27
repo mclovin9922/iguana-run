@@ -11,7 +11,7 @@ permissions:
 concurrency: testflight
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable

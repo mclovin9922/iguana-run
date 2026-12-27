@@ -8,24 +8,44 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: testflight
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15-intel      # the Apple-chip Macs (macos-15, macos-26) and macos-26-intel often have none to spare
+    # GitHub often has no Mac of one kind to spare, so ask for every kind: the first to turn up
+    # does the work and the others go home. The ones that never come leave the run marked failed.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+    name: build (${{ matrix.mac }})
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     env:
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
     steps:
+      - name: Is another Mac already on it?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ME: build (${{ matrix.mac }})
+        run: |
+          sleep 5
+          F=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq '[.jobs[]|select((.runner_name//"")!="" and (.status=="in_progress" or .conclusion=="success"))]|sort_by(.started_at,.id)|.[0].name')
+          echo "first: $F, me: $ME"
+          if [ "$F" = "$ME" ]; then echo "MINE=1" >> "$GITHUB_ENV"; fi
       - name: Pick Xcode 26        # Apple takes nothing older
+        if: env.MINE == '1'
         run: |
           X=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1); echo "$X"; test -n "$X"
           echo "DEVELOPER_DIR=$X/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.MINE == '1'
         with:
           persist-credentials: false
       - name: Check the Apple keys
+        if: env.MINE == '1'
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.APPLE_KEY_ID }}
@@ -36,6 +56,7 @@ jobs:
           bash tools/ios/key.sh "$RUNNER_TEMP/apple.p8"
           . "$RUNNER_TEMP/apple.p8.ids"; python3 tools/ios/app.py "$RUNNER_TEMP/apple.p8" "$KEY_ID" "$ISSUER"
       - name: Get Godot
+        if: env.MINE == '1'
         run: |
           mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
           Z="Godot_v4.8-stable_macos.$(uname -m).zip"; curl -fsSLO --retry 4 "$GODOT/$Z"
@@ -47,10 +68,12 @@ jobs:
           rm Godot_v4.8-stable_export_templates.tpz
           echo "GD=$(ls -d "$PWD"/*.app)/Contents/MacOS/Godot" >> "$GITHUB_ENV"
       - name: Build the share sheet
+        if: env.MINE == '1'
         run: |
           xcrun --sdk iphoneos clang++ -arch arm64 -miphoneos-version-min=15.0 -fobjc-arc -O2 -Wno-deprecated-declarations -c tools/ios/share/share.mm -o "$RUNNER_TEMP/share.o"
           xcrun --sdk iphoneos libtool -static -o ios/plugins/share/IguanaShare.a "$RUNNER_TEMP/share.o"
       - name: Make the Xcode project
+        if: env.MINE == '1'
         run: |
           [ ! -f "$RUNNER_TEMP/apple.p8.ids" ] || . "$RUNNER_TEMP/apple.p8.ids"
           V=$(cut -d' ' -f1 tools/ios/release.txt)
@@ -62,6 +85,7 @@ jobs:
           test -s build/ios/IguanaRun.pck
           grep -q IguanaShare build/ios/IguanaRun.xcodeproj/project.pbxproj
       - name: Compile
+        if: env.MINE == '1'
         run: |
           xcodebuild -version
           # xcodebuild sometimes hangs: give it a few minutes, then one more go
@@ -72,6 +96,7 @@ jobs:
           go || { tail -40 build/xcode.log; echo "::warning::First compile did not finish, trying again"; killall -9 XCBBuildService ibtoold actool 2>/dev/null || true; rm -rf build/IguanaRun.xcarchive; go || { tail -60 build/xcode.log; exit 1; }; }
           du -sh build/IguanaRun.xcarchive/Products/Applications/*.app
       - name: Sign and send to TestFlight
+        if: env.MINE == '1'
         run: |
           P="$RUNNER_TEMP/apple.p8"; [ -f "$P" ] || exit 0; . "$P.ids"; D="$HOME/.appstoreconnect/private_keys"; mkdir -p "$D"
           trap 'rm -f "$P" "$P.ids" "$D"/AuthKey_*' EXIT

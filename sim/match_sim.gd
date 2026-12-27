@@ -22,7 +22,10 @@ class Inp:
 class Runner:
 	var id := 0
 	var name := ""
-	var bot := true
+	var driver: Driver = Driver.lizard      # who is in control; nobody here for a person
+	var bot: bool:
+		get: return driver != null
+		set(v): driver = Driver.lizard if v else null
 	var st: int = S.NEST
 	var pos := Vector3.ZERO
 	var prev := Vector3.ZERO
@@ -82,6 +85,9 @@ class Runner:
 	var bsprint := false
 	var bleap := false
 	var bdive := false
+	var fear := 0.0            # seconds left of having noticed a hawk somebody is flying
+	var fear_do := 0           # what it is doing about it: 0 undecided, 1 digging in, 2 making for cover, 3 bolting
+	var fear_at := Vector3.ZERO
 	var seen: Dictionary = {}
 	var hunted := PackedInt32Array([0, 0, 0, 0, 0])   # predators of each kind on us
 	var mark := 0.0            # best progress so far, for noticing we are stuck
@@ -102,6 +108,9 @@ class Pred:
 	var home := Vector3.ZERO
 	var target: Runner = null
 	var aim := Vector3.ZERO
+	var driver: Driver = null  # who is flying or swimming it, if it has a body to be driven
+	var body: PredBody = null
+	var input := Inp.new()
 	var energy := 0.0
 	var lost := 0.0
 	var phase := 0.0
@@ -149,6 +158,7 @@ var finished := 0
 var alive := SEATS
 var events: Array[Dictionary] = []   # drained by the view (or sent to clients)
 var over := false
+var limit: float = Tune.MATCH_SECONDS
 
 const NAMES := ["Rango","Basil","Pebble","Dart","Mango","Ziggy","Olive","Kelp","Turbo","Pickle","Spike","Lava","Domino","Tank","Nacho","Saffron","Juno","Bandit","Clover","Rocket","Moss","Echo","Tiko","Gizmo","Salsa","Onyx","Reef","Biscuit","Cricket","Flint","Koa","Pippin","Sable","Tango","Umber","Vesper","Waffles","Yuzu","Zephyr","Coco","Dune","Ember","Fern","Ginger","Havoc","Indigo","Jinx","Kiwi","Lucky","Marble","Nori","Otis"]
 
@@ -204,6 +214,20 @@ func _spawn_preds() -> void:
 		s.home = Vector3(rng.randf_range(-.64, .64) * Course.half(p), -1.6, -p); s.pos = s.home; s.phase = rng.randf() * TAU
 	for q in preds: q.prev = q.pos
 
+## The same beach with one hawk on it, and somebody flying that. With no driver it
+## waits for its input to be filled in.
+func fly_hawk(driver: Driver = null) -> Pred:
+	var keep: Array[Pred] = []; var h: Pred = null
+	for q in preds:
+		if q.kind == K.HAWK:
+			if h: continue
+			h = q
+		q.id = keep.size(); keep.append(q)
+	preds = keep; limit = Tune.BIRD_ROUND
+	h.body = HawkBody.new(); h.driver = driver; h.st = 0; h.t = 0.0; h.yaw = 0.0; h.pyaw = 0.0
+	h.pos = Vector3(0, HawkBody.floor_at(self, 0, 12) + Tune.BIRD_STARTS_AT, 12); h.prev = h.pos; h.home = h.pos
+	return h
+
 func _pred(kind: int) -> Pred:
 	var q := Pred.new(); q.id = preds.size(); q.kind = kind; preds.append(q); return q
 
@@ -218,7 +242,7 @@ func step() -> void:
 		if r.st == S.DONE and time - r.time < 1.6:
 			r.vel *= .955; r.pos += r.vel * DT; r.pos.y = course.height(r.pos.x, r.pos.z)
 		if r.st == S.DEAD or r.st == S.DONE: continue
-		if r.bot: _brain(r)
+		if r.driver: r.driver.think(self, r)
 		_move(r)
 		r.input.leap = false; r.input.mash = false; r.input.roll = false
 	_separate()
@@ -233,6 +257,9 @@ func step() -> void:
 		if q.target and q.st in [1, 2, 3, 5, 6]: q.target.hunted[q.kind] += 1
 	for q in preds:
 		q.prev = q.pos; q.pyaw = q.yaw; q.t -= DT
+		if q.body:
+			if q.driver: q.driver.think(self, q)
+			q.body.move(self, q); continue
 		match q.kind:
 			K.SNAKE: _snake(q)
 			K.HAWK: _hawk(q)
@@ -244,7 +271,7 @@ func step() -> void:
 	if herd: herd.step(self)
 	if not over and alive - finished <= 0:
 		over = true; ev("over", Vector3.ZERO)
-	elif time > Tune.MATCH_SECONDS and not over:
+	elif time > limit and not over:
 		over = true; ev("over", Vector3.ZERO)
 
 static func dir_yaw(x: float, z: float) -> float: return atan2(-x, -z)
@@ -416,7 +443,7 @@ func _held(r: Runner) -> void:
 		q.target = null; q.st = 9; q.t = 3.0
 		if r.grabs > 1 and r.tail: r.tail = false; ev("tail", r.pos, r.id, q.id)
 		ev("escape", r.pos, r.id, kind)
-	elif r.held_t > Tune.GRIP_SECONDS[kind] * (Tune.FIRST_EVER_TIME if first else 1.0):
+	elif q.body == null and r.held_t > Tune.GRIP_SECONDS[kind] * (Tune.FIRST_EVER_TIME if first else 1.0):
 		kill(r, kind)
 
 func kill(r: Runner, kind: int) -> void:
@@ -751,6 +778,33 @@ func _think(r: Runner) -> void:
 	r.back -= DT * 6.0
 	r.want = w.normalized() if r.back <= 0 else Vector2(r.back_x, -.5).normalized()
 	if absf(r.pos.x) > rim + 2.0 and r.want.x * r.pos.x > 0: r.want.x *= -.5
+	if r.fear > 0 and r.st == S.RUN and r.hunted[K.SNAKE] == 0: _hides(r)
+
+## It has seen a hawk that somebody is flying: get under, get to a rock, or bolt.
+func _hides(r: Runner) -> void:
+	var q: Pred = null
+	for o in preds: if o.kind == K.HAWK and o.body: q = o
+	if q == null: return
+	var near := q.pos.distance_to(r.pos); var sandy := course.sandy(r.pos.x, r.pos.z)
+	if r.fear_do == 0:
+		r.fear_do = 3; var bd := Tune.FEAR_COVER_WITHIN
+		if rng.randf() < Tune.FEAR_DIGS * (.4 + r.skill) and sandy: r.fear_do = 1; r.bdig = rng.randf_range(Tune.BOT_DIG_MIN, Tune.BOT_DIG_MAX)
+		else:
+			for k in course.rocks:
+				if not k.cover or absf(k.pos.z - r.pos.z) > bd: continue
+				var d := Vector2(k.pos.x - r.pos.x, k.pos.z - r.pos.z).length() - k.r
+				if d < bd: bd = d; r.fear_at = k.pos; r.fear_do = 2
+	if q.st == 2 and near < 11.0: _bot_rolls(r)
+	match r.fear_do:
+		2:
+			r.mark_t = time; r.back = 0.0
+			if course.in_cover(r.pos): r.want = Vector2.ZERO; r.bsprint = false; return      # pressed up against it until the bird has gone
+			r.want = Vector2(r.fear_at.x - r.pos.x, r.pos.z - r.fear_at.z).normalized(); r.bsprint = true
+		3:
+			r.bsprint = true
+			if q.st == 2 and near < Tune.FEAR_JINKS_AT:
+				var side := signf(sin(time * 2.4 + r.id * 1.7)); r.want = (r.want + Vector2(side * 1.3, 0)).normalized()
+				if near < Tune.FEAR_JINKS_AT * .5 and rng.randf() < r.skill * .6: r.bleap = true
 
 ## Now and then a hunted bot goes for its neighbour.
 func _bot_rolls(r: Runner) -> void:

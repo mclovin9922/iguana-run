@@ -55,6 +55,15 @@ Rocks give cover from hawks.
 Without them it only checks that the app compiles. Shader colours are painted in sRGB and must end in `to_light()`
 (`shaders/gamma.gdshaderinc`), or the phone shows them too bright.
 
+## Flying the hawk
+Pick HAWK on the title screen. The stick turns; hold the lower button to dive and let go to pull up; hold the upper one to flap; drag on the right to look, or hold the U-turn to look behind. Keyboard: A/D, Space, Shift, Q. Grab a lizard in a dive, then climb until it is finished. Diving into the sand costs two seconds on the ground.
+
+- `sim/driver.gd` is who controls an animal: it only fills in an `input`. No driver means a person does.
+- `sim/pred_body.gd` is what a driven predator can do; `sim/hawk_body.gd` is the first. A predator without a body runs its old routine in `match_sim.gd`, so lizard mode is untouched.
+- `sim/hawk_bot.gd` flies a hawk with the same controls a person has.
+- `tests/hawk.gd` flies whole rounds three ways (blind, clumsy, careful). `tests/same.gd` prints fingerprints of lizard matches: they must not change unless lizard mode is meant to.
+- Everything to tune starts with `BIRD_` or `FEAR_` in `sim/tune.gd`.
+
 ## Credits
 
 Models from Sketchfab, CC BY unless marked CC0, all modified (resculpted, decimated, retinted, rebaked). Each licence was

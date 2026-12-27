@@ -58,6 +58,15 @@ func safe() -> Rect2:
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
 	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0]}
+func wings() -> Dictionary:
+	var c := safe().end; return {fold = [c + Vector2(-90, -98), 74.0], flap = [c + Vector2(-86, -252), 58.0], back = [c + Vector2(-60, -374), 42.0]}
+## For now: which one to be. The real main screen comes later.
+func sides() -> Array:
+	var b := cta(); var w := (b.size.x - 12) / 2; return [Rect2(b.position - Vector2(0, 82), Vector2(w, 64)), Rect2(b.position + Vector2(w + 12, -82), Vector2(w, 64))]
+func _pick_side(p: Vector2) -> bool:
+	for k in 2:
+		if sides()[k].has_point(p): Save.hawk = k == 1; Save.store(); return true
+	return false
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
@@ -96,10 +105,17 @@ func _down(i: int, p: Vector2) -> void:
 			if credits: credits = false; main.since = 0
 			elif credit_box().has_point(p): credits = true
 			elif gore_box().has_point(p): Save.gore = not Save.gore; Save.store(); main.since = 0
+			elif _pick_side(p): main.since = 0
 			elif main.since > .3: main.play()
-		main.G.DEAD, main.G.WON:
+		main.G.DEAD, main.G.WON, main.G.FED:
+			if main.since > READY and _pick_side(p): return
 			if main.since > READY and cta().grow(60).has_point(p): main.play()
 		main.G.DIG: taps += 1
+		main.G.PLAY when main.bird:
+			var b := wings()
+			for k in b: if p.distance_to(b[k][0]) < b[k][1] * 1.22: held[i] = k; return
+			if p.x < size().x * .5 and stick_id < 0: stick_id = i; stick_o = p; stick = Vector2.ZERO
+			elif p.x >= size().x * .5 and look_id < 0: look_id = i; look_p = p
 		main.G.PLAY:
 			if main.me.st == MatchSim.S.HELD: taps += 1; return
 			var b := buttons()
@@ -125,6 +141,16 @@ static func straighten(v: Vector2) -> Vector2:
 
 var look := 0.0            # sideways push on the stick, to look about from under the sand
 var gap := 0.0             # how far shut the sand is over your eyes
+
+## The same for a hawk: the stick turns it, and tips a dive steeper or shallower.
+func fly(i: MatchSim.Inp) -> void:
+	var v := Vector2(stick.x, -stick.y)
+	var kx := float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT))
+	var ky := float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+	if kx or ky: v = Vector2(kx, ky)
+	var x := maxf(absf(v.x) - .10, 0.0) / .90; i.move = Vector2(signf(v.x) * pow(x, 1.35), clampf(v.y, -1, 1) if absf(v.y) > .2 else 0.0)
+	i.dive = down("fold") or Input.is_key_pressed(KEY_SPACE); i.sprint = down("flap") or Input.is_key_pressed(KEY_SHIFT)
+	main.rig.looking = look_id >= 0; main.rig.behind = down("back") or Input.is_key_pressed(KEY_Q); taps = 0; leap = false
 
 ## Writes this frame's controls into the simulation's input.
 func feed(i: MatchSim.Inp, yaw: float) -> void:
@@ -192,7 +218,9 @@ func paint(c: Control) -> void:
 		main.G.MENU: _title(c, s, r)
 		main.G.DIG:
 			_finger(c, Vector2(s.x / 2, s.y * (.80 if not tall() else .76)))
+		main.G.PLAY when main.bird: _fly(c, s, r)
 		main.G.PLAY: _play(c, s, r)
+		main.G.FED: _fed(c, s, r)
 		_: _end(c, s, r)
 
 var credits := false
@@ -220,23 +248,50 @@ func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	var y := r.position.y + (150 if not tall() else 210)
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
 	txt(c, med, "A whole beach hatches. A handful reach the summit.", Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
-	_button(c, "HATCH", cta())
+	_sides(c); _button(c, "HUNT" if Save.hawk else "HATCH", cta())
 
 func _button(c: Control, s: String, b: Rect2) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = HOT; sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
 	var w := big.get_string_size(s, 0, -1, 46).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, 16), s, 0, -1, 46, Color(.10, .03, .01))
 
-func _play(c: Control, s: Vector2, r: Rect2) -> void:
-	var me: MatchSim.Runner = main.me; var sim: MatchSim = main.sim
-	var L := r.position
+func _sides(c: Control) -> void:
+	for k in 2:
+		var b: Rect2 = sides()[k]; var on: bool = Save.hawk == (k == 1); var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .34); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
+		var t: String = ["LIZARD", "HAWK"][k]; var w := big.get_string_size(t, 0, -1, 32).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, 11), t, 0, -1, 32, Color(.10, .05, .02) if on else Color(INK, .8))
+
+## Flying: a stick, a dive, a wingbeat and a look behind. No words, no numbers.
+func _fly(c: Control, s: Vector2, r: Rect2) -> void:
+	_strip(c, s, r.position, null, -main.bird.pos.z)
+	var q: MatchSim.Pred = main.bird; var b := wings(); var home := stick_o if stick_id >= 0 else stick_home()
+	c.draw_circle(home, 62, Color(0, 0, 0, .10)); c.draw_arc(home, 62, 0, TAU, 64, Color(INK, .28), 1.5, true); c.draw_circle(home + stick * 46, 24, Color(INK, .60 if stick_id >= 0 else .28))
+	var climb: bool = q.st == 4 and q.target and q.target.st == MatchSim.S.HELD; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
+	for k in ["fold", "flap"]:
+		var p: Vector2 = b[k][0]; var R: float = b[k][1]; var on: bool = down(k) or (main.bird.input.dive if k == "fold" else main.bird.input.sprint); var ink := Color(INK, .95 if on else .75)
+		c.draw_circle(p, R, Color(HOT, .34 + .2 * pulse) if climb and k == "flap" else Color(1, .97, .9, .22) if on else Color(0, 0, 0, .16)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8 if climb and k == "flap" else .22), 1.5, true)
+		var w := R * .52; var up := -1.0 if k == "flap" else 1.0      # wings lifted over an arrow up, or swept back over an arrow down
+		c.draw_polyline(PackedVector2Array([p + Vector2(-w, -w * .15 * up), p + Vector2(-w * .5, -w * .62), p + Vector2(0, -w * .12), p + Vector2(w * .5, -w * .62), p + Vector2(w, -w * .15 * up)]), ink, 5, true)
+		var t := p + Vector2(0, w * .50); c.draw_colored_polygon(PackedVector2Array([t + Vector2(0, 15 * up), t + Vector2(-15, -8 * up), t + Vector2(15, -8 * up)]), ink)
+	_back_icon(c, b.back, down("back"))
+
+func _fed(c: Control, s: Vector2, r: Rect2) -> void:
+	var n: int = main.bird.body.eaten; var k := clampf(main.since * 5.0, 0, 1); var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200); var top: bool = n > main.most_was
+	txt(c, big, "%d EATEN" % n, Vector2(x, y), 104, Color(INK, k), al)
+	txt(c, med, "new best" if top else "best %d" % main.most_was, Vector2(x, y + 66), 42, Color(Color(1, .82, .48) if top else INK, k), al)
+	if main.since > READY: _sides(c); _button(c, "HUNT AGAIN" if Save.hawk else "HATCH", cta())
+
+func _strip(c: Control, s: Vector2, L: Vector2, me: MatchSim.Runner, at: float) -> void:
 	# Course strip: every runner as a tick between nest and rock
 	var bw := minf(s.x * (.40 if not tall() else .86), 480.0); var bx := (s.x - bw) / 2; var by := L.y + 22.0
 	c.draw_line(Vector2(bx, by), Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Color(1, .92, .76, .55), 3); c.draw_line(Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Color(.42, .80, .82, .6), 3)
-	for o in sim.runners:
+	for o in main.sim.runners:
 		if o.st == MatchSim.S.DEAD or o == me: continue
 		var u := clampf(-o.pos.z / Course.FINISH, 0, 1); c.draw_line(Vector2(bx + bw * u, by - 5), Vector2(bx + bw * u, by + 5), Color(1, 1, 1, .34), 1.2)
-	var mu := clampf(-me.pos.z / Course.FINISH, 0, 1); c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
+	var mu := clampf(at / Course.FINISH, 0, 1); c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
 	c.draw_line(Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Vector2(bx + bw, by), Color(.62, .86, .44, .8), 3)
+
+func _play(c: Control, s: Vector2, r: Rect2) -> void:
+	var me: MatchSim.Runner = main.me; var L := r.position
+	_strip(c, s, L, me, -me.pos.z)
 	if me.st == MatchSim.S.HELD:      # the lizard shows how the fight is going; only a first-timer gets the finger
 		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62) if not tall() else Vector2(s.x / 2, s.y * .80))
 		return
@@ -320,4 +375,4 @@ func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var top: bool = main.far > main.was_best
 	txt(c, med, "%d m" % int(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
 	txt(c, med, "new best" if top else "best %d m" % int(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
-	if main.since > READY: _button(c, "HATCH AGAIN", cta())
+	if main.since > READY: _sides(c); _button(c, "HUNT" if Save.hawk else "HATCH AGAIN", cta())

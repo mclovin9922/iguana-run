@@ -13,9 +13,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26-intel      # or macos-26, when GitHub has Apple-chip Macs to spare
+    runs-on: macos-15      # the biggest pool. macos-26-intel and macos-26 often have no Mac to spare
     timeout-minutes: 60
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer      # Apple takes nothing older than 26
       GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

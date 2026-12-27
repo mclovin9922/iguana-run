@@ -94,7 +94,7 @@ func _shade() -> Texture2D:
 				b[y * W + x] = maxi(b[y * W + x], int(255 * smoothstep(1.12, .8, d) * (1.0 - u * .25)))
 	_shade_tex = ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_L8, b)); return _shade_tex
 
-const to_sun := Vector3(0.40923, 0.35837, -0.83907)
+const to_sun := Course.TO_SUN
 func _light() -> void:
 	env = Environment.new()
 	_sky_mat = PanoramaSkyMaterial.new(); _sky_mat.panorama = load(E + "sky.hdr")

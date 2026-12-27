@@ -3,7 +3,7 @@ extends Node3D
 
 const MAP_SEED := 11
 const LEN := 1.95      # iguana length in world units
-enum G { MENU, DIG, PLAY, DEAD, WON }
+enum G { MENU, DIG, PLAY, DEAD, WON, FED }
 
 var course: Course
 var sim: MatchSim
@@ -20,6 +20,10 @@ var g: int = G.MENU
 var acc := 0.0
 var me: MatchSim.Runner
 var watch: MatchSim.Runner
+var bird: MatchSim.Pred       # the hawk you are flying, when it is not a lizard you are
+var lean := 0.0               # how far over it is in a turn
+var beat := 0.0
+var most_was := 0
 var cam_yaw := 0.0
 var side_yaw := 0.0          # where the camera swings to when a snake has you
 var cam_pos := Vector3(0, 6, 8)
@@ -122,11 +126,12 @@ func _menu() -> void:
 	# Drop the title screen straight into a running stampede
 	for i in 30 * 9: sim.step()
 	_bodies(); snd.score("menu")
-	sim.events.clear(); me = null; watch = null; cam_pos = Vector3(0, 5, -20)
+	sim.events.clear(); me = null; watch = null; bird = null; cam_pos = Vector3(0, 5, -20)
 
 var again := false            # not the first run since opening the app: half dug out already
 func play() -> void:
-	snd.start(); Input.vibrate_handheld(20)
+	snd.start(); Input.vibrate_handheld(20); bird = null
+	if Save.hawk: _hunt(); return
 	sim = MatchSim.new(randi(), 1, course); me = sim.runners[0]; watch = me; sim.herd = Herd.new(me, sim, _herd_n()); rig.reset(); inset.stop(); _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
 	far = 0; was_best = Save.best; me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear()
 	if again: me.dig = .5
@@ -134,10 +139,17 @@ func play() -> void:
 	stride.fill(0); g = G.DIG; since = 0; cam_yaw = 0; acc = 0; hud.reset()
 	cam_pos = me.pos + Vector3(0, .7, 1.8)
 
+## The same beach, from above.
+func _hunt(driver: Driver = null) -> void:
+	sim = MatchSim.new(randi(), 0, course); bird = sim.fly_hawk(driver); me = null; watch = null; rig.reset(); inset.stop(); _bodies(); snd.score("chase"); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; shade = 0; hushed = 0; dread = 0
+	world.relief.holes.clear(); world.tracks.wipe(); locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); stride.fill(0); fresh = false; lean = 0; beat = 0; most_was = Save.most
+	g = G.PLAY; since = 0; acc = 0; hud.reset(); cam_pos = bird.pos + Vector3(0, 2, 5)
+
 func _process(dt: float) -> void:
 	if sim == null: return
 	dt = minf(dt, .1); since += dt; gt += dt; shake = maxf(0, shake - dt * 2.2)
 	if me and g != G.MENU: hud.feed(me.input, rig.steer)
+	if bird and g == G.PLAY: hud.fly(bird.input)
 	acc += dt; var n := 0
 	while acc >= MatchSim.DT and n < 4:
 		sim.step(); acc -= MatchSim.DT; n += 1; _events()
@@ -240,7 +252,7 @@ func _auto(dt: float) -> void:
 func _events() -> void:
 	for e in sim.events:
 		var p: Vector3 = e.pos; var mine: bool = me != null and e.who == me.id; var d := p.distance_to(cam_pos)
-		if d > 75 and not mine and e.t != "death": continue
+		if d > 75 and not mine and not e.t in ["death", "over"]: continue
 		match e.t:
 			"dig":
 				if mine: hud.kick(); snd.at("scratch", cam_pos, 2); Input.vibrate_handheld(12)
@@ -269,6 +281,7 @@ func _events() -> void:
 			"grab":
 				snd.at("crunch", p, 4 if mine else -6); fx.burst(p + Vector3(0, .2, 0), 8, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
 				var by: MatchSim.Pred = sim.runners[e.who].held_by; var hawk: bool = e.x == MatchSim.K.HAWK
+				if hawk and bird: Input.vibrate_handheld(150); shake = maxf(shake, .7)
 				if hawk and d < 45 and talk < 1.5: snd.say("taken", by if by else sim.runners[e.who], e.who, 4.0); talk = 3.5
 				elif mine or d < 16 and talk < 1.5: snd.say("caught", sim.runners[e.who], e.who, 3.0); talk = 3.0
 				if mine: side_yaw = cam_yaw + (1.25 if randf() < .5 else -1.25); shake = 1.0; Input.vibrate_handheld(200); if not Save.caught: Save.caught = true; Save.store()
@@ -293,8 +306,8 @@ func _events() -> void:
 				snd.at("whistle", p + Vector3(0, 6, 0), 5, randf_range(.94, 1.06))
 			"draw":
 				snd.at("draw", p if not mine else cam_pos + (p - cam_pos).limit_length(9.0), 10 if mine else 4)
-				if g == G.PLAY and (mine or sim.hunter.aim.distance_to(me.pos) < 12.0): Input.vibrate_handheld(90); glint_t = 1.0
-				if g == G.PLAY: talk = 2.6; if d < 130: snd.say("panic", _nearest(), e.who + 3, 0.0)
+				if g == G.PLAY and me and (mine or sim.hunter.aim.distance_to(me.pos) < 12.0): Input.vibrate_handheld(90); glint_t = 1.0
+				if g == G.PLAY: talk = 2.6; if d < 130: var near := _nearest(); if near: snd.say("panic", near, e.who + 3, 0.0)
 			"loose": snd.at("loose", cam_pos + (p - cam_pos).limit_length(12.0), 6)
 			"bump":
 				snd.at("thud", p, -5 if mine else -16, 1.6); fx.burst(p, 3, 1.4, Fx.SAND if p.y > .5 else Fx.FOAM)
@@ -307,7 +320,9 @@ func _events() -> void:
 			"vent": snd.at("vent", p, 2)
 			"charge":
 				if mine: snd.at("menace", _to(p), 6, 1.3); Input.vibrate_handheld(150)
-			"escape": fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5
+			"escape":
+				if bird and e.x == MatchSim.K.HAWK: buzz(MatchSim.K.HAWK)
+				fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5
 			"bite": snd.at("crunch", p, 5 if mine else -4); fx.splash(p, 14, 3.6); fx.blood(p, 7, 1.6); if d < 9: shake = maxf(shake, .7)
 			"bark":
 				snd.at("bark", p, 4 if mine else -8); snd.at("splash", p, 5 if mine else -6); fx.splash(p, 26 if d < 30 else 10, 5.0)
@@ -349,6 +364,14 @@ func _events() -> void:
 			"roll_ok": snd.at("whoosh", p, 5 if mine else -8, .8); if mine: Input.vibrate_handheld(60)
 			"roll_miss": snd.at("thud", p, 2 if mine else -14, .7); if mine: Input.vibrate_handheld(40)
 			"grab_extra": snd.at("crunch", p, 5); fx.burst(p, 14, 2.6); shake = maxf(shake, .8); snd.say("caught" if sim.runners[e.who].pos.y < p.y - 3.0 else "taken", sim.herd.all[e.x], e.x, 4.0); Input.vibrate_handheld(120)
+			"fold": snd.at("whoosh", p, 0, .8)
+			"crash":
+				fx.mortar(p, 1.0, Fx.SAND if -p.z < Course.LAVA else Fx.FOAM); fx.feathers(p); snd.at("thud", p, 6); snd.at("crunch", p, -4); shake = 1.2; Input.vibrate_handheld(260)
+			"eaten": snd.at("screech", p, 2); Input.vibrate_handheld(120)
+			"over":
+				if bird and g == G.PLAY:
+					g = G.FED; since = 0; hud.ended(); snd.at("win", cam_pos, 0); var n: int = bird.body.eaten; bird.input = MatchSim.Inp.new()
+					if n > Save.most: Save.most = n; Save.store()
 			"finish":
 				if mine:
 					g = G.WON; since = 0; far = Course.FINISH; _ended(); snd.at("win", cam_pos, 2); Input.vibrate_handheld(300); hud.ended()
@@ -395,6 +418,7 @@ func _pred(kind: int) -> MatchSim.Pred:
 func _nearest() -> Object:
 	var b: Object = me; var bd := 1e9
 	if sim.herd: for x in sim.herd.all: var d: float = x.pos.distance_squared_to(cam_pos); if d < bd and x.st == 0: bd = d; b = x
+	elif me == null: for r in sim.runners: var l: float = r.pos.distance_squared_to(cam_pos); if l < bd and r.st == MatchSim.S.RUN: bd = l; b = r
 	return b
 
 func _beds(_dt: float) -> void:
@@ -405,10 +429,13 @@ func _beds(_dt: float) -> void:
 	if me and play_:
 		for q in sim.threats(me): if sim.hunting(q) >= 2: lock = 1.0
 		if sim.hunter.st == 1 and sim.hunter.aim.distance_to(me.pos) < 12.0 or me.st == MatchSim.S.HELD: lock = 1.0
+	if bird and play_ and bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD: lock = 1.0      # will it hold?
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
 	# How spent you are, and nothing else
 	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
 	snd.mood(1.0 if play_ else .75, maxf(u, low), lock); snd.hunt(_hunters())
+	if bird:
+		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", .16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())); snd.bed("scurry", .4 * (1.0 - sea) * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
 	snd.bed("scurry", (.40 * (1.0 - sea) * (1.0 - hushed * .75)) if g != G.DIG else .05)
 
 ## The hunters worth hearing: any that want you first, then the nearest.
@@ -418,6 +445,9 @@ func _hunters() -> Array:
 	for q in sim.preds:
 		var d := q.pos.distance_to(cam_pos)
 		if d > Tune.HUNTER_HEARD or q.kind == MatchSim.K.EEL and q.st == 0: continue
+		if q.body:                             # your own wings, when they are working
+			if q.body.flapping: o.append([q.id, q.kind, 1, q.pos, false, -99.0])
+			continue
 		var s := sim.hunting(q); var you: bool = me != null and q.target == me and s > 0
 		if s == 0 and d > (24.0 if q.kind == MatchSim.K.HAWK else 13.0): continue
 		o.append([q.id, q.kind, s, _to(q.pos, 16.0) if you else q.pos, you, d - s * 8.0 - (60.0 if you else 0.0)])
@@ -442,6 +472,7 @@ var _sd := 0.0
 const STRIDE := .43            # cycles a metre: what keeps a planted foot planted
 const SINK := .022             # claws bite into the sand
 func _camera(al: float, dt: float) -> void:
+	if bird: rig.fly(bird, al, dt); return
 	rig.update(al, dt); inset.step(dt, me)
 	if rig.owner and Engine.get_process_frames() % 4 == 0: rig.fits = _in_view(rig.owner.pos, 1.02)
 
@@ -545,6 +576,7 @@ func _draw_all(al: float, dt: float) -> void:
 		match q.kind:
 			MatchSim.K.SNAKE:
 				if d < 75: _snake(q, bodies[q.id], P, yaw, v, d, sd)
+			MatchSim.K.HAWK when q.body: mk = _draw_bird(q, P, yaw, v, d, dt, mk)
 			MatchSim.K.HAWK:
 				var fr := wing(gt * 1.35 + q.id * .31, q.id, .92 if q.st == 0 else 0.0); var up := Vector3.UP; var bank := Vector3.ZERO
 				var pitch := clampf(-q.vel.y * .055, -.7, 1.0)
@@ -626,6 +658,33 @@ func _draw_all(al: float, dt: float) -> void:
 			if i % 25 == 0 and not _seen(C, 4.0): i += 24; continue
 			fish.set_instance_transform(shoal, Transform3D(along(-a + PI + sin(gt + i) * .15, Vector3.UP, .34), C + o + Vector3(0, sin(gt * 2 + i) * .1, 0))); shoal += 1
 	fish.visible_instance_count = shoal; fish_node.visible = shoal > 0
+
+## The hawk you fly, its shadow, where a dive is headed, and sand somebody has gone under.
+func _draw_bird(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, dt: float, mk: int) -> int:
+	var b: HawkBody = q.body; var hs := 2.25; var fr := 17.0; var tired := smoothstep(.45, 0.0, b.stamina)
+	lean = lerpf(lean, clampf(q.input.move.x, -1, 1) if q.st in [0, 2] and g == G.PLAY else 0.0, 1.0 - exp(-dt * 5.0))
+	beat += dt * (0.0 if not b.flapping else lerpf(2.7, 1.5, tired)); var pitch := clampf(-q.vel.y * .055, -.7, 1.0); var bank := Vector3(cos(yaw), 0, -sin(yaw)) * lean * .75
+	if q.st == 8: fr = 20.0 + fmod(gt * 11.0, 16.0) if fmod(gt, 1.1) < .55 else 17.0; pitch = .25 * sin(gt * 9.0); yaw += sin(gt * 5.0) * .25      # picking itself up
+	elif q.st == 4 and q.target:
+		hs = Grip.HAWK * _size(q.target.id); bank *= .3; fr = 19.0 + q.target.held_t / .12 if q.target.held_t < .12 else 20.0 + fmod((gt * lerpf(26.0, 15.0, tired)) if b.flapping else gt * 7.0, 16.0)
+	elif q.st == 2:
+		var h := P.y - HawkBody.floor_at(sim, P.x, P.z); fr = 18.0 + .98 * smoothstep(6.5, 1.5, h)
+	elif b.flapping: fr = fmod(beat, 1.0) * 16.0; bank += Vector3(sin(gt * 9.0), 0, 0) * .16 * tired      # ragged when it is nearly spent
+	hawks.put(Transform3D(along(yaw, (Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch) + bank).normalized(), hs), P), Color(fr, 0, 0, v), d)
+	if q.st != 8:
+		var A := HawkBody.shadow(sim, P); A.y += .24; var h := P.y - A.y; var n := course.normal(A.x, A.z) if -A.z < Course.LAVA else Vector3.UP
+		marks.set_instance_transform(mk, Transform3D(along(yaw, n, 2.6 + h * .03), A)); marks.set_instance_color(mk, Color(0, 0, 0, .85)); mk += 1
+	if q.st == 2:
+		var A := P; var f := q.vel.normalized()
+		for i in 44:
+			A += f; if A.y < HawkBody.floor_at(sim, A.x, A.z) + .25: break
+		A.y = HawkBody.floor_at(sim, A.x, A.z) + .26
+		marks.set_instance_transform(mk, Transform3D(along(yaw, course.normal(A.x, A.z) if -A.z < Course.LAVA else Vector3.UP, 1.3), A)); marks.set_instance_color(mk, Color(1.0 if b.lined else 0.0, 0, 0, .8 if b.lined else .5)); mk += 1
+	for r in sim.runners:                    # a small dark patch that stirs now and then
+		if not r.hidden() or mk > 40 or r.pos.distance_to(cam_pos) > Tune.BURIED_SHOWS_WITHIN: continue
+		var A := r.pos; A.y = course.height(A.x, A.z) + .2; marks.set_instance_transform(mk, Transform3D(along(r.yaw, course.normal(A.x, A.z), .62), A)); marks.set_instance_color(mk, Color(0, 0, 0, .42)); mk += 1
+		if randf() < dt * 1.6: fx.puff(A, Vector3(randf_range(-.5, .5), 1.1, randf_range(-.5, .5)), Fx.SAND, .35, .9, 1.0, 2.0, 0)
+	return mk
 
 ## Wingbeats, with glides in between that always start and end on a level wing.
 static func wing(beats: float, id: int, lazy: float) -> float:
@@ -794,6 +853,12 @@ func _demo() -> void:
 	if demo.shot == "warn": _demo_warn(); return
 	if demo.shot == "frame": _demo_frame(); return
 	if demo.shot == "hear": _demo_hear(); return
+	Save.hawk = false
+	if demo.shot == "hunt": _demo_hunt(); return
+	if demo.shot == "sides":
+		Save.hawk = demo.has("hawk"); _menu()
+		for i in 60: _process(1.0 / 30.0)
+		await _snap(0); get_tree().quit(); return
 	if demo.shot == "over": _demo_over(); return
 	if demo.shot == "attack": _demo_attack(); return
 	if demo.shot == "arrow": _demo_arrow(); return
@@ -908,6 +973,33 @@ func _demo_roll() -> void:
 				for q in sim.preds: if q.kind == kind: q.pos = me.pos + Vector3(0, .4 * kind, 0); q.prev = q.pos; q.target = me; sim._take(q, me); break
 			sim.step(); _events(); gt = sim.time; fx.t = sim.time; phys.step(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		await _snap(n); n += 1
+	get_tree().quit()
+
+## A hawk on autopilot through the real frame loop, with a picture of each thing that happens to it.
+## --shot=hunt --style=2 --seed=1 [--count: no pictures, just how well the camera did]
+func _demo_hunt() -> void:
+	Save.hawk = true; _hunt(HawkBot.new(int(demo.get("style", "2")), int(demo.get("seed", "1")))); var n := 0; var had := {}; var frames := 0; var seen := 0; var stuck := 0; var fast := 0.0; var snaps: bool = not demo.has("count"); var dives := 0; var aimed := 0
+	while g == G.PLAY and frames < 30 * int(demo.get("secs", "190")):
+		_process(1.0 / 30.0); frames += 1; var b: HawkBody = bird.body; var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z)
+		seen += int(_in_view(bird.pos)); stuck += int(rig.solid(cam.position)); fast = maxf(fast, b.speed)
+		if demo.has("where") and (not _in_view(bird.pos) or rig.solid(cam.position)): print("lost p %.0f x %.1f half %.1f h %.1f st %d solid %s back %.2f" % [-bird.pos.z, bird.pos.x, Course.half(-bird.pos.z), h, bird.st, rig.solid(cam.position), cam.position.distance_to(bird.pos)])
+		if bird.st == 2: dives += 1; aimed += int(_in_view(bird.pos + bird.vel.normalized() * 12.0, .5))
+		var what := ""
+		if bird.st == 0 and sim.time > 2.5: what = "glide"
+		if b.flapping and bird.st == 0: what = "flap"
+		if bird.st == 2 and h < 9.0 and b.lined: what = "dive"
+		if bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD: what = "caught" if bird.target.held_t > .3 else ""; if bird.target.held_t > 1.6: what = "carry"
+		if b.eating(): what = "eat"
+		if bird.st == 8 and bird.t < 1.6: what = "crash"
+		if snaps and what and not had.has(what): had[what] = true; await _snap(n); print(n, " ", what); n += 1
+		if frames % 200 == 0: await get_tree().process_frame
+		if snaps and had.size() >= int(demo.get("want", "7")) and not demo.has("end"): break
+	if snaps and demo.has("end"):
+		for i in 30: _process(1.0 / 30.0)
+		await _snap(n)
+	print("frames %d  bird in view %d  dive target near the middle %d of %d  lens in scenery %d  top speed %.1f  eaten %d  over %s g %d" % [frames, seen, aimed, dives, stuck, fast, bird.body.eaten, sim.over, g])
+	if demo.has("again"):
+		var t0 := Time.get_ticks_usec(); play(); print("restart %.1f ms  eaten %d  g %d" % [(Time.get_ticks_usec() - t0) / 1000.0, bird.body.eaten, g]); Save.hawk = false; play(); print("lizard again  bird %s  me %s  g %d" % [bird, me != null, g])
 	get_tree().quit()
 
 ## The end of a run, and how long the next one takes to start: --shot=over

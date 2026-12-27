@@ -223,6 +223,34 @@ func update(al: float, dt: float) -> void:
 	cam.look_at_from_position(lens, lens + to * 6.0 + o * 1.6)
 	cam.rotate_object_local(Vector3.BACK, sin(gt * 43) * sh * .04 + clampf(-r.vel.dot(cam.global_basis.x) * .008, -.07, .07) + (sin(gt * 3.1) * .22 if air else 0.0))
 
+var _fy := 0.0
+var _fp := 0.0
+var _over := 0.0      # looking straight down, because there is a boulder where the camera would be
+## Behind a hawk somebody is flying, looking the way it is going, so that whatever
+## a dive will hit is in the middle of the picture and not behind the bird.
+func fly(q: MatchSim.Pred, al: float, dt: float) -> void:
+	var b: HawkBody = q.body; var P := q.prev.lerp(q.pos, al); var port: Vector2 = main.get_viewport().get_visible_rect().size; var tall := port.y > port.x; var down := q.st == 8
+	_hands(dt); var fr := taken(); owner = null; frame = 0.0
+	var k := 1.0 - exp(-dt * Tune.BIRD_CAMERA_TURNS)
+	steer = lerp_angle(steer, lerp_angle(q.pyaw, q.yaw, al), k); _fy = steer
+	_fp = lerpf(_fp, -.22 if down else b.pitch * (.95 if q.st == 2 else .22 if b.pitch > 0 else .55) - (.03 if q.st == 2 else Tune.BIRD_CAMERA_TIPS), 1.0 - exp(-dt * 5.5))
+	var yaw := _fy + look.x + _bv * PI * (1.0 if look.x >= 0 else -1.0); var p := clampf(lerpf(_fp, _fp * .4 + look.y, fr), -1.3, .9); main.cam_yaw = yaw
+	if not down: _over = 0.0
+	p = lerpf(p, -1.2, _over)
+	var f := Vector3(-sin(yaw) * cos(p), sin(p), -cos(yaw) * cos(p)); var side := f.cross(Vector3.UP).normalized(); var u := side.cross(f)
+	var c := P - f * Tune.BIRD_CAMERA_BACK * (1.1 if tall else 1.0) + u * Tune.BIRD_CAMERA_UP * (1.0 if tall else .62)
+	c.y = maxf(c.y, HawkBody.floor_at(main.sim, c.x, c.z) + .5); main.cam_pos = c
+	var eye := P + Vector3(0, .3, 0); var reach := open(eye, c)
+	if down and reach < .45: _over = minf(1.0, _over + dt * 5.0)
+	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * 4.0))
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT; cam.fov = lerpf(cam.fov, (56.0 if not tall else 74.0) + 14.0 * smoothstep(Tune.BIRD_GLIDE, Tune.BIRD_DIVE_SPEED, b.speed), 1.0 - exp(-dt * 5.0))
+	var gt: float = main.gt; var sh: float = main.shake * main.shake + .05 * smoothstep(15.0, 27.0, b.speed); var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
+	var lens := eye.lerp(c, _pull) + o
+	for i in 8:
+		if not solid(lens, .05): break
+		lens = lens.lerp(eye, .22)
+	cam.look_at_from_position(lens, lens + f * 6.0 + o); cam.rotate_object_local(Vector3.BACK, -main.lean * .16 * (1.0 - fr))
+
 ## Is this point inside something solid?
 func solid(p: Vector3, pad := 0.0) -> bool:
 	if p.y < main.ground_h.call(p.x, p.z) + pad: return true

@@ -1,1 +1,1 @@
-0.4.0 packets 1 to 3: look around and behind, a camera that frames the hunter, a voice for every hunter
+0.5.0 packet 4: play as the hawk. Includes packets 1 to 3

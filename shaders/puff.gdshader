@@ -1,6 +1,7 @@
 // Stateless particles: each instance carries its own birth, velocity and kind.
 // Basis columns: [velocity][gravity,size,grow][colour]; INSTANCE_CUSTOM: birth, life, sprite, spin
 shader_type spatial;
+#include "res://shaders/gamma.gdshaderinc"
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
 global uniform float sim_time;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
@@ -32,5 +33,5 @@ void fragment() {
 		vec2 q = vec2(uv.x * 8.0 - 1.0, 1.0 - uv.y * 2.0); float lump = texture(atlas, vec2(fract(uv.x * 11.0) * 0.23 + 0.01, fract(uv.y * 2.7 + 0.3))).a;
 		c *= 0.80 + 0.42 * dot(q, lit.xy) + 0.30 * (lump - 0.4); a = smoothstep(lit.z * 0.55, lit.z * 0.55 + 0.55, a * (0.75 + 0.5 * lump));
 	}
-	ALBEDO = c; ALPHA = a * col.a * 0.8;
+	ALBEDO = to_light(c); ALPHA = a * col.a * 0.8;
 }

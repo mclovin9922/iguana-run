@@ -85,7 +85,8 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION: _drag(99, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_SPACE, KEY_ENTER]:
-			if main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > 1.4: main.play()
+			if credits: credits = false
+			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > 1.4: main.play()
 			elif main.g == main.G.CINE: main.cine.skip = true
 			else: taps += 1; leap = true
 		elif e.keycode in [KEY_F, KEY_C] and main.me and main.me.st == MatchSim.S.SWIM: dive = not dive
@@ -97,7 +98,10 @@ func _drag(i: int, p: Vector2) -> void:
 
 func _down(i: int, p: Vector2) -> void:
 	match main.g:
-		main.G.MENU: if main.since > .3: main.play()
+		main.G.MENU:
+			if credits: credits = false; main.since = 0
+			elif credit_box().has_point(p): credits = true
+			elif main.since > .3: main.play()
 		main.G.DEAD, main.G.WON:
 			if main.since > 1.4 and cta().grow(24).has_point(p): main.play()
 		main.G.DIG: taps += 1
@@ -185,7 +189,24 @@ func paint(c: Control) -> void:
 		main.G.PLAY: _play(c, s, r)
 		_: _end(c, s, r)
 
+var credits := false
+func credit_box() -> Rect2:
+	var r := safe(); return Rect2(r.end.x - 150, r.position.y, 150, 64)
+
+## Names the licences ask for, inside the app itself.
+func _credits(c: Control, s: Vector2, r: Rect2) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.05, .035, .025, .94)); var y := r.position.y + 46; var x := r.position.x + 20; var w := r.size.x - 40
+	txt(c, big, "CREDITS", Vector2(x, y), 46, INK, 0); y += 34
+	for l in ["Iguana rebuilt from the scan “Spiny-tailed Iguana” by RISDNaturelab, and bow hunter from “Cult Member” by DivyeSh.PanchAl. Both from sketchfab.com under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and both modified.",
+			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Screams from Freesound (CC0). Music made with ACE-Step 1.5.",
+			"Font: Saira Condensed, SIL Open Font License 1.1.", "Made with Godot Engine. " + Engine.get_license_text().replace("\n\n", " ¶ ").replace("\n", " ").replace(" ¶ ", "  ")]:
+		var z := 13 if l.begins_with("Made") else 20
+		c.draw_multiline_string(med, Vector2(x, y + z), l, HORIZONTAL_ALIGNMENT_LEFT, w, z, -1, Color(INK, .9)); y += med.get_multiline_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, w, z).y + 14
+	txt(c, med, "tap to close", Vector2(r.end.x - 20, r.position.y + 40), 20, Color(INK, .7), 2)
+
 func _title(c: Control, s: Vector2, r: Rect2) -> void:
+	if credits: _credits(c, s, r); return
+	txt(c, med, "CREDITS", credit_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
 	var sz := 150 if not tall() else 148; var x := r.position.x + 28 if not tall() else s.x / 2; var al := 0 if not tall() else 1
 	var y := r.position.y + (150 if not tall() else 210)
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)

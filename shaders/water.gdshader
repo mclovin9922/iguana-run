@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/gamma.gdshaderinc"
 render_mode cull_disabled, depth_draw_opaque, blend_mix;
 #include "res://shaders/waves.gdshaderinc"
 global uniform float sim_time;
@@ -53,7 +54,7 @@ void fragment() {
 		float thin = smoothstep(0.25, 1.9, wp.y);
 		EMISSION = vec3(0.07, 0.42, 0.34) * thin * (0.12 + back * 0.75) * (1.0 - fm);
 		col *= lift; EMISSION = (EMISSION + col * 0.22 * (lift - 1.0) * (1.0 - fm)) * mix(1.0, 1.6, lift - 1.0);
-		ALBEDO = mix(col, vec3(0.86, 0.9, 0.9), fm);
+		EMISSION = to_light(EMISSION); ALBEDO = to_light(mix(col, vec3(0.86, 0.9, 0.9), fm));
 		ROUGHNESS = mix(0.07 + 0.16 * (1.0 - fade), 0.85, fm);
 		SPECULAR = 0.5;
 		float fr = pow(1.0 - max(dot(N, V), 0.0), 4.0);
@@ -64,7 +65,7 @@ void fragment() {
 		float up = max(dot(-V, vec3(0, 1, 0)) + (a.x + b.y + c.x) * 0.9, 0.0);
 		float win = smoothstep(0.35, 0.85, up);
 		ALBEDO = vec3(0.0);
-		EMISSION = mix(vec3(0.012, 0.12, 0.125) * lift, vec3(0.42, 0.86, 0.80), win) * (1.0 - fm * 0.55);
+		EMISSION = to_light(mix(vec3(0.012, 0.12, 0.125) * lift, vec3(0.42, 0.86, 0.80), win) * (1.0 - fm * 0.55));
 		ROUGHNESS = 1.0; SPECULAR = 0.0; ALPHA = 0.96;
 	}
 }

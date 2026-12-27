@@ -2,9 +2,10 @@
 // so it can follow a path, rear up, lunge and wrap round things.
 // INSTANCE_CUSTOM: x row, y thickness, z gape 0..1, w variation
 shader_type spatial;
+#include "res://shaders/gamma.gdshaderinc"
 render_mode cull_disabled, skip_vertex_transform;
 uniform highp sampler2D spine : filter_nearest, repeat_disable;
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float points = 32.0;
 uniform float len = 4.0;
 uniform float mid_y = 0.02;      // body axis height in the source mesh
@@ -83,5 +84,5 @@ void fragment() {
 	// Open jaws: drop the skin stretched across the gap and show the lining behind it
 	if (mouth > 0.12 && gap > 0.10 && deep > 0.4) discard;
 	if (!FRONT_FACING && racer < 0.5) a = mix(a, vec3(0.62, 0.20, 0.19), smoothstep(0.0, 0.2, mouth));
-	ALBEDO = a; ROUGHNESS = rough - gloss; SPECULAR = 0.5; EMISSION = a * glow;
+	ALBEDO = to_light(a); ROUGHNESS = rough - gloss; SPECULAR = 0.5; EMISSION = to_light(a * glow);
 }

@@ -2,11 +2,11 @@
 #include "res://shaders/waves.gdshaderinc"
 global uniform float sim_time;
 global uniform vec3 sun_dir;
-uniform sampler2D sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D sand : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D lava : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D lava : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D lava_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D reef : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D reef : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam : filter_linear_mipmap, repeat_enable;
 uniform sampler2D caustic : filter_linear_mipmap, repeat_enable;
 // Browser build only: analytic shadows instead of a shadow map

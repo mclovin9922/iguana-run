@@ -65,13 +65,14 @@ func _ready() -> void:
 	eels = Serpent.new(); add_child(eels); eels.setup("eel", 26, 3.6, {contrast = 1.1, tint = Vector3(1.0, .86, .62), tint_b = Vector3(1.25, 1.1, .8), rough = .3, jaw_z = 0.0, mid_y = .06})
 	sharks = _crowd("shark", 24, {still = 1.0, near_fade = 1.9, wave_k = 5.2, wave_head = .12, rough = .35, desat = .55, contrast = 1.15, tint = Vector3(.62, .72, .80), tint_b = Vector3(.82, .90, .96), bump = 0.0}, false, 8, 2 if world.gl else 5, 1.7)
 	seals = _crowd("seal", 16, {rows = 2, nfix = 1.0, near_fade = 1.2, wave_k = 5.0, wave_vertical = 1.0, wave_head = .25, rough = .34, bump = 0.0, tint = Vector3(1.25, 1.2, 1.15), tint_b = Vector3(1.75, 1.6, 1.45)}, false, 6, 2 if world.gl else 5, 1.6)
-	if world.gl: for x in [iguanas, hawks, snakes, sharks, eels, seals]: (x.mat as ShaderMaterial).set_shader_parameter("glow", .05)
+	for x in [iguanas, hawks, snakes, sharks, eels, seals]: (x.mat as ShaderMaterial).set_shader_parameter("glow", .05)
 	_marks(); _fish()
 	stride.resize(100); cine.main = self
 	add_child(stage); stage.build(self)
-	var pb := World.first_mesh("res://assets/rocks/namaqualand_boulder_05.glb"); var pm: StandardMaterial3D = pb.mesh.surface_get_material(0).duplicate(); pm.vertex_color_use_as_albedo = true
+	var pb := World.first_mesh("res://assets/rocks/namaqualand_boulder_05.glb"); var pm: StandardMaterial3D = pb.mesh.surface_get_material(0).duplicate(); pm.vertex_color_use_as_albedo = true; pm.vertex_color_is_srgb = world.linear
 	flashl.light_color = Color(1.0, .62, .28); flashl.omni_range = 26.0; flashl.light_energy = 0.0; add_child(flashl)
 	add_child(phys); phys.setup(ground_h, World.small_stone(), pm)
+	if OS.has_feature("mobile"): Engine.max_fps = 60      # smooth without cooking the phone
 	_top = .85 if OS.has_feature("web") or OS.has_feature("mobile") else 1.0; _quality(_top)
 	_menu()
 	if demo: _demo()
@@ -102,8 +103,9 @@ func _fish() -> void:
 		tri.call(f.map(func(v): return [Vector3(v[0], v[1], v[2]), Vector3(1, .2, 0).normalized()]))
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled; global uniform float sim_time; varying float y;
+#include "res://shaders/gamma.gdshaderinc"
 void vertex(){ y=UV.y; VERTEX.x+=sin(sim_time*14.+VERTEX.z*6.+float(INSTANCE_ID))*.07*(VERTEX.z+.5); }
-void fragment(){ ALBEDO=mix(vec3(.75,.8,.78),vec3(.10,.17,.2),smoothstep(-.2,.6,y)); METALLIC=.4; ROUGHNESS=.28; EMISSION=vec3(.04,.09,.08); }"""
+void fragment(){ ALBEDO=to_light(mix(vec3(.75,.8,.78),vec3(.10,.17,.2),smoothstep(-.2,.6,y))); METALLIC=.4; ROUGHNESS=.28; EMISSION=to_light(vec3(.04,.09,.08)); }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	fish = MultiMesh.new(); fish.transform_format = MultiMesh.TRANSFORM_3D; fish.mesh = st.commit(); fish.instance_count = 150
 	var o := MultiMeshInstance3D.new(); fish_node = o; o.multimesh = fish; o.material_override = m; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -405,9 +407,14 @@ func _camera(al: float, dt: float) -> void:
 	cam_pos.y = lerpf(cam_pos.y, tgt.y, 1.0 - exp(-dt * 8))
 	if cam_pos.distance_to(tgt) > 12: cam_pos = tgt
 	cam_pos.y = maxf(cam_pos.y, ground_h.call(cam_pos.x, cam_pos.z) + .26)
-	for q: Course.Rock in course.rocks_near(-cam_pos.z):
-		var d := Vector2(cam_pos.x - q.pos.x, cam_pos.z - q.pos.z).length()
-		if d < q.r * 1.05: cam_pos.y = maxf(cam_pos.y, q.pos.y + q.h * 1.15 * sqrt(maxf(0, 1.1 - d * d / (q.r * q.r * 1.1))) + .25)
+	for k in 2:                                   # over a boulder if it is low, otherwise round its side
+		for q: Course.Rock in course.rocks_near(-cam_pos.z):
+			var off := Vector2(cam_pos.x - q.pos.x, cam_pos.z - q.pos.z); var d := off.length(); var R := q.r * 1.12 + .3
+			if d >= R: continue
+			var over := q.pos.y + q.h * 1.15 * sqrt(maxf(0, 1.0 - d * d / (R * R))) + .35
+			if cam_pos.y >= over: continue
+			if over < P.y + 1.5: cam_pos.y = over
+			else: off = off / (d + .001) * R; cam_pos.x = q.pos.x + off.x; cam_pos.z = q.pos.z + off.y
 	if course.trunk_hit(cam_pos * Vector3(1, 0, 1) + Vector3(0, course.height(cam_pos.x, cam_pos.z), 0), .7) != Vector3.ZERO: cam_pos.y = maxf(cam_pos.y, course.height(cam_pos.x, cam_pos.z) + 1.55)
 	# Never sit exactly on the waterline: it is either above or below
 	if swim or -cam_pos.z > Course.LAVA:
@@ -706,6 +713,7 @@ func _demo() -> void:
 			gt = sim.time
 			if me and me.st != MatchSim.S.NEST and g == G.DIG: g = G.PLAY; since = 0
 			since += MatchSim.DT; shake = 0; _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT)
+	if demo.has("credits"): g = G.MENU; hud.credits = demo.credits == "1"
 	hud.pad.queue_redraw(); world.update(cam, sim.time, 1.0)
 	RenderingServer.render_loop_enabled = true
 	await get_tree().process_frame

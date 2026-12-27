@@ -1,0 +1,74 @@
+# Builds the iPhone app and sends it to TestFlight.
+# Runs when tools/ios/release.txt changes. Without the four APPLE_ secrets it
+# still compiles the app, and stops before signing.
+name: TestFlight
+on:
+  push:
+    paths: [tools/ios/release.txt, .github/workflows/testflight.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: testflight
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get Godot
+        run: |
+          mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          curl -fsSLO --retry 4 "$GODOT/Godot_v4.8-stable_macos.arm64.zip"
+          curl -fsSLO --retry 4 "$GODOT/Godot_v4.8-stable_export_templates.tpz"
+          shasum -a 512 -c "$GITHUB_WORKSPACE/tools/ios/godot.sha512"
+          unzip -q Godot_v4.8-stable_macos.arm64.zip
+          T="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"; mkdir -p "$T"
+          unzip -qj Godot_v4.8-stable_export_templates.tpz templates/ios.zip templates/version.txt -d "$T"
+          rm Godot_v4.8-stable_export_templates.tpz
+          echo "GD=$(ls -d "$PWD"/*.app)/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Make the Xcode project
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          V=$(cut -d' ' -f1 tools/ios/release.txt)
+          sed -i '' "s|^application/short_version=.*|application/short_version=\"$V\"|; s|^application/version=.*|application/version=\"$GITHUB_RUN_NUMBER\"|" export_presets.cfg
+          if [ -n "$TEAM" ]; then sed -i '' "s|^application/app_store_team_id=.*|application/app_store_team_id=\"$TEAM\"|" export_presets.cfg; fi
+          mkdir -p build/ios
+          "$GD" --headless --path . --import
+          "$GD" --headless --path . --export-release iOS build/ios/IguanaRun.xcodeproj
+          test -s build/ios/IguanaRun.pck
+      - name: Compile
+        run: |
+          xcodebuild -version
+          xcodebuild archive -project build/ios/IguanaRun.xcodeproj -scheme IguanaRun -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/IguanaRun.xcarchive CODE_SIGNING_ALLOWED=NO -quiet
+          du -sh build/IguanaRun.xcarchive/Products/Applications/*.app
+      - name: Sign and send to TestFlight
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_ISSUER_ID }}
+          KEY: ${{ secrets.APPLE_KEY_P8 }}
+        run: |
+          if [ -z "$TEAM" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ] || [ -z "$KEY" ]; then
+            echo "::warning::Compiled, but not sent: the APPLE_ secrets are not all set"; exit 0
+          fi
+          D="$HOME/.appstoreconnect/private_keys"; mkdir -p "$D"; P="$D/AuthKey_$KEY_ID.p8"
+          trap 'rm -f "$P"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$P")
+          cat > build/export.plist <<X
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>export</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>teamID</key><string>$TEAM</string>
+          </dict></plist>
+          X
+          xcodebuild -exportArchive -archivePath build/IguanaRun.xcarchive -exportPath build/ipa -exportOptionsPlist build/export.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$P" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          xcrun altool --upload-app -f build/ipa/*.ipa -t ios --apiKey "$KEY_ID" --apiIssuer "$ISSUER"

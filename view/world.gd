@@ -19,7 +19,8 @@ var water: MeshInstance3D
 var rays: MultiMeshInstance3D
 var under_k := 0.0
 var ground: PackedFloat32Array   # the drawn heights: as the course has them, but kept low where a cliff stands
-var gl := false              # browser renderer: no shadow maps, the ground shader draws shadows
+var gl := true               # no shadow maps: the ground shader draws shadows, on phones as in the browser
+var linear := false          # phone renderer: vertex colours need converting, see gamma.gdshaderinc
 var ground_mats: Array[ShaderMaterial] = []
 var sun_e := 2.5
 var amb_e := 0.85
@@ -30,8 +31,8 @@ const ROCKS := ["namaqualand_boulder_04", "coast_rocks_05", "namaqualand_boulder
 
 func build(c: Course) -> void:
 	course = c
-	gl = RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	if gl: sun_e = 1.55; amb_e = 1.0
+	linear = RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	sun_e = 1.55; amb_e = 1.0
 	_cliffs()
 	var tex := ImageTexture.create_from_image(Image.create_from_data(Course.NX, Course.NP, false, Image.FORMAT_RF, ground.to_byte_array()))
 	var grid := Vector4(Course.X0, Course.P0, Course.CELL, 16.0)
@@ -100,17 +101,12 @@ func _light() -> void:
 	env.sky = sky; env.background_mode = Environment.BG_SKY
 	env.background_energy_multiplier = 1.0
 	env.sky_rotation = Vector3(0, deg_to_rad(16), 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 1.0; env.ambient_light_energy = 0.85
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.74, .72, .74); env.ambient_light_energy = amb_e
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05      # the same on phones and in the browser
 	env.fog_enabled = true; env.fog_light_color = Color(0.60, 0.53, 0.45); env.fog_density = 0.0032
 	env.fog_sun_scatter = 0.25; env.fog_sky_affect = 0.0; env.fog_aerial_perspective = 0.0
-	env.glow_enabled = not gl; env.glow_intensity = 0.5; env.glow_bloom = 0.04; env.glow_hdr_threshold = 1.1
-	env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = .98
-	if gl:
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.74, .72, .74)
-		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = 1.05; env.adjustment_enabled = false; env.background_energy_multiplier = 1.0
+	env.glow_enabled = false
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3.ZERO, -to_sun)
@@ -164,7 +160,7 @@ func _water(tex: Texture2D, grid: Vector4) -> void:
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/water.gdshader")
 	mat.set_shader_parameter("wn_tex", load(E + "water_n.jpg")); mat.set_shader_parameter("foam", load(E + "foam.jpg"))
 	mat.set_shader_parameter("heights", tex); mat.set_shader_parameter("grid", grid)
-	mat.set_shader_parameter("lift", 2.4 if gl else 1.0)
+	mat.set_shader_parameter("lift", 2.4)
 	water = MeshInstance3D.new(); water.mesh = water_near; water.material_override = mat
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
 
@@ -260,7 +256,7 @@ func _pebbles() -> void:
 	var st := SurfaceTool.new(); st.create_from(src.mesh, 0)
 	var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, src.mesh.surface_get_arrays(0))
 	var ico := SphereMesh.new(); ico.radius = .5; ico.height = .7; ico.radial_segments = 7; ico.rings = 3
-	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true
+	var mat: StandardMaterial3D = src.mesh.surface_get_material(0).duplicate(); mat.vertex_color_use_as_albedo = true; mat.vertex_color_is_srgb = linear
 	mat.albedo_color = Color(1.1, 1.0, .9)
 	for band in 39:                          # short strips, so few are drawn at once
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = small_stone(); mm.instance_count = 140
@@ -309,10 +305,11 @@ func _reef() -> void:
 			for v in [k, k + 3, k + 1, k + 1, k + 3, k + 4]: st.set_normal(V[v][2]); st.set_uv(Vector2(absf(v % 3 - 1.0), V[v][1])); st.add_vertex(V[v][0])
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled;
+#include "res://shaders/gamma.gdshaderinc"
 global uniform float sim_time; varying float h; varying float r; varying float e;
 void vertex(){ h=UV.y; e=UV.x; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*3.7+w.z*1.3);
 float s=sin(sim_time*1.1+w.x*.4+w.z*.3+h*2.5)*.22*h*h; VERTEX.x+=s; VERTEX.z+=s*.6; }
-void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=c*(.35+h)*(1.25-.45*(1.-e)); BACKLIGHT=c*.8; EMISSION=c*h*.5; ROUGHNESS=.6; }"""
+void fragment(){ vec3 c=mix(vec3(.10,.13,.02),vec3(.34,.20,.04),r); ALBEDO=to_light(c*(.35+h)*(1.25-.45*(1.-e))); BACKLIGHT=to_light(c*.8); EMISSION=to_light(c*h*.5); ROUGHNESS=.6; }"""
 	var mat := ShaderMaterial.new(); mat.shader = sh
 	var plant := st.commit()
 	for band in 12:
@@ -353,11 +350,11 @@ func update(cam: Camera3D, t: float, dt: float) -> void:
 	water.position = Vector3(snappedf(c.x, 1.0), 0, snappedf(c.z, 1.0))
 	var sub := -c.z > Course.LAVA and c.y < Course.water(c.x, c.z, t)
 	under_k = move_toward(under_k, 1.0 if sub else 0.0, dt * 9.0)
-	env.fog_light_color = Color(0.60, 0.53, 0.45).lerp(Color(0.012, 0.15, 0.155) if not gl else Color(.05, .43, .41), under_k)
+	env.fog_light_color = Color(0.60, 0.53, 0.45).lerp(Color(.05, .43, .41), under_k)
 	env.fog_density = lerpf(0.0032, 0.052, under_k); env.fog_sun_scatter = lerpf(.25, .08, under_k)
 	env.fog_sky_affect = under_k
-	env.ambient_light_energy = lerpf(amb_e, amb_e * (.65 if not gl else 1.5), under_k)
-	if gl: env.ambient_light_color = Color(.74, .72, .74).lerp(Color(.45, 1.0, .92), under_k)
+	env.ambient_light_energy = lerpf(amb_e, amb_e * 1.5, under_k)
+	env.ambient_light_color = Color(.74, .72, .74).lerp(Color(.45, 1.0, .92), under_k)
 	sun.light_color = Color(1.0, .86, .72).lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
 	rays.visible = under_k > .3
 	if rays.visible:

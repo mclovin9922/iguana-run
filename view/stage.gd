@@ -62,9 +62,10 @@ func _arch(c: Course, rock: Mesh, rm: Material) -> void:
 	# Light pouring through it
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://shaders/gamma.gdshaderinc"
 global uniform float sim_time; varying float d;
 void vertex(){ d=length((MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz); }
-void fragment(){ float s=sin(UV.x*3.14159); float e=pow(1.-UV.y,.6)*0.+pow(UV.y,1.4); ALBEDO=vec3(1.,.80,.45); ALPHA=s*s*e*(.13+.03*sin(sim_time*1.3+UV.x*9.))*smoothstep(7.,30.,d); }"""
+void fragment(){ float s=sin(UV.x*3.14159); float e=pow(1.-UV.y,.6)*0.+pow(UV.y,1.4); ALBEDO=to_light(vec3(1.,.80,.45)); ALPHA=s*s*e*(.13+.03*sin(sim_time*1.3+UV.x*9.))*smoothstep(7.,30.,d); }"""
 	for i in 3:
 		var q := QuadMesh.new(); q.size = Vector2(24.0 - i * 6.0, 95.0); var m := MeshInstance3D.new(); m.mesh = q; var mt := ShaderMaterial.new(); mt.shader = sh; m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.position = Vector3(0, g.call(0, P) + 44.0, -P - 3.0 - i * 2.0); add_child(m); beams.append(m)
@@ -78,8 +79,9 @@ func _grass(c: Course) -> void:
 			st.set_normal((Vector3.UP + lean).normalized()); st.set_uv(Vector2(0, v[1])); st.add_vertex(v[0])
 	var sh := Shader.new()
 	sh.code = """shader_type spatial; render_mode cull_disabled; global uniform float sim_time; varying float h; varying float r;
+#include "res://shaders/gamma.gdshaderinc"
 void vertex(){ h=UV.y; vec3 w=MODEL_MATRIX[3].xyz; r=fract(w.x*1.7+w.z*2.3); VERTEX.x+=sin(sim_time*2.2+w.x*.5+w.z*.3)*.10*h*h; NORMAL=vec3(0.,1.,0.); }
-void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=c*(.35+.9*h); ROUGHNESS=.95; SPECULAR=.1; BACKLIGHT=c*.7; if(!FRONT_FACING) NORMAL=-NORMAL; }"""
+void fragment(){ vec3 c=mix(vec3(.16,.26,.04),vec3(.44,.44,.12),r*r); ALBEDO=to_light(c*(.35+.9*h)); ROUGHNESS=.95; SPECULAR=.1; BACKLIGHT=to_light(c*.7); if(!FRONT_FACING) NORMAL=-NORMAL; }"""
 	var mat := ShaderMaterial.new(); mat.shader = sh; var rng := RandomNumberGenerator.new(); rng.seed = 12; var mesh := st.commit()
 	for band in 5:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = 900

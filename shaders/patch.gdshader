@@ -1,5 +1,6 @@
 // Fine, lumpy ground that follows the camera so sand has real relief at eye level.
 shader_type spatial;
+#include "res://shaders/gamma.gdshaderinc"
 #include "res://shaders/ground.gdshaderinc"
 uniform highp sampler2D heights : filter_nearest, repeat_disable;
 uniform vec4 grid; // x0, p0, cell, half size
@@ -58,5 +59,5 @@ void fragment() {
 		float under = smoothstep(0.002, 0.032, -h); a *= mix(vec3(1.0), vec3(0.42, 0.40, 0.385), under); a *= 1.0 + 0.16 * smoothstep(0.002, 0.012, h);   // damper and darker below the crust
 	}
 	a *= 1.0 - 0.62 * pit;   // scorched
-	ALBEDO = a; ROUGHNESS = r; NORMAL = n; EMISSION = e; SPECULAR = s;
+	ALBEDO = to_light(a); ROUGHNESS = r; NORMAL = n; EMISSION = to_light(e); SPECULAR = s;
 }

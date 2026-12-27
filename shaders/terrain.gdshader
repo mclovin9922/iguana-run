@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/gamma.gdshaderinc"
 #include "res://shaders/ground.gdshaderinc"
 uniform vec3 cut;   // the detailed patch stands in for this mesh here
 void vertex() {
@@ -8,5 +9,5 @@ void vertex() {
 void fragment() {
 	vec3 a; vec3 n; vec3 e; float r; float s;
 	ground(a, r, n, e, s, VIEW_MATRIX);
-	ALBEDO = a; ROUGHNESS = r; NORMAL = n; EMISSION = e; SPECULAR = s;
+	ALBEDO = to_light(a); ROUGHNESS = r; NORMAL = n; EMISSION = to_light(e); SPECULAR = s;
 }

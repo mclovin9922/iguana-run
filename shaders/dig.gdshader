@@ -1,6 +1,6 @@
 // Buried in the nest: dark sand with a hole that opens to the sky.
 shader_type canvas_item;
-uniform sampler2D dirt : source_color, repeat_enable, filter_linear_mipmap;
+uniform sampler2D dirt : repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float open = 0.0;
 uniform float kick = 0.0;

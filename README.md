@@ -41,6 +41,14 @@ Rocks give cover from hawks.
 - `tools/shot.sh`: scripted screenshots. `tools/pipeline/`: scripts that prepared the assets (reference only).
 - Wave maths is duplicated in `sim/course.gd` and `shaders/waves.gdshaderinc`; change both together.
 
+## iPhone builds
+
+`.github/workflows/testflight.yml` builds the app on a GitHub Mac and sends it to TestFlight whenever
+`tools/ios/release.txt` changes: put the version and a few words there. It needs four repository secrets:
+`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_ISSUER_ID` and `APPLE_KEY_P8` (an App Store Connect API key with Admin access).
+Without them it only checks that the app compiles. Shader colours are painted in sRGB and must end in `to_light()`
+(`shaders/gamma.gdshaderinc`), or the phone shows them too bright.
+
 ## Credits
 
 Models from Sketchfab, CC BY unless marked CC0, all modified (resculpted, decimated, retinted, rebaked). Each licence was

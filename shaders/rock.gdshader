@@ -1,9 +1,10 @@
 // Scanned rock: its own colour and relief, a finer lava grain close up, dust on
 // the ledges and sand drifted against the foot.
 shader_type spatial;
-uniform sampler2D base_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+#include "res://shaders/gamma.gdshaderinc"
+uniform sampler2D base_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D nor_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grain : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 tint = vec3(0.3);
@@ -11,7 +12,7 @@ uniform float desat = 0.6;
 uniform float grain_scale = 0.35;
 uniform float foot = 0.10;          // share of the height the sand climbs
 uniform float dust = 0.5;
-uniform vec3 sand_col : source_color = vec3(0.78, 0.70, 0.58);
+uniform vec3 sand_col = vec3(0.78, 0.70, 0.58);
 varying vec3 wp; varying vec3 wn; varying float hgt; varying float place;
 uniform float y0 = 0.0; uniform float y1 = 1.0;
 void vertex() {
@@ -32,5 +33,5 @@ void fragment() {
 	a = mix(a, sand_col * (0.75 + 0.5 * lum * 3.0), s);
 	float wet = sea * smoothstep(3.0, 0.5, wp.y); a = mix(a, a * vec3(0.55, 0.62, 0.5) + vec3(0.02, 0.035, 0.008) * n, wet);
 	float under = smoothstep(0.0, -1.2, wp.y) * sea; a = mix(a, a * 0.6 + vec3(0.10, 0.13, 0.05) * (0.4 + n), under * smoothstep(0.0, 0.7, Nw.y));
-	ALBEDO = a; NORMAL = N; ROUGHNESS = mix(0.9, 0.35, wet * (1.0 - under)); SPECULAR = 0.35;
+	ALBEDO = to_light(a); NORMAL = N; ROUGHNESS = mix(0.9, 0.35, wet * (1.0 - under)); SPECULAR = 0.35;
 }

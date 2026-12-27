@@ -1,8 +1,9 @@
 // Draws a baked, animated animal per MultiMesh instance.
+#include "res://shaders/gamma.gdshaderinc"
 // INSTANCE_CUSTOM: x frame, y body-wave size, z body-wave phase, w lift(int/10) + variation(fract)
 uniform highp sampler2D vat_pos : filter_nearest, repeat_disable;
 uniform highp sampler2D vat_nrm : filter_nearest, repeat_disable;
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cavity_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D scale_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -121,12 +122,13 @@ void fragment() {
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
 	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, vec3(0.16, 0.012, 0.010), wound * 0.85);   // shut off from the sky, and where the claws went in
 	NORMAL = mix(N, normalize(NORMAL), eye);
-	ALBEDO = mix(a, vec3(0.01), eye);
+	ALBEDO = to_light(mix(a, vec3(0.01), eye));
 	ROUGHNESS = mix(mix(rough, clamp(rough + 0.22 - 0.34 * cav * mix(1.0, sc.z, close), 0.3, 1.0), sculpt), 0.05, eye);
 	SPECULAR = 0.45; AO = mix(1.0, smoothstep(0.05, 0.6, cav), sculpt); AO_LIGHT_AFFECT = 0.35;
-	EMISSION = a * glow * (1.0 - eye);
+	vec3 em = a * glow * (1.0 - eye);
 #ifdef HERO
 	vec3 hv = normalize(VIEW + (VIEW_MATRIX * vec4(0.409, 0.358, -0.839, 0.0)).xyz + vec3(0.0, 0.5, 0.0));
-	EMISSION += vec3(1.0, 0.95, 0.85) * eye * pow(max(dot(normalize(NORMAL), hv), 0.0), 60.0) * 1.4;
+	em += vec3(1.0, 0.95, 0.85) * eye * pow(max(dot(normalize(NORMAL), hv), 0.0), 60.0) * 1.4;
 #endif
+	EMISSION = to_light(em);
 }

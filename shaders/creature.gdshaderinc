@@ -26,6 +26,9 @@ uniform float bump = 1.0;
 uniform float glow = 0.0;
 uniform float belly = 0.0;
 global uniform float sim_time;
+global uniform float gore;       // 0 low, 1 full
+varying float along_;            // rest position down the body
+varying float lost;              // 1 no tail, 2 nothing but a tail
 varying float touch;            // how hard something is pressing here
 varying float wound;
 #include "res://shaders/grip.gdshaderinc"
@@ -82,9 +85,19 @@ void vertex() {
 	float lift = floor(INSTANCE_CUSTOM.w) * 0.1; vary = fract(INSTANCE_CUSTOM.w);
 	float front = clamp((-0.12 - v.z) / 0.38, 0.0, 1.0);
 	v.y += lift * front * front * 0.35;
-	touch = 0.0; wound = 0.0;
-	if (grips > 0.5 && COLOR.a > 1.5) {
-		float kind = COLOR.a < 3.5 ? 2.0 : COLOR.a < 5.5 ? 4.0 : 6.0; float amt = clamp(COLOR.a - kind, 0.0, 1.0); float pulse = pow(0.5 + 0.5 * sin(sim_time * 4.2), 2.0);
+	touch = 0.0; wound = 0.0; along_ = v.z; lost = 0.0; float hold_ = COLOR.a;
+	if (grips > 0.5 && hold_ > 7.5) {      // injuries ride on top of the grip number, eight at a time
+		float fl = floor(hold_ / 8.0 + 0.001); hold_ -= fl * 8.0;
+		if (fl > 7.5) lost = 2.0; else {
+			lost = mod(fl, 2.0); float leg = floor(fl * 0.5 + 0.01);
+			if (leg > 0.5) {           // broken: hangs folded, and trails
+				float sd = leg < 1.5 ? -1.0 : 1.0; float m = smoothstep(0.045, 0.095, v.x * sd) * smoothstep(-0.235, -0.175, v.z) * (1.0 - smoothstep(0.12, 0.16, v.z));
+				v.y = mix(v.y, 0.052 + (v.y - 0.052) * 0.35, m); v.z += 0.055 * m; v.x -= sd * 0.030 * m;
+			}
+		}
+	}
+	if (grips > 0.5 && hold_ > 1.5) {
+		float kind = hold_ < 3.5 ? 2.0 : hold_ < 5.5 ? 4.0 : 6.0; float amt = clamp(hold_ - kind, 0.0, 1.0); float pulse = pow(0.5 + 0.5 * sin(sim_time * 4.2), 2.0);
 		vec2 c = vec2(v.x, v.y - grip_axis(v.z)); float r = length(c); float ph = atan(c.x, c.y);
 		float in_ = (1.0 - smoothstep(0.072, 0.088, r)) * smoothstep(0.002, 0.008, r) * smoothstep(0.03, 0.0, v.z);
 		if (in_ > 0.0) {
@@ -100,6 +113,7 @@ void vertex() {
 	vpos = (MODELVIEW_MATRIX * vec4(v, 1.0)).xyz;
 }
 void fragment() {
+	if (lost > 0.5) { float edge = 0.165 + 0.006 * sin(vpos.x * 90.0) ; if (lost < 1.5 ? along_ > edge : along_ < edge) discard; }
 	vec3 a = texture(albedo_tex, UV).rgb;
 	float l = dot(a, vec3(0.3, 0.59, 0.11));
 	a = mix(a, vec3(l), desat);
@@ -120,7 +134,8 @@ void fragment() {
 	N = normalize(N + (T * m.x - B * m.y) * inv);
 	a *= mix(1.0, 0.62 + 0.62 * cav, sculpt) * mix(1.0, 0.66 + 0.5 * sc.z, close);
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
-	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, vec3(0.16, 0.012, 0.010), wound * 0.85);   // shut off from the sky, and where the claws went in
+	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, mix(vec3(0.05, 0.04, 0.035), vec3(0.16, 0.012, 0.010), gore), wound * 0.85);   // shut off from the sky, and where the claws went in
+	if (lost > 0.5 && !FRONT_FACING) a = mix(vec3(0.10, 0.075, 0.065), vec3(0.24, 0.02, 0.018), gore);      // the stump
 	NORMAL = mix(N, normalize(NORMAL), eye);
 	ALBEDO = to_light(mix(a, vec3(0.01), eye));
 	ROUGHNESS = mix(mix(rough, clamp(rough + 0.22 - 0.34 * cav * mix(1.0, sc.z, close), 0.3, 1.0), sculpt), 0.05, eye);

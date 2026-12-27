@@ -109,11 +109,55 @@ const BOT_SPRINT_FROM := 0.95
 const BOT_SPRINT_TO := 0.55
 const BOT_WANDER := 14.0           # how far off its own share of the width a bot may pick its lane
 
-# --- Being caught, by predator: snake, hawk, shark, moray, sea lion --------------
-const GRIP_TAP := [0.095, 0.066, 0.078, 0.10, 0.085]     # gained per tap
-const GRIP_LOSS := [0.16, 0.20, 0.20, 0.14, 0.18]        # lost per second
-const GRIP_SECONDS := [2.9, 3.6, 2.8, 2.4, 2.6]
-const GRIP_HURT := [0.18, 0.10, 0.42, 0.20, 0.25]
+# --- Being caught: only a snake, a bird or a moray lets you fight ---------------
+const GRABS_TO_DIE := 3            # this grab kills, whoever makes it
+const GRIP_TAPS := [13.0, 11.0, 0.0, 7.0]       # taps to break free: snake, bird, (shark), moray
+const GRIP_SECONDS := [3.2, 6.0, 0.0, 1.45]     # time you get. A bird's real limit is height, below
+const GRIP_SLIPS_BACK := 0.15      # share of the way out you lose each second
+const SECOND_GRAB_TAPS := 1.4      # times as many taps the second time
+const FIRST_EVER_TIME := 1.8       # a new player's very first grab: this much longer
+const TAILLESS_LAND := 0.93        # share of speed left without a tail
+const TAILLESS_WATER := 0.68
+const SAFE_AFTER_ESCAPE := 2.6
+
+# --- Dropped by a bird -----------------------------------------------------------
+const BIRD_CLIMB_FROM := 1.6       # how fast it rises with you: at first,
+const BIRD_CLIMB_TO := 7.0         # and once it has got going
+const BIRD_CLIMB_AFTER := 2.5
+const DROP_LOW := 5.0              # let go below this: winded, no worse
+const DROP_DEADLY := 12.0          # above this it is too late to get free
+const DROP_STUN := 0.55
+const LIMP_SPEED := 0.84           # share of speed left on a broken leg
+const LIMP_PULL := 0.10            # radians it drags you toward that side
+
+# --- What kills outright, and how long before it you are told ---------------------
+const OPENING := 90.0              # none of the four before you have come this far
+const SHARK_FIN_MIN := 1.9         # fin up, circling
+const SHARK_FIN_MAX := 2.8
+const SHARK_UNDER := 1.25          # the dark shape passing beneath you
+const SHARK_CHARGE := 10.8
+const SEALION_WARNS := 1.3         # the splash, while everyone near it scatters
+const SEALION_CHARGE := 9.0
+const SCATTER_WITHIN := 10.0
+const BOULDER_WARNS := 1.4         # pebbles and shadow run this far ahead of the rock
+const ARROW_KILLS := 1.6           # metres from where it lands
+const ARROW_THROWS := 6.0
+const ARROW_COMMITS := 0.55        # the spot is fixed this long before it is loosed
+
+# --- Bite and roll ------------------------------------------------------------------
+const ROLL_REACH := 1.7
+const ROLL_SECONDS := 0.5          # until they are on top of you
+const ROLL_COVER := 1.0            # how long you can hold them there
+const ROLL_EXPOSED := 0.9          # stuck, if nothing took them
+const ROLL_COOLDOWN := 15.0
+const BOT_ROLLS := 0.05            # chance each time a hunted bot thinks, with someone in reach
+const BOT_ROLLS_PLAYER := 0.35     # and this share of that when the someone is a person
+const BOT_LUNGE := 0.5             # you see it come at you for this long first
+const BOT_TAPS_MIN := 2.8          # taps a second when caught, dullest to sharpest
+const BOT_TAPS_MAX := 6.2
+
+# --- The dead ------------------------------------------------------------------------
+const BODIES_KEPT := 40            # left lying on the beach at once
 
 # --- The rest of the course -------------------------------------------------------
 const BREATH_SECONDS := 9.0
@@ -122,7 +166,7 @@ const ARROW_EVERY := 10.0
 const DRAW_SECONDS := 1.7          # between the hunter picking a spot and letting go
 const ARROW_FLIGHT := 0.55
 const VENT_GAP := 5.0
-const N_BOULDER := 7
+const N_BOULDER := 10
 const N_SHARK := 16
 const N_SEALION := 12
 const MATCH_SECONDS := 330.0

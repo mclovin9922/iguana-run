@@ -7,7 +7,7 @@ class_name Herd extends RefCounted
 const N := 130
 var count := N                    # smaller in the browser
 const DT := MatchSim.DT
-enum H { RUN, DOWN, CARRIED }
+enum H { RUN, DOWN, CARRIED, ROLLED, TAKEN }
 
 class Ex:
 	var id := 0
@@ -23,6 +23,9 @@ class Ex:
 	var swim := false
 	var air := 0.0
 	var by := -1
+	var holder: MatchSim.Runner = null   # who has rolled us onto them
+	var scare := 0.0
+	var from := Vector3.ZERO
 
 ## A bird coming down on the crowd.
 class Strike:
@@ -95,7 +98,12 @@ func step(sim: MatchSim) -> void:
 	var solid := focus.st in [MatchSim.S.RUN, MatchSim.S.SWIM] and focus.bury < .6
 	for e in all:
 		e.prev = e.pos; e.t += DT
-		if e.st == H.CARRIED: continue
+		e.scare -= DT
+		if e.st == H.CARRIED or e.st == H.TAKEN: continue
+		if e.st == H.ROLLED:
+			var by := e.holder
+			if by and by.mate == e and by.st == MatchSim.S.RUN: e.pos = e.pos.lerp(by.pos + Vector3(0, .17, 0), .3); e.yaw = lerp_angle(e.yaw, by.yaw, .2); e.vel = Vector3.ZERO; continue
+			e.st = H.RUN; e.holder = null
 		var p := -e.pos.z
 		if e.id >= room and (p < fp - 6.0 or e.pos.y < -50.0): e.pos.y = -80.0; e.prev = e.pos; e.st = H.DOWN; e.t = 0; continue
 		if e == pal and pal_st == 0 and e.st == H.RUN: pass
@@ -130,7 +138,8 @@ func _steer(e: Ex, sim: MatchSim, p: float, g: float) -> void:
 		var ax := e.pos.x - sim.hunter.aim.x; var az := e.pos.z - sim.hunter.aim.z
 		if ax * ax + az * az < 30.0: w.x += signf(ax) * 1.4
 	if e == pal and pal_st == 0: w.x = clampf((e.lane - e.pos.x) * .35, -1, 1) + (w.x - clampf((way - e.pos.x) * .16, -.9, .9)) * .5
-	w = w.normalized() * (5.6 if e.swim else e.speed)
+	if e.scare > 0 and e.swim: w = Vector2(e.pos.x - e.from.x, e.from.z - e.pos.z).normalized() * 1.4 + Vector2(0, .5)
+	w = w.normalized() * ((8.0 if e.scare > 0 else 5.6) if e.swim else e.speed)
 	e.vel.x = lerpf(e.vel.x, w.x, .4); e.vel.z = lerpf(e.vel.z, -w.y, .4)
 
 ## Every body in the crowd takes up room: longer than it is wide, and a kill takes more.
@@ -139,7 +148,7 @@ func _press(sim: MatchSim) -> void:
 	for r in sim.runners:
 		var pin := sim.pinned(r)
 		if (pin or r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM) and r.bury < .6 and r.pos.distance_squared_to(focus.pos) < 1600.0: cells.get_or_add(Vector2i(floori(r.pos.x), floori(r.pos.z)), []).append([r.pos, 1.0 if pin else 0.0, -1])
-	for e in all: if e.st != H.CARRIED and e.pos.y > -50.0: cells.get_or_add(Vector2i(floori(e.pos.x), floori(e.pos.z)), []).append([e.pos, .7 if e.st == H.DOWN else 0.0, e.id])
+	for e in all: if e.st in [H.RUN, H.DOWN] and e.pos.y > -50.0: cells.get_or_add(Vector2i(floori(e.pos.x), floori(e.pos.z)), []).append([e.pos, .7 if e.st == H.DOWN else 0.0, e.id])
 	for e in all:
 		if (e.id + sim.tick) % 2 or e.st != H.RUN or e.air > 0 or e.pos.y < -50.0: continue
 		var cx := floori(e.pos.x); var cz := floori(e.pos.z); var px := 0.0; var pz := 0.0
@@ -152,6 +161,7 @@ func _press(sim: MatchSim) -> void:
 		if px or pz: e.pos.x += clampf(px, -.16, .16); e.pos.z += clampf(pz, -.12, .12); e.vel.x += clampf(px, -.16, .16) * 6.0
 
 func _bump(e: Ex, sim: MatchSim, dx: float, dz: float, d: float) -> void:
+	if focus.roll_t > 0 or focus.rolled_by: return
 	var nx := dx / (d + .01); var nz := dz / (d + .01); var k := Tune.BODY - d
 	e.pos.x += nx * k * .6; e.pos.z += nz * k * .6; focus.pos.x -= nx * k * .4; focus.pos.z -= nz * k * .4
 	var into := (focus.vel.x - e.vel.x) * nx + (focus.vel.z - e.vel.z) * nz
@@ -163,12 +173,15 @@ func _bump(e: Ex, sim: MatchSim, dx: float, dz: float, d: float) -> void:
 
 func blast(at: Vector3, kill_r: float, hurt_r: float, power: float) -> void:
 	for e in all:
-		if e.st == H.CARRIED or e.pos.y < -50.0: continue
+		if not e.st in [H.RUN, H.DOWN] or e.pos.y < -50.0: continue
 		var d := Vector3(e.pos.x - at.x, 0, e.pos.z - at.z); var l := d.length()
 		if l > hurt_r or absf(e.pos.y - at.y) > 3.0: continue
 		var k := 1.0 - l / hurt_r; d /= l + .1
 		e.vel = d * 10.0 * (.4 + k) * power + Vector3(0, (3.0 + 7.0 * k) * power, 0); e.air = 2.0; e.pos.y += .06; e.t = 0
 		if l < kill_r + hurt_r * .35: e.st = H.DOWN
+
+func scatter(at: Vector3) -> void:
+	for e in all: if e.swim and e.pos.distance_squared_to(at) < Tune.SCATTER_WITHIN * Tune.SCATTER_WITHIN: e.scare = 1.1; e.from = at
 
 ## The beach is being shelled. They walk in from ahead and to the sides, and
 ## you have the length of the whistle to be somewhere else.

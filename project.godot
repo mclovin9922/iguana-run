@@ -34,6 +34,10 @@ driver/depth_prepass/enable=false
 anti_aliasing/quality/msaa_3d=1
 
 [shader_globals]
+gore={
+"type": "float",
+"value": 0.0
+}
 sim_time={
 "type": "float",
 "value": 0.0

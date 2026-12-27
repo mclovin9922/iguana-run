@@ -17,6 +17,7 @@ class Inp:
 	var dig := false           # held
 	var dive := false          # held
 	var mash := false          # pressed this tick
+	var roll := false          # pressed this tick
 
 class Runner:
 	var id := 0
@@ -43,8 +44,22 @@ class Runner:
 	var safe := 0.0            # grace after an escape
 	var stun := 0.0
 	var bump := 0.0            # time until the next shove can slow us
-	var hurt := 0.0
-	var hp := 1.0
+	var hp := 1.0              # shells, falls and bad air wear this down; never shown
+	var grabs := 0             # times caught this run
+	var tail := true
+	var leg := 0               # the broken one: -1 left, 1 right
+	var drop := 0.0            # height a bird let go from, until we land
+	var novice := false        # never been caught before, in any run
+	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
+	# bite and roll
+	var mate: Object = null    # the Runner or Herd.Ex we are rolling onto us
+	var roll_t := 0.0
+	var roll_cool := 0.0
+	var rolled_by: Runner = null
+	var lunge_t := 0.0         # a bot coming at someone
+	var lunge_at: Runner = null
+	var scare := 0.0           # bolting from a splash
+	var scare_from := Vector3.ZERO
 	var peak := -99.0          # highest point since leaving the ground
 	var struggle := 0.0
 	var held_by: Pred = null
@@ -92,6 +107,7 @@ class Pred:
 	var phase := 0.0
 	var face := 0.0            # the way a watching snake looks
 	var sure := 0.0            # has your scent: hiding does not help
+	var extra: Herd.Ex = null  # one of the crowd, taken in someone's place
 
 ## The hunter on the cliffs. One arrow at a time, one every ten seconds.
 class Hunter:
@@ -110,7 +126,13 @@ class Boulder:
 	var vel := Vector3.ZERO
 	var r := 1.2
 	var roll := 0.0
-	var live := false
+	var live := false          # the rock itself is out
+	var going := false         # its path is still being found
+	var on := false
+	var gpos := Vector3.ZERO   # the front of that path, BOULDER_WARNS ahead
+	var gvel := Vector3.ZERO
+	var told := {}        # runner id: when the pebbles and shadow first came near
+	var path: Array[Vector4] = []
 	var t := 0.0
 
 var hunter := Hunter.new()
@@ -197,7 +219,7 @@ func step() -> void:
 		if r.st == S.DEAD or r.st == S.DONE: continue
 		if r.bot: _brain(r)
 		_move(r)
-		r.input.leap = false; r.input.mash = false
+		r.input.leap = false; r.input.mash = false; r.input.roll = false
 	_separate()
 	_climbers = 0
 	var sum := 0.0; var n := 0
@@ -228,7 +250,7 @@ static func dir_yaw(x: float, z: float) -> float: return atan2(-x, -z)
 
 func _move(r: Runner) -> void:
 	r.cool = maxf(0, r.cool - DT); r.safe = maxf(0, r.safe - DT)
-	r.bump -= DT; r.stun = maxf(0, r.stun - DT); r.hurt = maxf(0, r.hurt - DT); r.hp = minf(1, r.hp + DT * .012)
+	r.bump -= DT; r.stun = maxf(0, r.stun - DT); r.roll_cool = maxf(0, r.roll_cool - DT); r.scare = maxf(0, r.scare - DT); r.hp = minf(1, r.hp + DT * .012)
 	var i := r.input
 	if r.st == S.NEST:
 		if i.mash: r.dig += 0.085; ev("dig", r.pos, r.id)
@@ -238,6 +260,13 @@ func _move(r: Runner) -> void:
 		return
 	if r.st == S.HELD:
 		_held(r); return
+	if r.rolled_by:
+		if r.rolled_by.mate == r and r.rolled_by.st == S.RUN and r.st == S.RUN:
+			var by := r.rolled_by; var u := clampf(by.roll_t / Tune.ROLL_SECONDS, 0, 1)
+			r.vel = Vector3.ZERO; r.bury = 0.0; r.yaw = lerp_angle(r.yaw, by.yaw, .2); r.pos = r.pos.lerp(by.pos + Vector3(0, .17 + sin(u * PI) * .25, 0), .3); return
+		r.rolled_by = null
+	if r.roll_t > 0: _rolling(r); return
+	if i.roll: _start_roll(r); if r.roll_t > 0: return
 	var p := -r.pos.z
 	var ground := course.height(r.pos.x, r.pos.z)
 	var sea := Course.water(r.pos.x, r.pos.z, time)
@@ -276,7 +305,9 @@ func _move(r: Runner) -> void:
 		r.leap -= DT; top = Tune.LEAP_SPEED if not swim else 10.5
 		if mv.length() < .2: mv = Vector2(-sin(r.yaw), cos(r.yaw))
 		mv = mv.normalized()
-	top *= lerpf(.82, 1.0, clampf(r.hp * 1.6, 0, 1))   # the badly hurt limp
+	top *= lerpf(.82, 1.0, clampf(r.hp * 1.6, 0, 1))   # the badly hurt slow down
+	if not r.tail: top *= Tune.TAILLESS_WATER if swim else Tune.TAILLESS_LAND
+	if r.leg and not swim: top *= Tune.LIMP_SPEED; mv = mv.rotated(-Tune.LIMP_PULL * r.leg)
 	if not swim and ground < sea + .15 and p > Course.LAVA: top *= 0.8  # wading
 	var want := Vector3(mv.x, 0, -mv.y) * top
 	# Uphill costs speed
@@ -354,6 +385,12 @@ func _digging(r: Runner, ground: float, swim: bool) -> void:
 ## Falling hurts by height. Water forgives nearly all of it.
 func _land(r: Runner, y: float, sea: bool) -> void:
 	var drop := r.peak - y; r.peak = -99.0
+	if r.drop > 0:         # let go by a bird: the height decides, once
+		var from := r.drop; r.drop = 0.0
+		if sea: ev("plunge", r.pos, r.id, 0); return
+		r.vel = Vector3.ZERO; r.stun = Tune.DROP_STUN
+		if from > Tune.DROP_LOW and r.leg == 0: r.leg = 1 if rng.randf() < .5 else -1; r.stun *= 1.5; ev("leg", r.pos, r.id, r.leg)
+		ev("land", r.pos, r.id, 30 if from > Tune.DROP_LOW else 12); return
 	var dmg := clampf((drop - 6.0) / 60.0, 0, .22) if sea else clampf((drop - 2.6) / 15.0, 0, .85)
 	if dmg <= 0: return
 	r.hp -= dmg
@@ -361,37 +398,96 @@ func _land(r: Runner, y: float, sea: bool) -> void:
 	ev("plunge" if sea else "land", r.pos, r.id, int(dmg * 100))
 	if r.hp <= 0: kill(r, K.FALL)
 
+## Caught by something you can fight. Taps loosen it; it tightens again by itself.
 func _held(r: Runner) -> void:
+	var q := r.held_by; var kind := q.kind; var first := r.novice and r.grabs == 1
 	r.held_t += DT
-	if r.bot:
-		if rng.randf() < DT * (1.2 + r.skill * 4.4): r.struggle += 0.1
-	elif r.input.mash: r.struggle += Tune.GRIP_TAP[r.held_by.kind]
-	r.struggle = maxf(0, r.struggle - DT * Tune.GRIP_LOSS[r.held_by.kind])
-	r.pos = r.held_by.aim
+	if r.input.mash: r.struggle += 1.0 / (Tune.GRIP_TAPS[kind] * (Tune.SECOND_GRAB_TAPS if r.grabs > 1 else 1.0))
+	else: r.struggle = maxf(0, r.struggle - DT * Tune.GRIP_SLIPS_BACK)
+	r.pos = q.aim
 	r.yaw += sin(time * 31.0 + r.id) * .25
-	var limit: float = Tune.GRIP_SECONDS[r.held_by.kind]
-	if r.struggle >= 1.0:
-		var q := r.held_by
-		r.st = S.RUN; r.held_by = null; r.safe = 2.6; r.stamina = maxf(r.stamina, .7); r.winded = false
-		r.vel = Vector3(rng.randf_range(-3, 3), 4.5, -8.0); r.leap = .3; r.hurt = 10.0; r.peak = r.pos.y
-		if q.kind == K.HAWK: r.vel = Vector3(q.vel.x * .5, 1.0, q.vel.z * .5); r.leap = 0.0   # let go in mid air
-		r.hp = maxf(.04, r.hp - Tune.GRIP_HURT[q.kind])
+	var up := r.pos.y - maxf(course.height(r.pos.x, r.pos.z), Course.water(r.pos.x, r.pos.z, time) if -r.pos.z > Course.LAVA else -99.0)
+	if kind == K.HAWK and up > Tune.DROP_DEADLY: kill(r, kind)
+	elif r.struggle >= 1.0:
+		r.st = S.RUN; r.held_by = null; r.safe = Tune.SAFE_AFTER_ESCAPE; r.stamina = maxf(r.stamina, .7); r.winded = false
+		r.vel = Vector3(rng.randf_range(-3, 3), 4.5, -8.0); r.leap = .3; r.peak = r.pos.y
+		if kind == K.HAWK: r.vel = Vector3(q.vel.x * .5, 1.0, q.vel.z * .5); r.leap = 0.0; r.drop = maxf(up, .1)   # let go in mid air
 		q.target = null; q.st = 9; q.t = 3.0
-		if q.kind in [K.SHARK, K.SEALION]: q.st = 0; q.t = 7.0
-		if r.hp <= .05: r.hp = .05
-		ev("escape", r.pos, r.id, q.kind)
-	elif r.held_t > limit:
-		kill(r, r.held_by.kind)
+		if r.grabs > 1 and r.tail: r.tail = false; ev("tail", r.pos, r.id, q.id)
+		ev("escape", r.pos, r.id, kind)
+	elif r.held_t > Tune.GRIP_SECONDS[kind] * (Tune.FIRST_EVER_TIME if first else 1.0):
+		kill(r, kind)
 
 func kill(r: Runner, kind: int) -> void:
 	if r.st == S.DEAD or r.st == S.DONE: return
+	if r.held_by:
+		if r.held_by.kind == kind: r.held_by.t = 3.0
+		else: r.held_by = null      # something else got there first
+	if r.roll_t > 0: _end_roll(r, false)
+	r.rolled_by = null; r.lunge_t = 0.0
 	r.st = S.DEAD; r.killer = kind; r.place = alive; r.time = time; alive -= 1
 	ev("death", r.pos, r.id, kind)
 
+## Shark, sea lion, arrow, boulder. Touching one is the end: no grace after an
+## escape, no fighting it, whatever else has hold of you.
+func strike_dead(r: Runner, kind: int, q: Pred = null) -> void:
+	if not r.st in [S.RUN, S.SWIM, S.HELD]: return
+	r.held_by = q; kill(r, kind)
+	if q: q.target = r; q.st = 4; q.t = 1.5; q.aim = r.pos; ev("bite", r.pos, r.id, kind)
+
 func _grab(q: Pred, r: Runner) -> void:
-	r.st = S.HELD; r.held_by = q; r.held_t = 0.0; r.struggle = 0.0 if r.bot else 0.12
-	r.under = false; r.bury = 0.0; q.target = r; q.aim = r.pos
+	if r.rolled_by: _end_roll(r.rolled_by, true)      # whoever held us up to it is clear
+	if r.roll_t > 0: _end_roll(r, true); r.safe = 0.0
+	r.st = S.HELD; r.held_by = q; r.held_t = 0.0; r.struggle = 0.0; r.grabs += 1
+	r.under = false; r.bury = 0.0; r.drop = 0.0; q.target = r; q.st = 4; q.aim = r.pos
 	ev("grab", r.pos, r.id, q.kind)
+	if r.grabs >= Tune.GRABS_TO_DIE: kill(r, q.kind)
+
+## A snake or a bird closes on someone. If they have another lizard over them by
+## now, it gets that one instead.
+func _take(q: Pred, r: Runner) -> void:
+	if r.roll_t < Tune.ROLL_SECONDS or r.mate == null: _grab(q, r); return
+	var m := r.mate; var side := Vector3(cos(r.yaw), 0, -sin(r.yaw)); var at := course.fence(r.pos + side * .5)
+	r.vel = Vector3(-sin(r.yaw) * 5.0, 0, -cos(r.yaw) * 5.0) - side * 4.0      # out from under
+	if m is Runner: m.pos = at; _grab(q, m); return
+	_end_roll(r, true); m.st = Herd.H.TAKEN; m.t = 0.0; q.extra = m; q.target = null; q.st = 4; q.t = 2.6 if q.kind == K.HAWK else 1.5; q.aim = at; ev("grab_extra", q.pos, r.id, m.id)
+
+# --- Bite and roll --------------------------------------------------------
+## Someone close enough to pull on top of us.
+func mate_for(r: Runner, reach := Tune.ROLL_REACH) -> Object:
+	if r.st != S.RUN or r.bury > 0 or r.stun > 0 or r.leap > 0 or r.rolled_by or r.roll_t > 0 or r.pos.y - course.height(r.pos.x, r.pos.z) > .25: return null
+	var b: Object = null; var bd := reach * reach
+	for o in runners:
+		if o == r or o.st != S.RUN or absf(o.pos.z - r.pos.z) > reach or o.bury > .3 or o.leap > 0 or o.rolled_by or o.roll_t > 0 or absf(o.pos.y - r.pos.y) > .7: continue
+		var d := o.pos.distance_squared_to(r.pos); if d < bd: bd = d; b = o
+	if herd and herd.focus == r:
+		for e in herd.all:
+			if e.st != Herd.H.RUN or e.air > 0 or e.swim or e == herd.pal and herd.pal_st == 0: continue
+			var d := e.pos.distance_squared_to(r.pos); if d < bd: bd = d; b = e
+	return b
+
+func _start_roll(r: Runner) -> void:
+	if r.roll_cool > 0: return
+	var m := mate_for(r)
+	if m == null: return
+	r.mate = m; r.roll_t = DT; r.roll_cool = Tune.ROLL_COOLDOWN; r.vel = Vector3.ZERO; r.lunge_t = 0.0
+	if m is Runner: m.rolled_by = r
+	else: m.st = Herd.H.ROLLED; m.holder = r
+	ev("roll", r.pos, r.id, m.id if m is Runner else -1)
+
+func _rolling(r: Runner) -> void:
+	var ok: bool = r.mate is Herd.Ex and r.mate.st == Herd.H.ROLLED and r.mate.holder == r or r.mate is Runner and r.mate.st == S.RUN and r.mate.rolled_by == r
+	if not ok: _end_roll(r, false); return
+	r.roll_t += DT; r.vel = Vector3.ZERO; r.noise = Tune.NOISE_RUN; r.pos.y = course.height(r.pos.x, r.pos.z); r.peak = r.pos.y
+	if r.roll_t > Tune.ROLL_SECONDS + Tune.ROLL_COVER: _end_roll(r, false)
+
+func _end_roll(r: Runner, ok: bool) -> void:
+	var m := r.mate; r.mate = null; r.roll_t = 0.0
+	if m is Runner:
+		if m.rolled_by == r: m.rolled_by = null
+	elif m is Herd.Ex and m.st == Herd.H.ROLLED: m.st = Herd.H.RUN; m.holder = null
+	if ok: r.safe = maxf(r.safe, .9); ev("roll_ok", r.pos, r.id)
+	else: r.stun = Tune.ROLL_EXPOSED; ev("roll_miss", r.pos, r.id)
 
 func catchable(r: Runner) -> bool:
 	return (r.st == S.RUN or r.st == S.SWIM) and r.safe <= 0 and r.leap <= 0
@@ -417,7 +513,7 @@ func _separate() -> void:
 		for ax in [-1, 0, 1]:
 			for az in [-1, 0, 1]:
 				for o: Runner in cells.get(Vector2i(cx + ax, cz + az), []):
-					if o == r: continue
+					if o == r or r.mate == o or o.mate == r: continue
 					var dx := r.pos.x - o.pos.x; var dz := r.pos.z - o.pos.z
 					var d := sqrt(dx * dx + dz * dz)
 					if o.st == S.HELD or o.st == S.DEAD:      # go round a kill, not through it
@@ -441,9 +537,11 @@ func _shoulder(r: Runner, o: Runner, dx: float, dz: float, d: float) -> void:
 func blast(at: Vector3, kill_r: float, hurt_r: float, dmg: float, kind: int, power := 1.0) -> void:
 	ev("blast", at, -1, kind)
 	for r in runners:
-		if r.st != S.RUN and r.st != S.SWIM: continue
+		if r.st != S.RUN and r.st != S.SWIM and not (r.st == S.HELD and kind == K.ARROW): continue
 		var d := Vector3(r.pos.x - at.x, 0, r.pos.z - at.z); var l := d.length()
 		if l > hurt_r or absf(r.pos.y - at.y) > 3.0 or r.under: continue
+		if kind == K.ARROW and l < kill_r: strike_dead(r, kind); continue
+		if r.st == S.HELD: continue
 		if l < kill_r and r.safe <= 0: kill(r, kind); continue
 		var k := 1.0 - l / hurt_r
 		if r.safe <= 0:
@@ -470,7 +568,7 @@ func _hunter() -> void:
 			var best: Runner = null; var bs := -1.0
 			for k in 14:
 				var r := runners[rng.randi() % SEATS]
-				if r.st != S.RUN or r.safe > 0 or r.hush > 0 or r.pos.distance_to(h.pos) > 150.0 or -r.pos.z < 26.0 or r.hidden(): continue
+				if r.st != S.RUN or r.safe > 0 or r.hush > 0 or r.pos.distance_to(h.pos) > 150.0 or -r.pos.z < Tune.OPENING + 14.0 or r.hidden(): continue
 				var s := rng.randf() + (0.0 if r.bot else .45) - (.5 if course.in_cover(r.pos) else 0.0)
 				if s > bs: bs = s; best = r
 			if best == null: h.t = .6; return
@@ -478,8 +576,8 @@ func _hunter() -> void:
 		1:
 			var r := h.target
 			if h.pal: h.aim = herd.pal.pos + herd.pal.vel * maxf(Tune.ARROW_FLIGHT + h.t, 0); h.aim.y = course.height(h.aim.x, h.aim.z)
-			elif h.t > .5 and r.st == S.RUN:   # leads you, then commits
-				var a := r.pos + Vector3(r.vel.x, 0, r.vel.z) * (Tune.ARROW_FLIGHT + .5) * .85
+			elif h.t > Tune.ARROW_COMMITS and r.st == S.RUN:   # leads you, then commits
+				var a := r.pos + Vector3(r.vel.x, 0, r.vel.z) * (Tune.ARROW_FLIGHT + Tune.ARROW_COMMITS) * .85
 				h.aim = h.aim.lerp(a, .22); h.aim.y = course.height(h.aim.x, h.aim.z)
 			h.yaw = dir_yaw(h.aim.x - h.pos.x, h.aim.z - h.pos.z)
 			if h.t <= 0: h.st = 2; h.t = Tune.ARROW_FLIGHT; if h.pal: h.aim = herd.pal.pos + herd.pal.vel * Tune.ARROW_FLIGHT; h.aim.y = course.height(h.aim.x, h.aim.z)
@@ -488,40 +586,58 @@ func _hunter() -> void:
 			if h.t <= 0:
 				h.st = 0; h.t = Tune.ARROW_EVERY - Tune.DRAW_SECONDS - Tune.ARROW_FLIGHT
 				var pal := h.pal; h.pal = false
-				if pal: herd.focus.safe = maxf(herd.focus.safe, 1.6); herd.lose(self, h.aim)
-				blast(h.aim, 1.9, 6.0, .55, K.ARROW, 1.25)
+				if pal:      # his, not yours: it lands on his far side
+					var off := Vector3(h.aim.x - herd.focus.pos.x, 0, h.aim.z - herd.focus.pos.z); var gap := off.length()
+					if gap < 3.4: h.aim += off / (gap + .01) * (3.4 - gap); h.aim.y = course.height(h.aim.x, h.aim.z)
+					herd.lose(self, h.aim)
+				blast(h.aim, Tune.ARROW_KILLS, Tune.ARROW_THROWS, .25, K.ARROW, 1.25)
 				if pal:   # thrown high, and back toward you
 					var to := (herd.focus.pos + herd.focus.vel * .7 - h.aim).limit_length(5.0); herd.pal.st = Herd.H.DOWN; herd.pal.vel = Vector3(to.x * .8 + 1.0, 9.5, to.z * .8)
 
-## Boulders come off the summit while there is anyone on the climb.
+## Boulders come off the summit while there is anyone on the climb. The path is
+## worked out BOULDER_WARNS ahead of the rock, so pebbles, shadow and shaking
+## always get to a spot first.
 func _boulders() -> void:
+	var lead := int(Tune.BOULDER_WARNS / DT)
 	for b in boulders:
 		b.prev = b.pos; b.t -= DT
-		if not b.live:
+		if not b.on:
 			if b.t > 0 or _climbers == 0: continue
-			b.live = true; b.r = rng.randf_range(.9, 1.6); b.vel = Vector3(rng.randf_range(-2, 2), 0, 5); b.t = 16.0
-			var x := rng.randf_range(-34, 34); var z := -(Course.SUMMIT - rng.randf_range(0, 40)); b.pos = Vector3(x, course.height(x, z) + b.r, z); b.prev = b.pos
-			ev("crack", b.pos); continue
-		var n := course.normal(b.pos.x, b.pos.z)
-		b.vel.x += n.x * 15.0 * DT; b.vel.z += (n.z * 15.0 + 2.2) * DT; b.vel.y -= 20.0 * DT
-		b.vel.z = clampf(b.vel.z, 3.0, 12.5); b.vel.x = clampf(b.vel.x, -6, 6)
-		for k: Course.Rock in course.rocks_near(-b.pos.z, b.pos.x):
-			var d := Vector2(b.pos.x - k.pos.x, b.pos.z - k.pos.z); var l := d.length() + .01
-			if l < k.r * .8 + b.r * .8:
-				b.pos.x += signf(d.x) * .35; b.vel.x = signf(d.x) * 5.0; b.vel.y = maxf(b.vel.y, 4.0)
-		b.pos += b.vel * DT; b.roll += b.vel.z * DT / b.r
-		var g := course.height(b.pos.x, b.pos.z) + b.r * .9
-		if b.pos.y < g:
-			if b.vel.y < -4.5: ev("knock", b.pos, -1, int(b.r * 10))
-			b.pos.y = g; b.vel.y = absf(b.vel.y) * .35
-		if b.t <= 0 or -b.pos.z < Course.ROCK + 1.0 or absf(b.pos.x) > Course.half(-b.pos.z) + 2: b.live = false; b.t = rng.randf_range(.4, 2.2); ev("splash", b.pos); continue
+			b.on = true; b.going = true; b.live = false; b.path.clear(); b.told.clear(); b.r = rng.randf_range(.9, 1.6); b.gvel = Vector3(rng.randf_range(-2, 2), 0, 5); b.t = 16.0
+			var x := rng.randf_range(-34, 34); var z := -(Course.SUMMIT - rng.randf_range(0, 40)); b.gpos = Vector3(x, course.height(x, z) + b.r, z)
+			ev("crack", b.gpos)
+		if b.going: _roll_ahead(b)
+		if b.path.size() <= lead and b.going: continue
+		if b.path.is_empty(): b.on = false; b.live = false; b.t = rng.randf_range(.4, 2.2); ev("splash", b.pos); continue
+		var q: Vector4 = b.path.pop_front(); b.pos = Vector3(q.x, q.y, q.z)
+		if not b.live: b.live = true; b.prev = b.pos
+		b.roll += (b.pos.z - b.prev.z) / b.r
+		if q.w > 0: ev("knock", b.pos, -1, int(b.r * 10))
 		for r in runners:
-			if r.st != S.RUN or r.safe > 0 or r.pos.y > b.pos.y + b.r * .7: continue
+			if not r.st in [S.RUN, S.SWIM, S.HELD] or r.pos.y > b.pos.y + b.r * .7 or r.pos.y < b.pos.y - b.r - 1.0: continue
 			var d := Vector2(r.pos.x - b.pos.x, r.pos.z - b.pos.z)
-			if d.length_squared() < (b.r + .25) * (b.r + .25):
-				r.hp -= .55; r.stun = .8; r.safe = 1.0; r.vel = Vector3(signf(d.x + .01) * 6.0, 4.0, 5.0); r.pos.y += .08
-				ev("thrown", r.pos, r.id, K.BOULDER)
-				if r.hp <= 0: kill(r, K.BOULDER)
+			if d.length_squared() < (b.r + .25) * (b.r + .25): r.warn[K.BOULDER] = b.told.get(r.id, time); strike_dead(r, K.BOULDER)
+
+func _roll_ahead(b: Boulder) -> void:
+	var n := course.normal(b.gpos.x, b.gpos.z); var hit := 0.0
+	b.gvel.x += n.x * 15.0 * DT; b.gvel.z += (n.z * 15.0 + 2.2) * DT; b.gvel.y -= 20.0 * DT
+	b.gvel.z = clampf(b.gvel.z, 3.0, 12.5); b.gvel.x = clampf(b.gvel.x, -6, 6)
+	for k: Course.Rock in course.rocks_near(-b.gpos.z, b.gpos.x):
+		var d := Vector2(b.gpos.x - k.pos.x, b.gpos.z - k.pos.z)
+		if d.length() < k.r * .8 + b.r * .8:
+			b.gpos.x += signf(d.x) * .35; b.gvel.x = signf(d.x) * 5.0; b.gvel.y = maxf(b.gvel.y, 4.0)
+	b.gpos += b.gvel * DT
+	var g := course.height(b.gpos.x, b.gpos.z) + b.r * .9
+	if b.gpos.y < g:
+		if b.gvel.y < -4.5: hit = 1.0
+		b.gpos.y = g; b.gvel.y = absf(b.gvel.y) * .35
+	b.path.append(Vector4(b.gpos.x, b.gpos.y, b.gpos.z, hit))
+	if b.t <= 0 or -b.gpos.z < Course.ROCK + 1.0 or absf(b.gpos.x) > Course.half(-b.gpos.z) + 2: b.going = false
+	for r in runners:
+		if r.st != S.RUN and r.st != S.HELD: continue
+		var d2 := Vector2(r.pos.x - b.gpos.x, r.pos.z - b.gpos.z).length_squared()
+		if d2 < 324.0 and not b.told.has(r.id): b.told[r.id] = time
+		if r.star and d2 < 12.0 and time - r.seen.get("rumble", -9.0) > 2.0: r.seen["rumble"] = time; ev("rumble", b.gpos, r.id)
 
 ## Blowholes: seawater forced up through the rock, on a beat you can learn.
 func vent_phase(i: int) -> float: return fposmod(time + i * 1.7, Tune.VENT_GAP)
@@ -542,7 +658,7 @@ func _brain(r: Runner) -> void:
 	if r.st == S.NEST:
 		if time > .6 and rng.randf() < DT * (3.6 + r.skill * 4.0): i.mash = true
 		return
-	if r.st == S.HELD: return
+	if r.st == S.HELD: i.mash = rng.randf() < DT * lerpf(Tune.BOT_TAPS_MIN, Tune.BOT_TAPS_MAX, r.skill); return
 	r.think -= DT
 	r.bdig -= DT
 	if r.think <= 0:
@@ -550,6 +666,14 @@ func _brain(r: Runner) -> void:
 		_think(r)
 	i.move = r.want * (.55 if r.bwalk and not r.bsprint else 1.0); i.sprint = r.bsprint; i.dig = r.bdig > 0 and r.st == S.RUN
 	i.dive = r.bdive
+	if r.scare > 0 and r.st == S.SWIM:
+		var a := Vector2(r.pos.x - r.scare_from.x, r.scare_from.z - r.pos.z).normalized(); i.move = (a + Vector2(0, .5)).normalized(); i.sprint = true
+	if r.lunge_t > 0:      # coming at someone, in plain sight
+		var o := r.lunge_at; r.lunge_t -= DT; var to := Vector2(o.pos.x - r.pos.x, r.pos.z - o.pos.z)
+		if o.st != S.RUN or r.st != S.RUN or to.length() > 5.0: r.lunge_t = 0.0
+		else:
+			i.move = to.normalized(); i.sprint = true; i.dig = false; r.bleap = false
+			if r.lunge_t <= 0 and to.length() < Tune.ROLL_REACH: i.roll = true
 	if r.bleap: i.leap = true; r.bleap = false
 
 func _think(r: Runner) -> void:
@@ -575,8 +699,11 @@ func _think(r: Runner) -> void:
 		if al < 6.0 and rng.randf() < .25 + r.skill * .7: w = Vector2(a.x, -a.y) / (al + .1); r.bsprint = true
 	if _climbers and r.st == S.RUN and p > Course.ROCK:
 		for b in boulders:
-			var dz := r.pos.z - b.pos.z; var dx := r.pos.x - b.pos.x
-			if b.live and dz > -1.0 and dz < 11.0 and absf(dx) < b.r + 1.3 and rng.randf() < .3 + r.skill * .7: w = Vector2(signf(dx + .01) * 1.2, .35)
+			for k in range(0, b.path.size(), 7):
+				var dx := r.pos.x - b.path[k].x
+				if absf(r.pos.z - b.path[k].z) < 3.0 and absf(dx) < b.r + 1.4:
+					if rng.randf() < .3 + r.skill * .7: w = Vector2(signf(dx + .01) * 1.2, .1); r.bsprint = true
+					break
 	for k: Course.Rock in course.rocks_near(p + 2.5, r.pos.x):
 		var dp := -k.pos.z - p; var dx := k.pos.x - r.pos.x
 		if k.low and r.skill > .5 and r.cool <= 0:
@@ -592,6 +719,7 @@ func _think(r: Runner) -> void:
 		match q.kind:
 			K.SNAKE:
 				if q.target == r and q.st in [1, 2, 3, 6]:
+					if q.st == 2 and l < 7.0: _bot_rolls(r)
 					r.bsprint = r.stamina > .05; r.bdig = 0.0
 					if q.st == 3 and q.t < .30 and rng.randf() < r.skill * .75: r.bleap = true
 					w -= Vector2(d.x, -d.y) / (l + .1) * .8
@@ -602,6 +730,7 @@ func _think(r: Runner) -> void:
 						if l < Tune.SNAKE_SIGHT * Tune.NOISE_RUN + 1.5 and l > 3.0: r.bwalk = true
 			K.HAWK:
 				if q.target != r: continue
+				if q.st == 5 or q.st == 2 and q.t > .6: _bot_rolls(r)
 				if q.st in [1, 5] and r.bdig <= 0 and r.st == S.RUN and r.hunted[K.SNAKE] == 0 and course.sandy(r.pos.x, r.pos.z) and rng.randf() < r.skill * Tune.BOT_DIGS: r.bdig = rng.randf_range(Tune.BOT_DIG_MIN, Tune.BOT_DIG_MAX)
 				elif q.st == 2 and rng.randf() < r.skill * .30:
 					w.x += (1 if rng.randf() < .5 else -1) * 1.4
@@ -621,6 +750,13 @@ func _think(r: Runner) -> void:
 	r.back -= DT * 6.0
 	r.want = w.normalized() if r.back <= 0 else Vector2(r.back_x, -.5).normalized()
 	if absf(r.pos.x) > rim + 2.0 and r.want.x * r.pos.x > 0: r.want.x *= -.5
+
+## Now and then a hunted bot goes for its neighbour.
+func _bot_rolls(r: Runner) -> void:
+	if r.roll_cool > 0 or r.lunge_t > 0 or rng.randf() > Tune.BOT_ROLLS: return
+	var m := mate_for(r, Tune.ROLL_REACH * 1.7)
+	if not m is Runner or m.star and rng.randf() > Tune.BOT_ROLLS_PLAYER: return
+	r.lunge_at = m; r.lunge_t = Tune.BOT_LUNGE; ev("lunge", r.pos, m.id, r.id)
 
 # --- Suspense -----------------------------------------------------------
 ## Fear needs quiet. For each real player: after a stretch of trouble, a lull
@@ -730,12 +866,16 @@ func _snake(q: Pred) -> void:
 			if q.t <= 0:
 				ev("strike", q.pos, r.id)
 				if r.st == S.RUN and r.safe <= 0 and not over_it(r) and Vector2(r.pos.x - q.pos.x, r.pos.z - q.pos.z).length() < 1.05 and absf(r.pos.y - q.pos.y) < 1.4:
-					_grab(q, r); q.st = 4
+					_take(q, r)
 				else:
 					if over_it(r): ev("near", r.pos, r.id, K.SNAKE)
 					q.st = 5; q.t = .6; q.energy -= 1.0
 		4:
-			if q.target == null or q.target.st != S.HELD: q.st = 9; q.t = 8.0; q.target = null
+			if q.extra:
+				if q.t <= 0:
+					if q.extra.st == Herd.H.TAKEN: q.extra.st = Herd.H.DOWN; q.extra.t = 0.0
+					q.extra = null; q.st = 9; q.t = 6.0
+			elif q.target == null or q.target.st != S.HELD: q.st = 9; q.t = 8.0; q.target = null
 			else:
 				q.aim = q.pos + Vector3(-sin(q.yaw), 0, -cos(q.yaw)) * .35
 				q.aim.y = course.height(q.aim.x, q.aim.z) + .06 + absf(sin(time * 17.0)) * .06
@@ -825,7 +965,7 @@ func _hawk(q: Pred) -> void:
 			if q.t <= 0:
 				ev("swoop", q.pos, r.id)
 				if catchable(r) and Vector2(r.pos.x - q.pos.x, r.pos.z - q.pos.z).length() < 1.05 and absf(r.pos.y - q.pos.y) < 1.8 and not r.under:
-					_grab(q, r); q.st = 4
+					_take(q, r)
 				else:
 					if -q.pos.z < Course.LAVA or -q.pos.z > Course.ROCK: blast(q.pos, 0.0, 2.6, .10, K.HAWK, .55)
 					if r.leap > 0: ev("near", r.pos, r.id, K.HAWK)
@@ -834,11 +974,19 @@ func _hawk(q: Pred) -> void:
 			var f := Vector3(-sin(q.yaw), 0, -cos(q.yaw))
 			_fly(q, q.pos + f * 14 + Vector3(0, 9, 0), 14.0, 2.5)
 			if q.t <= 0: q.st = 0; q.t = rng.randf_range(.5, 1.5) * Tune.HAWK_REST; q.target = null; _ring(q, _pack + rng.randf_range(5.0, 90.0))
-		4:  # carrying
-			var f := Vector3(-sin(q.yaw), 0, -cos(q.yaw))
-			_fly(q, q.pos + f * 10 + Vector3(0, 6.5, 0), 9.5, 2.6)
+		4:  # carrying: labours at first, then gets away with you
+			var v := q.target; var held := v.held_t if v else 2.6 - q.t
+			var k := lerpf(Tune.BIRD_CLIMB_FROM, Tune.BIRD_CLIMB_TO, clampf(held / Tune.BIRD_CLIMB_AFTER, 0, 1)) if v == null or v.st == S.HELD else Tune.BIRD_CLIMB_TO
+			if v and v.novice and v.grabs == 1 and v.st == S.HELD: k /= Tune.FIRST_EVER_TIME
+			q.vel = q.vel.lerp(Vector3(-sin(q.yaw) * 7.0, k, -cos(q.yaw) * 7.0), .2); q.pos += q.vel * DT; q.pos.y = maxf(q.pos.y, course.height(q.pos.x, q.pos.z) + .8)
 			q.aim = q.pos - Vector3(0, .42, 0)
-			if q.target == null or q.target.st != S.HELD: q.st = 3; q.t = 3.0; q.target = null
+			if q.extra:
+				q.extra.prev = q.extra.pos; q.extra.pos = q.aim
+				if q.t <= 0:
+					if q.extra.st == Herd.H.TAKEN and herd: herd._place(q.extra, self)
+					q.extra = null; q.st = 3; q.t = 3.0
+			elif v == null or v.held_by != q or v.st == S.DEAD and q.t <= 0: q.st = 3; q.t = 3.0; q.target = null
+			elif v.st == S.DEAD: v.pos = q.aim
 		9:
 			q.st = 3; q.t = 3.0
 
@@ -895,15 +1043,16 @@ func _patrol(q: Pred, spd: float) -> void:
 	q.phase += DT * .35
 	_swim_to(q, q.home + Vector3(cos(q.phase) * 14, sin(q.phase * 1.7) * .8, sin(q.phase) * 8), spd, 2.0)
 
-## A shark shows itself first. 1: it circles in front of you with its fin up,
-## closing. 2: it turns and charges. 4: it has you, and you can fight it.
+## A shark shows itself first. 1: fin up, circling in front of you. 5: it goes
+## down and passes beneath you, a dark shape. 2: it turns and charges. 4: it has
+## someone, and that is that.
 func _shark(q: Pred) -> void:
 	match q.st:
 		0:
 			_patrol(q, 4.0)
 			if q.t <= 0 and (tick + q.id) % 6 == 0:
 				var r := _prey(q, 21.0)
-				if r: q.target = r; q.st = 1; q.t = rng.randf_range(2.2, 3.2); q.phase = -1.0 if q.pos.x < r.pos.x else 1.0; ev("shark", q.pos, r.id)
+				if r: q.target = r; q.st = 1; q.t = rng.randf_range(Tune.SHARK_FIN_MIN, Tune.SHARK_FIN_MAX); q.phase = -1.0 if q.pos.x < r.pos.x else 1.0; r.warn[K.SHARK] = time; ev("shark", q.pos, r.id)
 		1:
 			var r := q.target
 			if r.st != S.SWIM: q.st = 0; q.t = 1.8; q.target = null; return
@@ -911,23 +1060,31 @@ func _shark(q: Pred) -> void:
 			var goal := r.pos + Vector3(sin(a) * 7.5, 0, -cos(a) * 6.0 - 2.0) + r.vel * .5
 			goal.y = Course.water(q.pos.x, q.pos.z, time)
 			_swim_to(q, goal, 9.0, 4.5, .30)
+			if q.t <= 0:
+				q.st = 5; q.t = Tune.SHARK_UNDER; var d := r.pos - q.pos; d.y = 0; q.home.y = -2.4; q.aim = d.normalized() * 8.0; ev("beneath", q.pos, r.id)
+		5:
+			var r := q.target
+			if r.st != S.SWIM: q.st = 0; q.t = 1.8; q.target = null; return
+			var u := 1.0 - q.t / Tune.SHARK_UNDER; var goal := r.pos + q.aim * (u * 1.9 - .55); goal.y = minf(r.pos.y, 0.0) - 2.3
+			_swim_to(q, goal, 11.0, 6.0)
 			if q.t <= 0: q.st = 2; q.t = 2.6; ev("charge", q.pos, r.id)
 		2:
 			var r := q.target
 			if r.st != S.SWIM or q.t <= 0: q.st = 0; q.t = 2.6; q.target = null; return
 			var l := r.pos.distance_to(q.pos)
 			# Fast in a line but slow to turn: a late sidestep beats it
-			_swim_to(q, r.pos + r.vel * .2, 10.8, 5.5 if l > 5 else 1.5)
-			if l < 1.35:
-				if catchable(r): _grab(q, r); q.st = 4; ev("bite", r.pos, r.id, K.SHARK)
-				elif r.leap > 0: ev("near", r.pos, r.id, q.kind); q.st = 0; q.t = 2.8; q.target = null
+			_swim_to(q, r.pos + r.vel * .2, Tune.SHARK_CHARGE, 5.5 if l > 5 else 1.5)
+			if l < 1.35: strike_dead(r, K.SHARK, q)
+			elif r.leap > 0 and l < 2.4 and q.vel.dot(r.pos - q.pos) < 0: ev("near", r.pos, r.id, q.kind); q.st = 0; q.t = 2.8; q.target = null
 		4: _thrash(q)
 
+## One shake and away with it.
 func _thrash(q: Pred) -> void:
-	if q.target == null or q.target.st != S.HELD: q.st = 0; q.t = 5.0; q.target = null; return
+	if q.t <= 0 or q.target == null: q.st = 0; q.t = 5.0; q.target = null; return
 	q.yaw += sin(time * 15.0) * .16
 	q.pos.y = lerpf(q.pos.y, Course.water(q.pos.x, q.pos.z, time) - .75 + sin(time * 6.0) * .35, .1)
 	q.aim = q.pos + Vector3(-sin(q.yaw), .02, -cos(q.yaw)) * (2.35 if q.kind == K.SHARK else 1.7)
+	if q.target.held_by == q: q.target.pos = q.aim
 
 func _eel(q: Pred) -> void:
 	match q.st:
@@ -943,7 +1100,7 @@ func _eel(q: Pred) -> void:
 			q.pos = q.pos.lerp(q.home + (r.pos - q.home).normalized() * .9, .12) if q.t > .26 else q.pos.lerp(r.pos, .34)
 			if q.pos.distance_to(q.home) > 4.2: q.st = 9; q.t = 1.0; return
 			if q.t <= 0:
-				if catchable(r) and r.pos.distance_to(q.pos) < 1.3: _grab(q, r); q.st = 4
+				if catchable(r) and r.pos.distance_to(q.pos) < 1.3: _grab(q, r)
 				else: q.st = 9; q.t = 1.6
 		4:
 			if q.target == null or q.target.st != S.HELD: q.st = 9; q.t = 7.0; q.target = null
@@ -952,28 +1109,34 @@ func _eel(q: Pred) -> void:
 			q.pos = q.pos.lerp(q.home, .12)
 			if q.t <= 0: q.st = 0; q.t = 1.0
 
-## Sea lions toss you first. Get caught again while hurt and it is over.
+## A sea lion crashes through the surface first, and everything near it bolts. 5: that
+## splash. 1: the rush. 4: it has someone.
 func _sealion(q: Pred) -> void:
 	match q.st:
 		0:
 			_patrol(q, 5.5)
 			if q.t <= 0 and (tick + q.id) % 6 == 0:
 				var r := _prey(q, 15.0)
-				if r: q.target = r; q.st = 1; q.t = 3.6; ev("bark", q.pos, r.id)
+				if r: q.target = r; q.st = 5; q.t = Tune.SEALION_WARNS; r.warn[K.SEALION] = time; ev("bark", q.pos, r.id); _scatter(q)
+		5:
+			var r := q.target
+			if r.st != S.SWIM: q.st = 0; q.t = 2.0; q.target = null; return
+			var top := Course.water(q.pos.x, q.pos.z, time); var a := q.t * 7.0      # porpoising on the spot, facing you
+			_swim_to(q, Vector3(q.pos.x, top - .2 + sin(a) * .5, q.pos.z) + (r.pos - q.pos) * Vector3(.05, 0, .05), 1.6, 6.0, -.35)
+			if q.t <= 0: q.st = 1; q.t = 3.6
 		1:
 			var r := q.target
 			if r.st != S.SWIM or q.t <= 0: q.st = 0; q.t = 2.0; q.target = null; return
 			var l := r.pos.distance_to(q.pos)
-			_swim_to(q, r.pos + r.vel * .25, 9.2, 4.0 if l > 3.5 else 2.2)
-			if l < 1.5:
-				if catchable(r):
-					if r.hurt > 0: _grab(q, r); q.st = 4; ev("bite", r.pos, r.id, K.SEALION); return
-					else:
-						r.hurt = 12.0; r.hp = maxf(.05, r.hp - .3); r.stun = 1.1; r.safe = 1.2; r.vel = Vector3(rng.randf_range(-5, 5), 8.5, 9.0)
-						ev("toss", r.pos, r.id); q.t = 3.2
-					q.st = 0; q.target = null
-				elif r.leap > 0: ev("near", r.pos, r.id, q.kind); q.st = 0; q.t = 2.4; q.target = null
+			_swim_to(q, r.pos + r.vel * .25, Tune.SEALION_CHARGE, 4.0 if l > 3.5 else 2.2)
+			if l < 1.4: strike_dead(r, K.SEALION, q)
+			elif r.leap > 0 and l < 2.4 and q.vel.dot(r.pos - q.pos) < 0: ev("near", r.pos, r.id, q.kind); q.st = 0; q.t = 2.4; q.target = null
 		4: _thrash(q)
+
+func _scatter(q: Pred) -> void:
+	for r in runners:
+		if r.st == S.SWIM and r.pos.distance_squared_to(q.pos) < Tune.SCATTER_WITHIN * Tune.SCATTER_WITHIN: r.scare = 1.1; r.scare_from = q.pos
+	if herd: herd.scatter(q.pos)
 
 ## Threats closing on one runner, for HUD warnings.
 func threats(r: Runner) -> Array[Pred]:

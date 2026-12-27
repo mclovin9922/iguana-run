@@ -27,7 +27,7 @@ func step(dt: float) -> void:
 	if not on: return
 	var was := tb; ta += dt; tb += dt
 	if ta > HIT and not hit_a:
-		hit_a = true; var a := _g(A(), .30); main.snd.at("crunch", a, 6, .8); main.snd.at("thud", a, 4, .6); main.fx.burst(a, 26, 3.2); main.fx.burst(a, 6, 1.4, Color(.36, .04, .02)); Input.vibrate_handheld(60)
+		hit_a = true; var a := _g(A(), .30); main.snd.at("crunch", a, 6, .8); main.snd.at("thud", a, 4, .6); main.fx.burst(a, 26, 3.2); main.fx.blood(a, 6, 1.4); Input.vibrate_handheld(60)
 		pred.pos = a; main.snd.say("caught", pred, 7, 5.0)
 	if was < -.45 and tb >= -.45: main.snd.at("screech", main.cam_pos + Vector3(-2, 5, -5), 5)
 	if was < 0.0 and tb >= 0.0: bird = main.me.pos + main.me.vel * .6 * Vector3(1, 0, 1) + Vector3(-1.5, 0, -5.0); main.snd.at("whoosh", main.cam_pos, 4, .8)

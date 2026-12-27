@@ -10,16 +10,10 @@ var big: Font
 var med: Font
 var kick_t := 0.0
 var kicks := 0.0
-var msg := ""
-var msg_t := 0.0
-var feed_: Array = []
 var danger := 0.0
-var hp := 1.0
 var dive := false          # a toggle: down until you say otherwise
-var arrow := 0.0           # seconds until an arrow lands somewhere
-var head := ""
-var sub := ""
-var head_t := 0.0
+var roll := false
+var can_roll := false      # someone is close enough to pull over us
 
 var stick_id := -1
 var stick_o := Vector2.ZERO
@@ -46,13 +40,9 @@ func _rect(n: String) -> ColorRect:
 	var c := ColorRect.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); c.material = m; add_child(c); return c
 
-func reset() -> void: feed_.clear(); held.clear(); stick_id = -1; stick = Vector2.ZERO; taps = 0; msg_t = 0; dive = false; arrow = 0; head_t = 0
+func reset() -> void: held.clear(); stick_id = -1; stick = Vector2.ZERO; taps = 0; dive = false; roll = false; can_roll = false
 func ended() -> void: held.clear(); stick = Vector2.ZERO; stick_id = -1
 func kick() -> void: kick_t = 1.0; kicks += 1.0
-func title(a: String, b: String) -> void: head = a; sub = b; head_t = 3.6
-func flash(s: String) -> void: msg = s; msg_t = 1.7
-func log_(s: String, c: Color) -> void:
-	feed_.push_front([s, c, 5.0]); if feed_.size() > 5: feed_.pop_back()
 
 # Layout, in canvas units -------------------------------------------------
 func size() -> Vector2: return get_viewport().get_visible_rect().size
@@ -65,7 +55,7 @@ func safe() -> Rect2:
 	return r.grow_individual(-14, -12, -14, -12)
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
-	return {sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0]}
+	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0]}
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
@@ -86,8 +76,9 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode in [KEY_SPACE, KEY_ENTER]:
 			if credits: credits = false
-			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > 1.4: main.play()
+			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > READY: main.play()
 			else: taps += 1; leap = true
+		elif e.keycode == KEY_E: roll = true
 		elif e.keycode in [KEY_F, KEY_C] and main.me and main.me.st == MatchSim.S.SWIM: dive = not dive
 
 func _drag(i: int, p: Vector2) -> void:
@@ -100,16 +91,19 @@ func _down(i: int, p: Vector2) -> void:
 		main.G.MENU:
 			if credits: credits = false; main.since = 0
 			elif credit_box().has_point(p): credits = true
+			elif gore_box().has_point(p): Save.gore = not Save.gore; Save.store(); main.since = 0
 			elif main.since > .3: main.play()
 		main.G.DEAD, main.G.WON:
-			if main.since > 1.4 and cta().grow(24).has_point(p): main.play()
+			if main.since > READY and cta().grow(60).has_point(p): main.play()
 		main.G.DIG: taps += 1
 		main.G.PLAY:
 			if main.me.st == MatchSim.S.HELD: taps += 1; return
 			var b := buttons()
 			for k in b:
+				if k == "roll" and not can_roll: continue
 				if p.distance_to(b[k][0]) < b[k][1] * 1.22:
 					held[i] = k; if k == "leap": leap = true
+					elif k == "roll": roll = true
 					elif k == "dig" and main.me.st == MatchSim.S.SWIM: dive = not dive
 					return
 			if p.x < size().x * .5 and stick_id < 0: stick_id = i; stick_o = p; stick = Vector2.ZERO
@@ -145,14 +139,13 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 	if main.me.st == MatchSim.S.RUN: dive = false
 	i.dig = st and not swim; i.dive = dive
 	if leap: i.leap = true; leap = false
-	if taps > 0 and not i.mash: i.mash = true; taps -= 1
+	if roll: i.roll = true; roll = false
+	if taps > 0 and not i.mash: i.mash = true; taps -= 1; if main.me.st == MatchSim.S.HELD: main.tapped()
 	taps = mini(taps, 3)
 
 func _process(dt: float) -> void:
 	if main.sim == null or main.world == null: return
-	kick_t = maxf(0, kick_t - dt * 6); msg_t -= dt; head_t -= dt; arrow = maxf(0, arrow - dt)
-	for f in feed_: f[2] -= dt
-	feed_ = feed_.filter(func(f): return f[2] > 0)
+	kick_t = maxf(0, kick_t - dt * 6)
 	var me: MatchSim.Runner = main.me; var digging: bool = main.g == main.G.DIG or main.g == main.G.PLAY and main.since < .30 and main.fresh
 	gap = lerpf(gap, me.bury if me and main.g == main.G.PLAY and me.st == MatchSim.S.RUN else 0.0, 1.0 - exp(-dt * 16.0))
 	dig.visible = digging or gap > .02
@@ -170,7 +163,7 @@ func _process(dt: float) -> void:
 	danger = lerpf(danger, dz * (.72 + .28 * sin(Time.get_ticks_msec() * .0145)), 1.0 - exp(-dt * 9))
 	var l: ShaderMaterial = lens.material
 	l.set_shader_parameter("danger", danger * .75); l.set_shader_parameter("under", main.world.under_k)
-	if me: hp = lerpf(hp, me.hp, 1.0 - exp(-dt * 6))
+	can_roll = me != null and main.g == main.G.PLAY and me.roll_cool <= 0 and main.sim.mate_for(me) != null
 	pad.queue_redraw()
 
 # Painting ----------------------------------------------------------------
@@ -192,16 +185,15 @@ func paint(c: Control) -> void:
 	match main.g:
 		main.G.MENU: _title(c, s, r)
 		main.G.DIG:
-			var y := s.y * (.80 if not tall() else .74)
-			txt(c, big, "TAP TO DIG", Vector2(s.x / 2, y), int(64 + kick_t * 8), INK, 1)
-			c.draw_rect(Rect2(s.x / 2 - 150, y + 20, 300, 8), Color(0, 0, 0, .5)); c.draw_rect(Rect2(s.x / 2 - 150, y + 20, 300 * minf(main.me.dig, 1), 8), Color(1, .74, .36))
-			txt(c, med, "%d of 100 already out" % main.sim.runners.filter(func(o): return o.st != MatchSim.S.NEST).size(), Vector2(s.x / 2, y + 62), 24, Color(INK, .85), 1)
+			_finger(c, Vector2(s.x / 2, s.y * (.80 if not tall() else .76)))
 		main.G.PLAY: _play(c, s, r)
 		_: _end(c, s, r)
 
 var credits := false
 func credit_box() -> Rect2:
 	var r := safe(); return Rect2(r.end.x - 150, r.position.y, 150, 64)
+
+func gore_box() -> Rect2: return Rect2(safe().position, Vector2(170, 64))
 
 ## Names the licences ask for, inside the app itself.
 func _credits(c: Control, s: Vector2, r: Rect2) -> void:
@@ -216,11 +208,12 @@ func _credits(c: Control, s: Vector2, r: Rect2) -> void:
 
 func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	if credits: _credits(c, s, r); return
+	txt(c, med, "GORE  " + ("FULL" if Save.gore else "LOW"), gore_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
 	txt(c, med, "CREDITS", credit_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
 	var sz := 150 if not tall() else 148; var x := r.position.x + 28 if not tall() else s.x / 2; var al := 0 if not tall() else 1
 	var y := r.position.y + (150 if not tall() else 210)
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
-	txt(c, med, "100 hatch. A handful reach the summit.", Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
+	txt(c, med, "A whole beach hatches. A handful reach the summit.", Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
 	_button(c, "HATCH", cta())
 
 func _button(c: Control, s: String, b: Rect2) -> void:
@@ -230,53 +223,25 @@ func _button(c: Control, s: String, b: Rect2) -> void:
 func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var sim: MatchSim = main.sim
 	var L := r.position
-	txt(c, big, str(sim.alive), L + Vector2(4, 46), 56); var w := big.get_string_size(str(sim.alive), 0, -1, 56).x
-	txt(c, med, "ALIVE", L + Vector2(w + 12, 22), 18, Color(INK, .85)); txt(c, med, "#%d" % sim.ranking(me), L + Vector2(w + 12, 47), 22, Color(1, .84, .55))
-	# Health
-	var hb := Rect2(L + Vector2(5, 60), Vector2(132, 5)); c.draw_rect(hb, Color(0, 0, 0, .4))
-	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * hp, 5)), HOT if hp < .35 else Color(1, .90, .70))
 	# Course strip: every runner as a tick between nest and rock
-	var bw := minf(s.x * (.40 if not tall() else .86), 480.0); var bx := (s.x - bw) / 2; var by := L.y + (22.0 if not tall() else 104.0)
+	var bw := minf(s.x * (.40 if not tall() else .86), 480.0); var bx := (s.x - bw) / 2; var by := L.y + 22.0
 	c.draw_line(Vector2(bx, by), Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Color(1, .92, .76, .55), 3); c.draw_line(Vector2(bx + bw * Course.SHORE / Course.FINISH, by), Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Color(.42, .80, .82, .6), 3)
 	for o in sim.runners:
 		if o.st == MatchSim.S.DEAD or o == me: continue
 		var u := clampf(-o.pos.z / Course.FINISH, 0, 1); c.draw_line(Vector2(bx + bw * u, by - 5), Vector2(bx + bw * u, by + 5), Color(1, 1, 1, .34), 1.2)
 	var mu := clampf(-me.pos.z / Course.FINISH, 0, 1); c.draw_circle(Vector2(bx + bw * mu, by), 7, Color(.1, .04, .02, .7)); c.draw_circle(Vector2(bx + bw * mu, by), 5, HOT)
 	c.draw_line(Vector2(bx + bw * Course.ROCK / Course.FINISH, by), Vector2(bx + bw, by), Color(.62, .86, .44, .8), 3)
-	txt(c, med, "%d m to the arch" % maxi(0, int(Course.FINISH + me.pos.z)), Vector2(bx + bw / 2, by + 28), 19, Color(INK, .95), 1)
-	var T := by + 28 if tall() else 0.0      # upright, everything stacks below the course strip
-	# Kill feed
-	for i in feed_.size():
-		var f: Array = feed_[i]
-		if tall() and i > 1: break
-		txt(c, med, f[0], Vector2(r.end.x, (L.y + 26 + i * 21) if not tall() else T + 34 + i * 27), 17, Color(f[1], f[1].a * .85 * clampf(f[2], 0, 1)), 2)
-	if me.st == MatchSim.S.HELD:
-		var k := absf(sin(Time.get_ticks_msec() * .014)); var m := Vector2(s.x * .79, s.y * .60) if not tall() else Vector2(s.x / 2, s.y * .80)   # clear of the fight itself
-		ring(c, m, 92, me.struggle, Color(1, .90, .70) if me.struggle < .75 else HOT, 9)
-		c.draw_arc(m, 104, -PI / 2, -PI / 2 + TAU * (1.0 - me.held_t / Tune.GRIP_SECONDS[me.held_by.kind]), 48, Color(1, .3, .2, .8), 3, true)
-		txt(c, big, "TAP!", m + Vector2(0, 22), int(56 + k * 14), INK, 1)
-		var up: float = me.pos.y - main.course.height(me.pos.x, me.pos.z)
-		txt(c, med, "The higher you go, the harder you land" if me.held_by.kind == MatchSim.K.HAWK and up > 3.0 else "Break free from %s" % MatchSim.KILLER[me.held_by.kind], m + Vector2(0, 132), 25, INK, 1); return
-	var now := _threats(c, s, me, T + 132 if tall() else s.y * .22, T + 196 if tall() else s.y * .30)
-	var hd: Herd = sim.herd     # your brother is the only one with a name over his head
-	if hd and hd.pal_st == 0 and main.g == main.G.PLAY and hd.pal.pos.distance_to(me.pos) < 14.0 and not main.cam.is_position_behind(hd.pal.pos):
-		var u: Vector2 = main.cam.unproject_position(hd.pal.pos + Vector3(0, .75, 0)); u.y = maxf(u.y, s.y * .36); txt(c, med, "YOUR BROTHER", u, 21, Color(1, .86, .62, .9), 1)
-	if now: pass
-	elif msg_t > 0: txt(c, big, msg, Vector2(s.x / 2, T + 196 if tall() else s.y * .30), 36, Color(INK, clampf(msg_t * 2, 0, 1)), 1)
-	elif head_t > 0 and sim.threats(me).is_empty():
-		var a := clampf(head_t, 0, 1) * clampf((3.6 - head_t) * 3.0, 0, 1)
-		txt(c, big, head, Vector2(s.x / 2, s.y * .30), 50, Color(INK, a), 1); txt(c, med, sub, Vector2(s.x / 2, s.y * .30 + 32), 24, Color(1, .86, .62, a), 1)
-	if arrow > 0:
-		var far: float = Vector2(me.pos.x - sim.hunter.aim.x, me.pos.z - sim.hunter.aim.z).length(); var hot := far < 7.5
-		txt(c, big if hot else med, "ARROW! GET CLEAR" if hot else "ARROW INCOMING", Vector2(s.x / 2, T + 96 if tall() else s.y * .17), 40 if hot else 25, Color(HOT if hot else Color(1, .84, .70), .7 + .3 * sin(Time.get_ticks_msec() * .02)), 1)
-	if me.st == MatchSim.S.SWIM and me.under and me.breath < .3:
-		txt(c, big, "NO AIR! COME UP" if me.breath <= 0 else "TAP SURFACE TO BREATHE", Vector2(s.x / 2, s.y * .62), 34, Color(.62, 1, .95, .65 + .35 * sin(Time.get_ticks_msec() * .015)), 1)
+	if me.st == MatchSim.S.HELD:      # the lizard shows how the fight is going; only a first-timer gets the finger
+		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62) if not tall() else Vector2(s.x / 2, s.y * .80))
+		return
+	_threats(c, s, me); _glint(c, s, me)
 	# Controls
 	var home := stick_o if stick_id >= 0 else stick_home()
 	c.draw_circle(home, 62, Color(0, 0, 0, .10)); c.draw_arc(home, 62, 0, TAU, 64, Color(INK, .28), 1.5, true); c.draw_circle(home + stick * 46, 24, Color(INK, .60 if stick_id >= 0 else .28))
 	var swim := me.st == MatchSim.S.SWIM; var b := buttons()
 	_ctl(c, b.sprint, "SPRINT", down("sprint"), 0.0, INK)
 	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
+	if can_roll: _roll_icon(c, b.roll)
 	_ctl(c, b.dig, ("SURFACE" if dive else "DIVE") if swim else "DIG", dive if swim else down("dig"), me.breath if swim else 0.0, Color(.40, .90, .86) if swim else Color(INK, .6))
 
 func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> void:
@@ -284,24 +249,60 @@ func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> vo
 	if k > .01: c.draw_arc(b[0], b[1], -PI / 2, -PI / 2 + TAU * minf(k, 1.0), 64, Color(col, .9 if k < 1.0 else .5), 3, true)
 	var sz := 22 if b[1] > 60 else 18; txt(c, big, s, b[0] + Vector2(0, sz * .35), sz, Color(INK, .88), 1)
 
-func _threats(c: Control, s: Vector2, me: MatchSim.Runner, y1: float, y2: float) -> bool:
-	var line := ""; var now := false
+## Which way it is coming from. No words: listen, and look.
+func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	for q in main.sim.threats(me):
 		if q.kind == MatchSim.K.HAWK and q.st == 1 or q.kind == MatchSim.K.SNAKE and q.st == 7: continue      # look up, or listen
-		line = ["IT'S RIGHT BESIDE YOU" if q.st == 6 else "SNAKE", "HAWK", "SHARK: IT'S CIRCLING YOU" if q.st == 1 else "SHARK! DART ASIDE NOW", "MORAY EEL", "SEA LION: DART OR DIVE"][q.kind]
-		if q.kind == MatchSim.K.SNAKE and q.st == 3 or q.kind == MatchSim.K.HAWK and q.st == 2 and q.t < .42 or q.kind == MatchSim.K.SHARK and q.st == 2 and q.pos.distance_to(me.pos) < 4.5: now = true
 		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
 		c.draw_colored_polygon(PackedVector2Array([p + a * 17, p - a * 8 + n * 15, p - a * 2, p - a * 8 - n * 15]), Color(HOT, .9))
-	if now: txt(c, big, "LEAP!" if me.st == MatchSim.S.RUN else "DART!", Vector2(s.x / 2, y2 + 16), int(76 + 10 * sin(Time.get_ticks_msec() * .03)), INK, 1)
-	elif line and msg_t <= 0: txt(c, med, line, Vector2(s.x / 2, y1), 25, Color(1, .84, .70), 1)
-	return now
 
+## Sun off the bow, when the arrow is meant for you or someone beside you. If he is
+## out of view the light comes in from that edge.
+func _glint(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
+	var h: MatchSim.Hunter = main.sim.hunter
+	if h.st != 1 or h.aim.distance_to(me.pos) > 14.0: return
+	var at: Vector3 = main.stage.bow(); var q: Vector2 = main.cam.unproject_position(at); var d: Vector3 = main.cam.global_transform.affine_inverse() * at
+	if d.z > -.1 or not Rect2(Vector2.ZERO, s).has_point(q): q = Vector2(s.x if d.x > 0 else 0.0, clampf(s.y * .40 - d.y * 2.0, s.y * .22, s.y * .5))
+	var u := 1.0 - h.t / Tune.DRAW_SECONDS; var k := clampf((.35 + .65 * absf(sin(u * 11.0))) * smoothstep(0.0, .12, u), 0, 1)
+	for i in 12: c.draw_circle(q, 10.0 + i * 9.0 * k, Color(1.0, .95, .80, .075 * k), true, -1, true)
+	for i in 4:
+		var a := i * PI / 4 + .2; var l := (150.0 if i % 2 == 0 else 78.0) * k; var v := Vector2(cos(a), sin(a)); var n := v.orthogonal() * 4.0
+		c.draw_colored_polygon(PackedVector2Array([q + v * l, q + n, q - v * l, q - n]), Color(1.0, .97, .88, .9 * k))
+
+## A fingertip tapping, with rings going out from it.
+func _finger(c: Control, p: Vector2) -> void:
+	var t := fmod(Time.get_ticks_msec() * .0042, 1.0); var press := smoothstep(.0, .25, t) * smoothstep(1.0, .45, t); var ink := Color(INK, .95); var edge := Color(.05, .03, .02, .55)
+	for k in 2: var u := fmod(t + .75 + k * .3, 1.0); c.draw_arc(p, 26 + u * 62, 0, TAU, 48, Color(INK, (1.0 - u) * .75), 5, true)
+	var q := p + Vector2(6, 10 + (1.0 - press) * 22); var ax := Vector2(.32, .95).normalized()
+	for w in [[7.0, edge], [0.0, ink]]:
+		var g: float = w[0]; c.draw_line(q, q + ax * 74, w[1], 30 + g * 2, true); c.draw_circle(q, 15 + g, w[1], true, -1, true)
+		for i in 3: var f := q + ax * (52 + i * 5) + Vector2(24 + i * 19, -4 + i * 5); c.draw_circle(f, 13 + g, w[1], true, -1, true); c.draw_line(f, f + ax * 34, w[1], 26 + g * 2, true)
+		c.draw_circle(q + ax * 88 + Vector2(22, 0), 37 + g, w[1], true, -1, true); c.draw_line(q + ax * 62 + Vector2(-8, 0), q + ax * 48 + Vector2(-34, -4), w[1], 20 + g * 2, true); c.draw_circle(q + ax * 48 + Vector2(-34, -4), 10 + g, w[1], true, -1, true)
+	c.draw_circle(q, 9, Color(1.0, .84, .72, .6 * press), true, -1, true)
+
+## One lizard being pulled over another.
+func _roll_icon(c: Control, b: Array) -> void:
+	var p: Vector2 = b[0]; var R: float = b[1]; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
+	c.draw_circle(p, R, Color(HOT, .34 + .16 * pulse)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8), 2.5, true)
+	for k in 2:
+		var o := p + Vector2(-2, 17 - k * 25); var col := Color(INK, .95 if k else .55); var f := 1.0 if k else -1.0      # the one on top is the right way up
+		c.draw_line(o + Vector2(-15, 0), o + Vector2(13, 0), col, 12, true); c.draw_circle(o + Vector2(-15, 0), 6, col); c.draw_circle(o + Vector2(20, -2 * f), 7, col)
+		c.draw_polyline(PackedVector2Array([o + Vector2(-16, 0), o + Vector2(-28, -2 * f), o + Vector2(-34, -7 * f)]), col, 4, true)
+		for x in [-9, 9]: c.draw_line(o + Vector2(x, 4 * f), o + Vector2(x + 4, 11 * f), col, 4, true)
+	c.draw_arc(p, R * .78, -2.5, -.55, 20, Color(INK, .95), 4, true); var t := p + Vector2(cos(-.55), sin(-.55)) * R * .78
+	c.draw_colored_polygon(PackedVector2Array([t + Vector2(8, 9), t + Vector2(-9, 1), t + Vector2(6, -9)]), Color(INK, .95))
+
+const READY := .55         # seconds from the end of a run until you can go again
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
-	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf((main.since - .5) * 2, 0, 1)
+	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
 	txt(c, big, "YOU MADE IT" if won else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
-	txt(c, big, ("#%d to the summit" % me.place) if won else ("#%d of 100" % me.place), Vector2(x, y + 62), 50, Color(1, .82, .48, k), al)
-	txt(c, med, ("%.1f seconds, nest to summit" % me.time) if won else ("By %s, %d%% of the way there" % [MatchSim.KILLER[maxi(me.killer, 0)], int(clampf(-me.pos.z / Course.FINISH, 0, 1) * 100)]), Vector2(x, y + 106), 30, Color(INK, k), al)
-	txt(c, med, "%d still alive" % main.sim.alive if not main.sim.over else "%d of 100 survived" % main.sim.finished, Vector2(x, y + 144), 26, Color(INK, .8 * k), al)
-	if main.since > 1.4: _button(c, "HATCH AGAIN", cta())
+	txt(c, big, "#%d of %d" % [me.place, MatchSim.SEATS], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
+	# How far, against the furthest yet
+	var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = clampf(main.far / Course.FINISH, 0, 1); var b: float = clampf(maxf(main.was_best, main.far) / Course.FINISH, 0, 1); var grow := f * smoothstep(0.0, .6, main.since)
+	c.draw_rect(Rect2(x0, by, w, 10), Color(0, 0, 0, .45 * k)); c.draw_rect(Rect2(x0, by, w * grow, 10), Color(HOT, k)); c.draw_rect(Rect2(x0 + w * b - 2, by - 8, 4, 26), Color(INK, k))
+	var top: bool = main.far > main.was_best
+	txt(c, med, "%d m" % int(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
+	txt(c, med, "new best" if top else "best %d m" % int(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
+	if main.since > READY: _button(c, "HATCH AGAIN", cta())

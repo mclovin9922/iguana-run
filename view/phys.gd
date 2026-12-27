@@ -36,7 +36,14 @@ func setup(ground: Callable, mesh: Mesh, mat: Material) -> void:
 	for i in CAP: stones.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
 	var o := MultiMeshInstance3D.new(); o.multimesh = stones; o.material_override = mat; o.custom_aabb = AABB(Vector3(-900, -99, -900), Vector3(1800, 300, 1800)); add_child(o); stones_node = o; tone.resize(CAP)
 
-func clear() -> void: rags.clear(); life.fill(0)
+func clear() -> void: rags.clear(); laid.clear(); gone.clear(); life.fill(0)
+
+## Bodies that have come to rest: kept for the run, oldest go first.
+var laid: Array = []         # [transform, fold a, fold b, vary, injuries]
+var gone := {}               # whose limp body is already among them
+func lay(key: Variant, r: Rag, flags: float) -> void:
+	var q := pose(r); laid.append([q[0], q[1], q[2], r.vary, flags]); gone[key] = true; rags.erase(key)
+	if laid.size() > Tune.BODIES_KEPT: laid.pop_front()
 
 ## Rock and packed sand blown out of a hole.
 func debris(p: Vector3, n: int, power: float, col: Color) -> void:
@@ -47,7 +54,7 @@ func debris(p: Vector3, n: int, power: float, col: Color) -> void:
 		sz[i] = .05 + .26 * pow(randf(), 3.0); life[i] = randf_range(5, 9); var g := randf_range(.55, 1.1); tone[i] = Color(col.r * g, col.g * g, col.b * g)
 
 func rag(key: Variant, at_: Vector3, yaw: float, v: Vector3, size: float, vary: float, now: float) -> Rag:
-	if rags.has(key) and now - rags[key].born < 12.0 and now >= rags[key].born: return rags[key]
+	if rags.has(key): return rags[key]
 	var r := Rag.new(); var f := Vector3(-sin(yaw), 0, -cos(yaw)); r.size = size; r.vary = vary; r.born = now; r.spin = randf_range(-9, 9) * clampf(v.length() / 8.0, .1, 1)
 	var c := at_ + Vector3(0, .12, 0); r.p = PackedVector3Array([c + f * FRONT * size, c, c - f * BACK * size]); r.q = r.p.duplicate()
 	var kick := Vector3(randf_range(-1, 1), randf_range(-.3, 1), randf_range(-1, 1)) * v.length() * .35

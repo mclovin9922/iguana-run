@@ -22,6 +22,7 @@ Built in Godot 4.8. Currently one human plus 99 bots; online lobbies are not bui
 | Sprint | SPRINT | Shift |
 | Leap / dart (briefly untouchable) | LEAP / DART | Space |
 | Dig in (sand only; birds lose you, let go to burst out) | hold DIG | hold F |
+| Bite and roll: pull a neighbour over you (button shows when one is in reach) | tap | E |
 | Dive, and come back up (you never surface by yourself) | tap DIVE / SURFACE | F |
 
 Rocks give cover from hawks.
@@ -37,6 +38,7 @@ Rocks give cover from hawks.
 - `view/tracks.gd`: the sand height map that feet, tails, snakes and bodies press into.
 - `view/scatter.gd`: rocks and cliffs in batches, each copy only as detailed as its size on screen needs.
 - `tests/bench.gd`: cost of a simulation tick. `-- --shot=beach2 --load=1` prints what a scene costs to draw.
+- `tests/grabs.gd`: the rules on being caught (third grab, outright killers and their warnings, bite and roll). `-- 3 1` for three matches, `-- 0 1` for the hand-made cases only
 - `tests/balance.gd`: bot matches: `godot --headless --path . -s tests/balance.gd -- 6 1`
 - `tools/shot.sh`: scripted screenshots. `tools/pipeline/`: scripts that prepared the assets (reference only).
 - Wave maths is duplicated in `sim/course.gd` and `shaders/waves.gdshaderinc`; change both together.

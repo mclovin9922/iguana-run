@@ -32,6 +32,14 @@ func burst(p: Vector3, n: int, pow_: float, col := SAND) -> void:
 	for k in n:
 		puff(p, rnd(pow_) + Vector3(0, pow_ * .5, 0), col * rng.randf_range(.65, 1.1), rng.randf_range(.25, .6), rng.randf_range(.5, 1.1), 6.0, 2.0, 0 if k % 3 else 1)
 
+## Low gore: just more sand. Full: a brief red puff.
+func blood(p: Vector3, n: int, pow_: float) -> void:
+	burst(p, n * 2 if Save.gore else n, pow_, (Color(.42, .03, .02) if Save.gore else SAND if p.y > .4 or -p.z < Course.LAVA else FOAM))
+
+## A star of light off a bow being drawn.
+func glint(p: Vector3, k: float) -> void:
+	puff(p, Vector3.ZERO, Color(1.0, .97, .86), 2.6 * k, .32, 0.0, .5, 0); puff(p, Vector3.ZERO, Color(1, 1, 1), 1.1 * k, .4, 0.0, .2, 0)
+
 ## Ground thrown up by something hitting it like a shell: a fast dark column,
 ## clods that rain back down, and dust that hangs about afterwards.
 func mortar(p: Vector3, k: float, col := SAND) -> void:

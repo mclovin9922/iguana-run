@@ -23,6 +23,8 @@ Built in Godot 4.8. Currently one human plus 99 bots; online lobbies are not bui
 | Leap / dart (briefly untouchable) | LEAP / DART | Space |
 | Dig in (sand only; birds lose you, let go to burst out) | hold DIG | hold F |
 | Bite and roll: pull a neighbour over you (button shows when one is in reach) | tap | E |
+| Look around (you keep running the way you were; let go to swing back) | drag on the right, off the buttons | |
+| Look behind | hold the U-turn button | hold Q |
 | Dive, and come back up (you never surface by yourself) | tap DIVE / SURFACE | F |
 
 Rocks give cover from hawks.
@@ -31,6 +33,8 @@ Rocks give cover from hawks.
 
 - `sim/`: the match, fixed 30 Hz, no rendering, so a headless server can run it.
 - `view/relief.gd`: the lumps and craters on the sand, shared by the ground shader and by everything that stands on it.
+- `view/rig.gd`: the one camera controller (following, looking round, framing a hunter, staying out of scenery). `view/inset.gd`: the round view through a shark's or sea lion's eyes.
+- `docs/SOUNDS.md`: every sound, what it is for, and which are placeholders.
 - `view/phys.gd`: limp bodies, clods and stones. Looks only; it never changes a result.
 - `sim/herd.gd`: the unnamed crowd that streams past one player. Not among the 100; each client would run its own.
 - `view/`, `shaders/`: camera, crowd, world, HUD, sound.

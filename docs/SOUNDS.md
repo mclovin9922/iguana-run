@@ -1,0 +1,96 @@
+# Sounds
+
+All files are `.ogg` in `assets/audio/`. To replace one, use the same name and about the same length. Hunters should be mono. Loops need no gap at the ends. A range such as `claw_sand0-2` means one file per number, picked at random.
+
+Placeholders are made by code in `tools/pipeline/`. Anything that replaces them must allow commercial use.
+
+## Hunters while they hunt (loops, seamless)
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `hunt_hawk.ogg` | 2.4 s | Heavy wingbeats, air whistling through feathers. Getting closer, from above | placeholder |
+| `hunt_snake.ogg` | 3.0 s | Dry scales sliding side to side over sand, with a thin hiss on top | placeholder |
+| `hunt_shark.ogg` | 3.2 s | Two low notes closing in, water rushing over a big body. Needs some sound above 200 Hz or a phone speaker loses it | placeholder |
+| `hunt_sealion.ogg` | 2.4 s | Hoarse, aggressive barks in uneven threes, half under water | placeholder |
+| `hunt_eel.ogg` | 2.0 s | Wet clicking jaws speeding up, gulping bubbles | placeholder |
+| `hunt_boulder.ogg` | 3.0 s | Stone grinding and knocking its way downhill | placeholder |
+
+## The kill, one for each
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `kill_hawk.ogg` | 1.1 s | Talons hit, bones crack, short scream of the bird | placeholder |
+| `kill_snake.ogg` | 1.1 s | Strike, bite, coils creaking tight | placeholder |
+| `kill_shark.ogg` | 1.6 s | Huge jaws shutting, a rush of water, deep thump | placeholder |
+| `kill_sealion.ogg` | 1.2 s | Roaring snap and shake at the surface | placeholder |
+| `kill_eel.ogg` | 0.9 s | Fast wet snap, dragged into a hole | placeholder |
+| `kill_boulder.ogg` | 1.3 s | Crushing impact, rubble settling | placeholder |
+| `kill_arrow.ogg` | 0.7 s | Arrow hits flesh and sand, short blast | placeholder |
+
+## Your lizard
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `claw_sand0-2.ogg` | 0.1 s | One claw step on dry sand. Soft, gritty | placeholder |
+| `claw_rock0-2.ogg` | 0.1 s | One claw step on dry rock. Sharp ticks | placeholder |
+| `claw_wet0-2.ogg` | 0.1 s | One claw step on wet rock. Ticks with a slap of water | placeholder |
+| `scratch.ogg` | 0.2 s | Claws scraping: digging, or failing to dig on rock | placeholder |
+| `pop.ogg` | 0.5 s | Bursting out of the sand | placeholder |
+| `snap.ogg` | 0.3 s | A grip slipping, or a leg breaking | placeholder |
+| `thud.ogg` | 0.4 s | Body hitting the ground | placeholder |
+| `crunch.ogg` | 0.5 s | A bite landing | placeholder |
+| `splash.ogg` | 0.9 s | Going into or out of the water | placeholder |
+
+## Warnings and events
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `screech.ogg` | 1.1 s | Hawk's scream just before it dives. You said you love this one: keep it | placeholder |
+| `whoosh.ogg` | 0.7 s | Something fast passing close | placeholder |
+| `hiss.ogg` | 0.9 s | Snake rearing up, or a moray leaning out | placeholder |
+| `bark.ogg` | 0.8 s | Sea lion breaking the surface | placeholder |
+| `menace.ogg` | 3.2 s | Low swell: the shark has picked you | placeholder |
+| `draw.ogg` | 1.5 s | Bow being drawn | placeholder |
+| `loose.ogg` | 0.9 s | Bowstring let go | placeholder |
+| `whistle.ogg` | 1.3 s | Shell or arrow coming in | placeholder |
+| `boom.ogg` | 2.6 s | Explosion | placeholder |
+| `crack.ogg` | 1.6 s | Rock breaking loose above you | placeholder |
+| `vent.ogg` | 1.7 s | Blowhole going off | placeholder |
+
+## The place (loops)
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `surf.ogg` | 12.0 s | Waves breaking | placeholder |
+| `wind.ogg` | 10.0 s | Wind over open sand | placeholder |
+| `gulls.ogg` | 16.0 s | Distant sea birds | placeholder |
+| `scurry.ogg` | 6.0 s | Many small feet around you | placeholder |
+| `under.ogg` | 10.0 s | Under water: dull rumble and bubbles | placeholder |
+| `slide.ogg` | 4.0 s | Rock sliding | placeholder |
+
+## Tension and music
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `pulse.ogg` | 1.8 s | Heartbeat, only while something is locked on to you | placeholder |
+| `drums_low.ogg` | 5.7 s | Low drums, only while something is locked on to you | placeholder |
+| `win.ogg` | 2.8 s | You made it | placeholder |
+| `lose.ogg` | 2.4 s | You died | placeholder |
+
+## Music
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `music_menu.ogg` | 40.0 s | Title screen | AI-generated, in use |
+| `music_chase.ogg` | 110.0 s | The run. Almost silent now | AI-generated, in use |
+
+## Voices
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `vo/taken0-5.ogg` | 2.9 to 4.3 s | Carried off, screaming, fading with distance | real recording, in use |
+| `vo/caught0-6.ogg` | 1.8 to 2.9 s | Grabbed | real recording, in use |
+| `vo/grief0-3.ogg` | 2.2 to 4.5 s | Seeing a friend killed | real recording, in use |
+| `vo/panic0-3.ogg` | 1.7 to 2.3 s | Running scared | real recording, in use |
+| `vo/hurt0-3.ogg` | 1.4 to 1.5 s | Short cry of pain | real recording, in use |
+| `vo/breath0.ogg` | 13.3 s | Breathing. Gets heavier as you tire | real recording, in use |

@@ -51,6 +51,8 @@ const HAWK_HEIGHT := 14.0
 const HAWK_PATROL_SPEED := 10.0
 const HAWK_NOTICE := 0.8
 const HAWK_LOCK := 1.35            # the screech; the last moment to get under
+const HAWK_LOCKS_FROM := 9.0        # hangs this far ahead of you while it lines up, never behind
+const HAWK_LINES_UP := 19.0        # speed getting there
 const HAWK_STOOP := 1.15           # the dive itself. Digging no longer helps
 const HAWK_FORGETS := 0.35         # out of sight this long and it loses interest
 const HAWK_REST := 2.4
@@ -132,10 +134,13 @@ const LIMP_PULL := 0.10            # radians it drags you toward that side
 
 # --- What kills outright, and how long before it you are told ---------------------
 const OPENING := 90.0              # none of the four before you have come this far
+const SEA_FROM_BEHIND := 1.5       # sharks and sea lions only start on someone no further ahead of them than this
 const SHARK_FIN_MIN := 1.9         # fin up, circling
 const SHARK_FIN_MAX := 2.8
 const SHARK_UNDER := 1.25          # the dark shape passing beneath you
 const SHARK_CHARGE := 10.8
+const SEALION_SHOWS_AHEAD := 5.0  # it splashes up this far in front of you
+const SEALION_KEEPS_UP := 3.5     # and gets there this much faster than you swim
 const SEALION_WARNS := 1.3         # the splash, while everyone near it scatters
 const SEALION_CHARGE := 9.0
 const SCATTER_WITHIN := 10.0
@@ -174,3 +179,32 @@ const MATCH_SECONDS := 330.0
 # --- Steering, on the device ---------------------------------------------------------
 const STICK_STRAIGHT := 9.0        # degrees either side of straight ahead that count as straight
 const CAMERA_FOLLOWS := 0.55       # share of your heading the camera turns; higher multiplies thumb error
+
+# --- Camera -------------------------------------------------------------------
+const LOOK_DEGREES := 210.0        # turn for a drag right across the screen
+const LOOK_RETURNS := 0.5          # seconds to ease back behind you
+const LOOK_BEHIND_SWING := 0.14    # seconds to swing right round when the button goes down
+const CAMERA_FIRST_WAIT := 3.0     # after hatching, before any hunter is framed
+const CAMERA_RESTS := 8.0          # after one hunter, before the next
+const CAMERA_FRAMES_IN := 0.45     # seconds to move over to it
+const CAMERA_FRAMES_OUT := 0.8
+const CAMERA_FRAMES_RATE := 8.0    # how briskly it keeps up with a moving hunter
+const CAMERA_PULLS_BACK := 5.6     # furthest it will go from you
+const CAMERA_TURNS := 26.0         # most it swings off straight ahead, degrees
+const CAMERA_ROOM_ROUND_YOU := .4 # share of half the picture kept between your lizard and its edge
+const CAMERA_SHOWS_AHEAD := 7.0    # this much of your path stays in the picture
+const INSET_SECONDS := 1.0         # what the shark or sea lion sees
+const INSET_SIZE := 0.34           # of the short side of the screen
+
+# --- Sound --------------------------------------------------------------------
+const HUNTER_VOICES := 5           # hunters heard at once
+const HUNTER_CARRIES := 12.0       # metres at which it is at its set level; twice as far is 6 dB less
+const HUNTER_HEARD := 42.0         # metres
+const HUNTER_DB := [-18.0, -9.0, -2.0, 0.0]      # patrolling, noticed, locked on, attacking
+const HUNTER_OWN_DB := { shark = -3.0, snake = 2.0, eel = 2.0, hawk = 1.0 }     # makes up for what the ear and the ambience do to each
+const HUNTER_FOR_YOU_DB := 3.0     # louder still when it is you it wants
+const STEREO := 2.6                # how hard sounds go left and right
+const AMBIENCE_DUCKS_DB := -14.0   # surf, wind and birds while something is locked on to you
+const MUSIC_LEVEL := 0.045         # almost nothing
+const DRUMS_LEVEL := 0.13
+const HEARTBEAT_LEVEL := 0.30

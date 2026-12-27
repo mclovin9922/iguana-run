@@ -1,0 +1,240 @@
+class_name Rig extends RefCounted
+## The one camera. Three jobs, strongest last: follow the lizard, fit a hunter
+## into the picture, and let the player look where they like. Steering always goes
+## by `steer`, so none of this ever turns the lizard.
+var main: Node3D
+var cam: Camera3D
+
+var steer := 0.0                    # the way "stick forward" runs
+var owner: MatchSim.Pred = null     # the one hunter being framed
+var rest := 0.0                     # seconds before another may have the camera
+var frame := 0.0                    # how far the picture has moved over to it, 0..1
+var fits := true                    # everything that matters is in the picture
+var _struck := false
+var _turn := 0.0
+var _back := 0.0
+var _up := 0.0
+var _back0 := 2.3                   # what plain following would use
+var _up0 := .85
+var _half := Vector2(.36, .70)      # half the picture, in radians
+var _aim := Vector2.ZERO            # yaw off straight ahead, and pitch
+
+var look := Vector2.ZERO            # free look: round, and up
+var looking := false
+var behind := false
+var _from := Vector2.ZERO
+var _since := 9.0                   # seconds since the player let go
+var _b := 0.0                       # 0 ahead, 1 looking behind
+var _bv := 0.0
+
+var _at := Vector3.ZERO
+var _pull := 1.0
+var _lift := 0.0                    # raised to see over something in the way, 0..1
+
+func reset() -> void:
+	owner = null; rest = Tune.CAMERA_FIRST_WAIT; frame = 0; look = Vector2.ZERO; _from = look; looking = false; behind = false; _since = 9; _b = 0; _bv = 0; steer = 0; _pull = 1.0; fits = true
+
+func drag(rel: Vector2, width: float) -> void:
+	var k := deg_to_rad(Tune.LOOK_DEGREES) / width
+	look.x = clampf(look.x - rel.x * k, -PI, PI); look.y = clampf(look.y - rel.y * k * .7, -.45, 1.05)
+
+## How far the player has taken the camera over, 0..1.
+func taken() -> float: return 1.0 if looking or behind else 1.0 - smoothstep(0.0, 1.0, _since / Tune.LOOK_RETURNS)
+
+func _hands(dt: float) -> void:
+	if looking or behind:
+		_since = 0.0
+		if looking: _from = look
+	else:
+		_since += dt; look = _from * (1.0 - smoothstep(0.0, 1.0, _since / Tune.LOOK_RETURNS))
+		if _since >= Tune.LOOK_RETURNS: _from = Vector2.ZERO
+	if behind and not looking: _from = _from * exp(-dt * 12.0); look = _from
+	_b = move_toward(_b, float(behind), dt / (Tune.LOOK_BEHIND_SWING if behind else Tune.LOOK_RETURNS)); _bv = smoothstep(0.0, 1.0, _b)
+
+## One hunter at a time: from locking on until its attack is over or it gives up,
+## then nobody for a while.
+func _own(me: MatchSim.Runner, dt: float) -> void:
+	if owner:
+		var s: int = main.sim.hunting(owner)
+		var over := owner.target != me or s < 2 or me.st == MatchSim.S.HELD or me.st == MatchSim.S.DEAD or _struck and s != 3
+		_struck = _struck or s == 3
+		if over: owner = null; rest = Tune.CAMERA_RESTS
+	else:
+		rest -= dt
+		if rest <= 0 and me.st in [MatchSim.S.RUN, MatchSim.S.SWIM]:
+			# The nearest one there is a view of. One too far round behind waits until it closes in
+			var bd := 1e9
+			for q in main.sim.threats(me):
+				var d: float = q.pos.distance_to(me.pos)
+				if main.sim.hunting(q) >= 2 and d < bd and _solve(me.pos, q.pos, steer, _back0, _up0, _half, 0.0) < .02: bd = d; owner = q
+			if owner: _struck = main.sim.hunting(owner) == 3; _back = 0.0
+
+static func _dir(yaw: float) -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
+
+## Yaw off `y0` and height angle of p as seen from c; x = 9 when it is behind the lens.
+static func _angles(c: Vector3, p: Vector3, y0: float) -> Vector2:
+	var d := (p - c).rotated(Vector3.UP, -y0); var l := Vector2(d.x, d.z).length()
+	return Vector2(wrapf(atan2(-d.x, -d.z), -PI, PI), atan2(d.y, l))
+
+## Nearest camera spot from which the lizard, the way ahead and the hunter all fit.
+## Gives back how far short it falls, in radians.
+func _solve(P: Vector3, Q: Vector3, yaw: float, back0: float, up0: float, half: Vector2, dt: float) -> float:
+	var A := P + _dir(yaw) * Tune.CAMERA_SHOWS_AHEAD; A.y = main.course.height(A.x, A.z) if main.me.st != MatchSim.S.SWIM else P.y
+	var best := 1e9; var short := 0.0; var bt := 0.0; var bb := back0; var bu := up0; var ba := Vector2.ZERO
+	var m := half * Vector2(.84, .86); var W: float = maxf(Tune.CAMERA_PULLS_BACK, back0)
+	for i in 7:
+		var D := lerpf(back0, W, i / 6.0)
+		for j in 5:
+			var turn := deg_to_rad(Tune.CAMERA_TURNS) * (j - 2) * .5; var y := yaw + turn
+			for k in 2:
+				var U := up0 + (D - back0) * (.40 if k else .12) + _lift * (.5 + D * .38); var C := P - _dir(y) * D + Vector3(0, U, 0)
+				C.y = maxf(C.y, main.ground_h.call(C.x, C.z) + .4) if main.me.st != MatchSim.S.SWIM else C.y
+				var p := _angles(C, P, yaw); var a := _angles(C, A, yaw); var q := _angles(C, Q, yaw)
+				var lo := p.min(a).min(q); var hi := p.max(a).max(q); var miss := 0.0
+				if absf(q.x) > 1.45: miss += 3.0; lo = p.min(a); hi = p.max(a)      # it is behind the lens
+				var own := m.x * Tune.CAMERA_ROOM_ROUND_YOU; lo.x = minf(lo.x, p.x - own); hi.x = maxf(hi.x, p.x + own)
+				var over := (hi - lo - m * 2.0).max(Vector2.ZERO); miss += over.x + over.y
+				if solid(C, .15): miss += .12
+				var gap := C.distance_to(Q); if gap < 2.4: miss += (2.4 - gap) * .3      # not with its body across the lens
+				var cost := D * .10 + absf(turn) * .35 + miss * 9.0 + absf(D - _back) * .03 + absf(turn - _turn) * .12
+				if cost < best:
+					var aim := (lo + hi) * .5
+					# What cannot fit is cut off on the hunter's side, never the runner's
+					aim.x = clampf(clampf(aim.x, a.x - m.x, a.x + m.x), p.x - m.x + own, p.x + m.x - own); aim.y = clampf(aim.y, p.y - m.y, p.y + m.y)
+					best = cost; short = miss; bt = turn; bb = D; bu = U; ba = aim
+	if dt <= 0: return short
+	if _back == 0.0: _turn = 0.0; _back = back0; _up = up0; _aim = Vector2(0, -.12)
+	var k := 1.0 - exp(-dt * Tune.CAMERA_FRAMES_RATE)
+	_turn = lerpf(_turn, bt, k); _back = lerpf(_back, bb, k); _up = lerpf(_up, bu, k); _aim = _aim.lerp(ba, k)
+	return short
+
+func update(al: float, dt: float) -> void:
+	var sim: MatchSim = main.sim; var me: MatchSim.Runner = main.me; var course: Course = main.course; var G: Dictionary = main.G; var g: int = main.g
+	var r: MatchSim.Runner = main.watch
+	var gone := r == null or r.st == MatchSim.S.DEAD
+	if g == G.MENU and gone or g == G.DEAD and main.since > 3.2 and gone: main.watch = main._lead(); r = main.watch
+	if r == null: return
+	var P := r.prev.lerp(r.pos, al); var since: float = main.since; var low: float = main.low; var dread: float = main.dread; var gt: float = main.gt
+	var held := r.st == MatchSim.S.HELD or r.st == MatchSim.S.DEAD
+	var air := (held and r.killer in [-1, MatchSim.K.HAWK] or r.st == MatchSim.S.RUN) and P.y - course.height(P.x, P.z) > 1.9
+	var port: Vector2 = main.get_viewport().get_visible_rect().size; var tall := port.y > port.x
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	if g == G.DIG:
+		# Looking up out of the hole
+		main.cam_pos = P + Vector3(0, .55, .25)
+		cam.fov = 78 if not tall else 88
+		cam.global_transform = Transform3D(Basis.from_euler(Vector3(lerpf(1.15, .55, me.dig), sin(gt * .9) * .05, 0)), main.cam_pos)
+		cam.translate(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * main.hud.kick_t * .03)
+		return
+	var mine: bool = g == G.PLAY and r == me
+	if not mine: looking = false; behind = false
+	_hands(dt)
+	var fr := taken() if mine else 0.0
+
+	# 1. Follow ------------------------------------------------------------
+	var want := clampf(wrapf(r.yaw, -PI, PI), -1.25, 1.25) * Tune.CAMERA_FOLLOWS
+	var by: int = r.held_by.kind if r.held_by else -1
+	var coiled := held and (by == MatchSim.K.SNAKE or r.killer == MatchSim.K.SNAKE)
+	var jaws := held and by in [MatchSim.K.SHARK, MatchSim.K.SEALION]
+	if g == G.WON: want = r.yaw + PI * .8 + since * .12
+	if (coiled or jaws) and r == me: want = main.side_yaw
+	steer = lerp_angle(steer, want, 1.0 - exp(-dt * (2.0 if not held else 1.1 if coiled else .5)) * (1.0 - low))
+	if low > .5: steer = clampf(steer + main.hud.look * dt * -2.4, r.yaw - 2.6, r.yaw + 2.6)      # look about from under the sand
+	var swim := r.st == MatchSim.S.SWIM
+	var back := 2.05; var up := .74; var ahead := .40
+	if swim: back = 2.3; up = .80 if not r.under else .35; ahead = .3 if not r.under else .1
+	if g == G.MENU: back = 3.0; up = .62
+	if coiled: back = 2.3; up = .75
+	if jaws: back = 4.2; up = 1.0
+	if air: back = 2.2; up = 1.7; ahead = -.6
+	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
+	if tall: back *= 1.12; up *= 1.15
+	var fov := 54.0 if not tall else 72.0
+
+	# 2. Fit the hunter in ---------------------------------------------------
+	up += _lift * (.5 + back * .38) * (1.0 - low) * (1.0 - float(held))
+	var hh := deg_to_rad((68.0 if not tall else 80.0) * .5); _back0 = back; _up0 = up - _lift * (.5 + back * .38) * (1.0 - low) * (1.0 - float(held)); _half = Vector2(atan(tan(hh) * port.x / port.y), hh)
+	if mine: _own(me, dt)
+	elif owner: owner = null
+	frame = move_toward(frame, float(owner != null and low < .3), dt / (Tune.CAMERA_FRAMES_IN if owner else Tune.CAMERA_FRAMES_OUT)); var fw := smoothstep(0.0, 1.0, frame) * (1.0 - fr)
+	var wide := lerpf(fov, 68.0 if not tall else 80.0, fw)
+	if owner: _solve(P, owner.prev.lerp(owner.pos, al), steer, back, _up0, _half, dt)
+	if frame <= 0: _back = 0.0
+	if fw > 0: back = lerpf(back, _back, fw); up = lerpf(up, _up, fw)
+	if low > .01: back = lerpf(back, -.45, low); up = lerpf(up, .24, low); ahead = lerpf(ahead, .30, low)      # eyes just clear of the sand
+
+	# 3. Free look ----------------------------------------------------------
+	var round_ := look.x + _bv * PI * (1.0 if look.x >= 0 else -1.0)
+	var yaw := steer + _turn * fw + round_; main.cam_yaw = yaw
+	if fr > 0: up = lerpf(up, up - look.y * back * .45, 1.0 - low)
+	var f := _dir(yaw)
+
+	# Where that puts the lens, moved clear of rocks, wood, sand and the waterline
+	var tgt := P - f * back + Vector3(0, up, 0); var c: Vector3 = main.cam_pos; var quick := 13.0 + 14.0 * fr
+	c.x = lerpf(c.x, tgt.x, 1.0 - exp(-dt * quick)); c.z = lerpf(c.z, tgt.z, 1.0 - exp(-dt * quick))
+	c.y = lerpf(c.y, tgt.y, 1.0 - exp(-dt * lerpf(8.0, 16.0, fr)))
+	if c.distance_to(tgt) > 12: c = tgt
+	c.y = maxf(c.y, main.ground_h.call(c.x, c.z) + lerpf(.26, .15, low))
+	for k in 2:                                   # over a boulder if it is low, otherwise round its side
+		for q: Course.Rock in course.rocks_near(-c.z, c.x):
+			var off := Vector2(c.x - q.pos.x, c.z - q.pos.z); var d := off.length(); var R := q.r * 1.12 + .3
+			if d >= R: continue
+			var over := q.pos.y + q.h * 1.15 * sqrt(maxf(0, 1.0 - d * d / (R * R))) + .35
+			if c.y >= over: continue
+			if over < P.y + 1.5: c.y = over
+			else: off = off / (d + .001) * R; c.x = q.pos.x + off.x; c.z = q.pos.z + off.y
+	if course.trunk_hit(c * Vector3(1, 0, 1) + Vector3(0, course.height(c.x, c.z), 0), .7) != Vector3.ZERO: c.y = maxf(c.y, course.height(c.x, c.z) + 1.55)
+	if swim or -c.z > Course.LAVA:                # either above the water or below it, by where the body is
+		var w := Course.water(c.x, c.z, sim.time)
+		if r.under or P.y < Course.water(P.x, P.z, sim.time) - .5: c.y = minf(c.y, w - .35)
+		elif c.y < w + .28: c.y = w + .28
+	main.cam_pos = c
+	# Something between you and the lens: come in closer rather than look at the inside of it
+	var eye := P + Vector3(0, .25, 0)
+	for i in 8:                                   # up on a rock or pressed against one: start from clear air
+		if not solid(eye, .06): break
+		eye.y += .14
+	var reach := open(eye, c)
+	_lift = move_toward(_lift, 1.0 if reach < .8 and not r.under else 0.0, dt * (9.0 if reach < .8 else .9))
+	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * lerpf(3.0, 6.0, fw)))
+	var spd := Vector2(r.vel.x, r.vel.z).length()
+	cam.fov = lerpf(cam.fov, wide + (clampf(spd - 6, 0, 6) * 2.4 + dread * 3.0) * (1.0 - fw), 1.0 - exp(-dt * 5))
+
+	# What it looks at
+	var at := P + f * (2.6 if not air else .1) + Vector3(0, ahead, 0)
+	if held or g == G.WON: at = P + Vector3(0, .2, 0)
+	if _bv > 0: at = at.lerp(P + f * 6.0 + Vector3(0, .3, 0), _bv)      # what is behind, past the lizard
+	if fr > 0 and look.y != 0.0: at.y += tan(clampf(look.y, -1.2, 1.2)) * (back + 2.6) * .8
+	_at = _at.lerp(at, 1.0 - exp(-dt * (14.0 + 16.0 * fr))) if _at.distance_to(at) < 9.0 else at
+	var bob: float = (sin(gt * 19.0) * .018 + sin(gt * 6.2) * .045 * main.gasp) * clampf(spd / 8.0, 0, 1) if r.st == MatchSim.S.RUN else 0.0
+	var shake: float = main.shake; var sh := maxf(shake * shake, dread * .06 + .02 * clampf(spd / 9.0, 0, 1))
+	var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
+	var lens := eye.lerp(c, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, main.ground_h.call(lens.x, lens.z) + .14)
+	var room := lens.distance_to(eye)             # squeezed right in: look down from above instead of through you
+	if room < 1.25 and low < .3 and not r.under: lens += Vector3(0, (1.25 - room) * (1.0 - low / .3), 0)
+	for i in 8:                                   # and never inside anything, whatever the shaking did
+		if not solid(lens, .03): break
+		lens = lens.lerp(eye, .22)
+	var to := (_at - lens).normalized()
+	if fw > 0:
+		# Whatever else gives, you stay in the picture
+		var h := deg_to_rad(cam.fov * .5); var hx := atan(tan(h) * port.x / port.y); var pa := _angles(lens, eye, steer)
+		var ay := steer + clampf(_aim.x, pa.x - hx * .8, pa.x + hx * .8); var ap := clampf(_aim.y, pa.y - h * .84, pa.y + h * .84); to = to.slerp(Vector3(-sin(ay) * cos(ap), sin(ap), -cos(ay) * cos(ap)), fw).normalized()
+	cam.look_at_from_position(lens, lens + to * 6.0 + o * 1.6)
+	cam.rotate_object_local(Vector3.BACK, sin(gt * 43) * sh * .04 + clampf(-r.vel.dot(cam.global_basis.x) * .008, -.07, .07) + (sin(gt * 3.1) * .22 if air else 0.0))
+
+## Is this point inside something solid?
+func solid(p: Vector3, pad := 0.0) -> bool:
+	if p.y < main.ground_h.call(p.x, p.z) + pad: return true
+	for q: Course.Rock in main.course.rocks_near(-p.z, p.x):
+		var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.06 + pad
+		if d < R and p.y < q.pos.y + q.h * 1.06 * sqrt(1.0 - d * d / (R * R)) + pad: return true
+	return main.course.trunk_hit(p, .1 + pad) != Vector3.ZERO
+
+## How much of the way from the body to the camera is open.
+func open(a: Vector3, b: Vector3) -> float:
+	var n := clampi(int(a.distance_to(b) / .16), 8, 40)
+	for i in range(1, n + 1):
+		var k := i / float(n); var p := a.lerp(b, k)
+		if solid(p, .05 + .13 * k): return maxf((i - 1.5) / n, .05)
+	return 1.0

@@ -13,6 +13,8 @@ var kicks := 0.0
 var danger := 0.0
 var dive := false          # a toggle: down until you say otherwise
 var roll := false
+var look_id := -1
+var look_p := Vector2.ZERO
 var can_roll := false      # someone is close enough to pull over us
 
 var stick_id := -1
@@ -40,8 +42,8 @@ func _rect(n: String) -> ColorRect:
 	var c := ColorRect.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % n); c.material = m; add_child(c); return c
 
-func reset() -> void: held.clear(); stick_id = -1; stick = Vector2.ZERO; taps = 0; dive = false; roll = false; can_roll = false
-func ended() -> void: held.clear(); stick = Vector2.ZERO; stick_id = -1
+func reset() -> void: look_id = -1; held.clear(); stick_id = -1; stick = Vector2.ZERO; taps = 0; dive = false; roll = false; can_roll = false
+func ended() -> void: look_id = -1; held.clear(); stick = Vector2.ZERO; stick_id = -1
 func kick() -> void: kick_t = 1.0; kicks += 1.0
 
 # Layout, in canvas units -------------------------------------------------
@@ -55,7 +57,7 @@ func safe() -> Rect2:
 	return r.grow_individual(-14, -12, -14, -12)
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
-	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0]}
+	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0]}
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
@@ -70,6 +72,7 @@ func _input(e: InputEvent) -> void:
 		if e.pressed: _down(i, p)
 		else:
 			if i == stick_id: stick_id = -1; stick = Vector2.ZERO
+			if i == look_id: look_id = -1
 			held.erase(i)
 	elif e is InputEventScreenDrag: _drag(e.index, e.position)
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION: _drag(99, e.position)
@@ -82,6 +85,7 @@ func _input(e: InputEvent) -> void:
 		elif e.keycode in [KEY_F, KEY_C] and main.me and main.me.st == MatchSim.S.SWIM: dive = not dive
 
 func _drag(i: int, p: Vector2) -> void:
+	if i == look_id: main.rig.drag(p - look_p, minf(size().x, size().y)); look_p = p; return
 	if i != stick_id: return
 	stick = (p - stick_o) / 62.0
 	if stick.length() > 1.0: stick_o = p - stick.normalized() * 62.0; stick = stick.normalized()
@@ -107,6 +111,7 @@ func _down(i: int, p: Vector2) -> void:
 					elif k == "dig" and main.me.st == MatchSim.S.SWIM: dive = not dive
 					return
 			if p.x < size().x * .5 and stick_id < 0: stick_id = i; stick_o = p; stick = Vector2.ZERO
+			elif p.x >= size().x * .5 and look_id < 0: look_id = i; look_p = p
 
 func down(k: String) -> bool: return held.values().has(k)
 
@@ -133,6 +138,7 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 	elif Input.is_key_pressed(KEY_ALT): v *= .5
 	v = straighten(v); look = v.x
 	i.move = v.rotated(yaw)
+	main.rig.looking = look_id >= 0; main.rig.behind = main.g == main.G.PLAY and (down("back") or Input.is_key_pressed(KEY_Q))
 	i.sprint = down("sprint") or Input.is_key_pressed(KEY_SHIFT)
 	var st := down("dig") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
 	var swim: bool = main.me.st == MatchSim.S.SWIM
@@ -242,6 +248,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	_ctl(c, b.sprint, "SPRINT", down("sprint"), 0.0, INK)
 	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
 	if can_roll: _roll_icon(c, b.roll)
+	_back_icon(c, b.back, down("back"))
 	_ctl(c, b.dig, ("SURFACE" if dive else "DIVE") if swim else "DIG", dive if swim else down("dig"), me.breath if swim else 0.0, Color(.40, .90, .86) if swim else Color(INK, .6))
 
 func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> void:
@@ -253,6 +260,7 @@ func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> vo
 func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	for q in main.sim.threats(me):
 		if q.kind == MatchSim.K.HAWK and q.st == 1 or q.kind == MatchSim.K.SNAKE and q.st == 7: continue      # look up, or listen
+		if q == main.rig.owner and main.rig.frame > .5 and main.rig.taken() < .5 and main.rig.fits: continue      # it is in the picture
 		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
 		c.draw_colored_polygon(PackedVector2Array([p + a * 17, p - a * 8 + n * 15, p - a * 2, p - a * 8 - n * 15]), Color(HOT, .9))
@@ -292,6 +300,13 @@ func _roll_icon(c: Control, b: Array) -> void:
 		for x in [-9, 9]: c.draw_line(o + Vector2(x, 4 * f), o + Vector2(x + 4, 11 * f), col, 4, true)
 	c.draw_arc(p, R * .78, -2.5, -.55, 20, Color(INK, .95), 4, true); var t := p + Vector2(cos(-.55), sin(-.55)) * R * .78
 	c.draw_colored_polygon(PackedVector2Array([t + Vector2(8, 9), t + Vector2(-9, 1), t + Vector2(6, -9)]), Color(INK, .95))
+
+## An arrow turning back on itself: look behind you.
+func _back_icon(c: Control, b: Array, on: bool) -> void:
+	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95 if on else .75)
+	c.draw_circle(p, R, Color(1, .97, .9, .22) if on else Color(0, 0, 0, .16)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .22), 1.5, true)
+	c.draw_line(p + Vector2(11, 16), p + Vector2(11, -4), col, 5, true); c.draw_arc(p + Vector2(0, -4), 11, -PI, 0, 24, col, 5, true); c.draw_line(p + Vector2(-11, -4), p + Vector2(-11, 7), col, 5, true)
+	c.draw_colored_polygon(PackedVector2Array([p + Vector2(-11, 19), p + Vector2(-21, 5), p + Vector2(-1, 5)]), col)
 
 const READY := .55         # seconds from the end of a run until you can go again
 func _end(c: Control, s: Vector2, r: Rect2) -> void:

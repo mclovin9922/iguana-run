@@ -30,8 +30,8 @@ var bodies: Array[Serpent.Body] = []
 var cine := Cine.new()
 var ground_h: Callable
 var stage := Stage.new()
-var look_q: MatchSim.Pred = null   # something the camera is glancing at
-var look_t := 0.0
+var rig := Rig.new()
+var inset := Inset.new()
 var since := 0.0              # seconds in the current state
 var fresh := false            # only just out of the nest
 var low := 0.0                # camera down in the sand with you, 0..1
@@ -55,7 +55,7 @@ var demo := {}                # test hooks: see _demo()
 func _ready() -> void:
 	get_window().size_changed.connect(_fit); _fit()
 	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo.has("gore"): Save.gore = true; Save.apply()
-	hud = Hud.new(); hud.main = self; add_child(hud)
+	hud = Hud.new(); hud.main = self; add_child(hud); rig.main = self; rig.cam = cam; inset.main = self; hud.add_child(inset)
 	await get_tree().process_frame
 	course = Course.new(MAP_SEED)
 	world = World.new(); add_child(world); world.build(course)
@@ -127,8 +127,8 @@ func _menu() -> void:
 var again := false            # not the first run since opening the app: half dug out already
 func play() -> void:
 	snd.start(); Input.vibrate_handheld(20)
-	sim = MatchSim.new(randi(), 1, course); me = sim.runners[0]; watch = me; sim.herd = Herd.new(me, sim, _herd_n()); look_t = 0; _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
-	far = 0; was_best = Save.best; me.novice = not Save.caught; jolt.clear(); grip_was.clear(); tails.clear()
+	sim = MatchSim.new(randi(), 1, course); me = sim.runners[0]; watch = me; sim.herd = Herd.new(me, sim, _herd_n()); rig.reset(); inset.stop(); _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
+	far = 0; was_best = Save.best; me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear()
 	if again: me.dig = .5
 	again = true
 	stride.fill(0); g = G.DIG; since = 0; cam_yaw = 0; acc = 0; hud.reset()
@@ -137,13 +137,14 @@ func play() -> void:
 func _process(dt: float) -> void:
 	if sim == null: return
 	dt = minf(dt, .1); since += dt; gt += dt; shake = maxf(0, shake - dt * 2.2)
-	if me and g != G.MENU: hud.feed(me.input, cam_yaw)
+	if me and g != G.MENU: hud.feed(me.input, rig.steer)
 	acc += dt; var n := 0
 	while acc >= MatchSim.DT and n < 4:
 		sim.step(); acc -= MatchSim.DT; n += 1; _events()
+		if me: _locks()
 	if n == 4: acc = 0
 	if g == G.MENU and (sim.over or since > 48): _menu()
-	if g == G.DIG and me.st != MatchSim.S.NEST: g = G.PLAY; since = 0; fresh = true; me.safe = 4.0; cine.start(); cam_yaw = 0; cam_pos = me.pos + Vector3(0, 1.0, 2.6)
+	if g == G.DIG and me.st != MatchSim.S.NEST: g = G.PLAY; since = 0; fresh = true; me.safe = 4.0; cine.start(); cam_yaw = 0; rig.steer = 0; cam_pos = me.pos + Vector3(0, 1.0, 2.6)
 	if since > 1.0 and g == G.PLAY: fresh = false
 	cine.step(dt)
 	if sim.herd: sim.herd.focus = watch if watch else me
@@ -175,11 +176,16 @@ func _war(dt: float) -> void:
 		if -P.z > Course.LAVA: return
 		P.y = course.height(P.x, P.z); fx.mortar(P, 2.6, Color(.30, .26, .21)); fx.puff(P + Vector3(0, 1.5, 0), Vector3.ZERO, Color(1.0, .72, .35), 4.0, .22, 0, .6, 0); snd.at("boom", cam_pos + (P - cam_pos).limit_length(22.0), -7, .62)
 
+func _ground(P: Vector3) -> String: return "sand" if -P.z < Course.LAVA else "wet" if P.y < 1.1 or -P.z < Course.ROCK + 14.0 else "rock"
+
 ## Marks in the sand, one diagonal pair per half stride.
 func _step(i: int, P: Vector3, yaw: float, up: Vector3, phase: float, size: float) -> void:
 	var s := int(phase * 2.0) % 2
-	if half.get(i, -1) == s or -P.z > Course.LAVA: return
-	half[i] = s; var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(-f.z, 0, f.x) * (1.0 if s else -1.0)
+	if half.get(i, -1) == s: return
+	half[i] = s
+	if me and i == me.id and g == G.PLAY: snd.claw(_ground(P), P, -9.0 + 7.0 * clampf(Vector2(me.vel.x, me.vel.z).length() / Tune.SPRINT_SPEED, 0, 1))
+	if -P.z > Course.LAVA: return
+	var f := Vector3(-sin(yaw), 0, -cos(yaw)); var r := Vector3(-f.z, 0, f.x) * (1.0 if s else -1.0)
 	var T := world.tracks
 	T.stamp("paw", P + (f * .10 - r * .105) * size, .20 * size, .20 * size, yaw - .28 * (1.0 if s else -1.0)); T.stamp("paw", P + (f * -.05 + r * .125) * size, .25 * size, .28 * size, yaw + .40 * (1.0 if s else -1.0))
 	T.drag(P - f * .22 * size, P - f * .62 * size, .07 * size, .8)
@@ -247,12 +253,12 @@ func _events() -> void:
 			"hush":
 				if mine: snd.gone = me.hush + 1.6; shade = 3.0
 			"stalk":
-				if mine: snd.gone = 3.2; snd.at("menace", cam_pos, 3, .8); look_q = sim.preds[e.x]; look_t = .9; Input.vibrate_handheld(70)
+				if mine: snd.at("menace", _to(p), 3, .8)
 			"brother":
 				if g == G.PLAY and mine:
 					shock = 5.0; snd.deaf = 4.2; snd.gone = 6.5; snd.say("caught", sim.herd.pal, 2, 6.0); phys.debris(p, 34, 1.3, Color(1, .9, .75))
 					var mourn := me; get_tree().create_timer(1.7).timeout.connect(func(): if me == mourn and g == G.PLAY: snd.say("grief", me, 1, 9.0))
-			"screech": snd.at("screech", p if not mine else cam_pos + Vector3(0, 5, 0), 2 if mine else -10)
+			"screech": snd.at("screech", p if not mine else _to(p), 3 if mine else -10)
 			"leap": if d < 25: fx.burst(p, 3, 1.2, Fx.SAND if p.y > .6 else Fx.FOAM); snd.at("whoosh", p, -4 if mine else -16)
 			"swoop":
 				fx.burst(p, 10, 2.4, Fx.SAND if -p.z < Course.LAVA else Fx.FOAM); fx.feathers(p); snd.at("thud", p, -2)
@@ -282,7 +288,9 @@ func _events() -> void:
 				var near := clampf(1.0 - d / (34.0 if big else 15.0), 0, 1); shake = maxf(shake, near * (1.7 if big else .9))
 				if near > (.72 if big else .8): snd.deaf = .9 if big else .35; Input.vibrate_handheld(260 if big else 90)
 			"thrown": if mine: shake = maxf(shake, 1.1); snd.at("thud", p, 6); snd.say("hurt", me, 0, 5.0)
-			"shell": snd.at("whistle", p + Vector3(0, 6, 0), 5, randf_range(.94, 1.06))
+			"shell":
+				if g == G.PLAY and me and p.distance_to(me.pos) < 9.0: Input.vibrate_handheld(60)
+				snd.at("whistle", p + Vector3(0, 6, 0), 5, randf_range(.94, 1.06))
 			"draw":
 				snd.at("draw", p if not mine else cam_pos + (p - cam_pos).limit_length(9.0), 10 if mine else 4)
 				if g == G.PLAY and (mine or sim.hunter.aim.distance_to(me.pos) < 12.0): Input.vibrate_handheld(90); glint_t = 1.0
@@ -298,12 +306,12 @@ func _events() -> void:
 			"knock": snd.at("thud", p, 2, .7); fx.burst(p, 6, 2.4, Color(.34, .30, .26)); shake = maxf(shake, clampf(.5 - d * .03, 0, .5))
 			"vent": snd.at("vent", p, 2)
 			"charge":
-				if mine: look_q = _pred(MatchSim.K.SHARK); look_t = 1.1; snd.at("menace", cam_pos, 6, 1.3); Input.vibrate_handheld(150)
+				if mine: snd.at("menace", _to(p), 6, 1.3); Input.vibrate_handheld(150)
 			"escape": fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5
 			"bite": snd.at("crunch", p, 5 if mine else -4); fx.splash(p, 14, 3.6); fx.blood(p, 7, 1.6); if d < 9: shake = maxf(shake, .7)
 			"bark":
 				snd.at("bark", p, 4 if mine else -8); snd.at("splash", p, 5 if mine else -6); fx.splash(p, 26 if d < 30 else 10, 5.0)
-				if mine: look_q = _pred(MatchSim.K.SEALION); look_t = .9; Input.vibrate_handheld(170); shake = maxf(shake, .4)
+				if mine: Input.vibrate_handheld(170); shake = maxf(shake, .4)
 			"surge": if mine: shake = .8; snd.at("splash", p, 5); fx.splash(p, 16, 3.4)
 			"near": if mine: snd.at("whoosh", p, 5, .7); fx.burst(p, 6, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
 			"balk": pass
@@ -321,13 +329,13 @@ func _events() -> void:
 			"buried_hit": if mine: shake = maxf(shake, .5 + e.x * .008); snd.at("thud", cam_pos, 5, .5); Input.vibrate_handheld(140)
 			"spent": if mine: Input.vibrate_handheld(30)
 			"notice": if mine: shade = 3.0
-			"shark": if mine: snd.at("menace", cam_pos, 4); snd.gone = 2.6; look_q = _pred(MatchSim.K.SHARK); look_t = 1.0; Input.vibrate_handheld(110)
+			"shark": if mine: snd.at("menace", _to(p), 4)
 			"land":
 				fx.burst(p, 14 if e.x > 20 else 6, 3.0); snd.at("thud", p, 6 if mine else -4)
 				if e.x > 15 and d < 20: snd.say("hurt", sim.runners[e.who], e.who, 4.0 if mine else 0.0)
 				if mine: shake = .4 + e.x * .012; Input.vibrate_handheld(120)
 			"plunge": fx.splash(p, 26, 5.0); snd.at("splash", p, 5 if mine else -3); if mine: shake = .6
-			"beneath": if mine: snd.at("menace", cam_pos, 5, .7); Input.vibrate_handheld(220); shake = maxf(shake, .45); fx.bubbles(p, 14)
+			"beneath": if mine: snd.at("menace", _to(p), 5, .7); Input.vibrate_handheld(220); shake = maxf(shake, .45); fx.bubbles(p, 14)
 			"rumble": if mine: shake = maxf(shake, 1.0); Input.vibrate_handheld(240); snd.at("crack", p, 7, .7); snd.at("thud", cam_pos, 4, .5)
 			"tail":
 				snd.at("snap", p, 6 if mine else -4); snd.at("crunch", p, 5 if mine else -5, 1.3); fx.blood(p, 7, 1.8)
@@ -345,6 +353,7 @@ func _events() -> void:
 				if mine:
 					g = G.WON; since = 0; far = Course.FINISH; _ended(); snd.at("win", cam_pos, 2); Input.vibrate_handheld(300); hud.ended()
 			"death":
+				if e.x in KILLS and (d < 34 or mine): snd.at("kill_" + KILLS[e.x], p if not mine else _to(p, 3.0), 9 if mine else 1)
 				if d < 40: fx.blood(p + Vector3(0, .2, 0), 5, 1.4)
 				if mine: g = G.DEAD; since = 0; far = maxf(far, clampf(-p.z, 0, Course.FINISH)); _ended(); Input.vibrate_handheld(350); snd.at("lose", cam_pos, 0); hud.ended()
 	sim.events.clear()
@@ -355,6 +364,29 @@ func _ended() -> void:
 
 ## One tap against whatever has hold of you: a kick you can feel.
 func tapped() -> void: jolt[me.id] = 1.0; shake = maxf(shake, .42); Input.vibrate_handheld(18); snd.at("scratch", me.pos, -1, 1.5)
+
+const KILLS := {MatchSim.K.HAWK: "hawk", MatchSim.K.SNAKE: "snake", MatchSim.K.SHARK: "shark", MatchSim.K.EEL: "eel", MatchSim.K.SEALION: "sealion", MatchSim.K.ARROW: "arrow", MatchSim.K.BOULDER: "boulder"}
+## Each hunter knocks in its own pattern: buzz, gap, buzz... in milliseconds.
+const KNOCKS := {MatchSim.K.HAWK: [45, 70, 45, 70, 45], MatchSim.K.SNAKE: [320], MatchSim.K.SHARK: [140, 260, 140], MatchSim.K.EEL: [60, 50, 60], MatchSim.K.SEALION: [220, 90, 90]}
+func buzz(kind: int) -> void:
+	var a: Array = KNOCKS[kind]; var at := 0.0
+	for i in range(0, a.size(), 2):
+		if at == 0.0: Input.vibrate_handheld(a[i])
+		else: var ms: int = a[i]; get_tree().create_timer(at).timeout.connect(func(): Input.vibrate_handheld(ms))
+		at += (a[i] + (a[i + 1] if i + 1 < a.size() else 0)) * .001
+
+## Something has just locked on to you. Felt, and in the water seen through its eyes.
+var locked := {}
+func _locks() -> void:
+	for q in sim.preds:
+		var on := q.target == me and me != null and sim.hunting(q) >= 2
+		if on and not locked.has(q.id):
+			locked[q.id] = true
+			if g == G.PLAY: buzz(q.kind); if q.kind in [MatchSim.K.SHARK, MatchSim.K.SEALION]: inset.show_from(q)
+		elif not on: locked.erase(q.id)
+
+## Same direction, but near enough to hear properly.
+func _to(p: Vector3, far_ := 7.0) -> Vector3: return cam_pos + (p - cam_pos).limit_length(far_)
 
 func _pred(kind: int) -> MatchSim.Pred:
 	for q in sim.preds: if q.kind == kind and q.target == watch: return q
@@ -368,18 +400,33 @@ func _nearest() -> Object:
 func _beds(_dt: float) -> void:
 	var sea := smoothstep(110.0, 285.0, -cam_pos.z); var u := world.under_k
 	var play_ := g == G.PLAY
-	snd.bed("surf", (.10 + sea * .55) * (1.0 - u * .8)); snd.bed("under", maxf(u * .9, low * .35)); snd.bed("wind", (.22 + hushed * .25) * (1.0 - u));
-	snd.bed("pulse", maxf(maxf(dread * dread * 1.1, hushed * .8), .9 * float(shock > 0)) if play_ else 0.0)
-	snd.bed("breath", clampf(hushed * .55 + dread * .30 + (.5 if shock > 0 else 0.0) + gasp * .95, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", 1.0 + gasp * .30); snd.bed("slide", _slide_v() if play_ else 0.0)
-	snd.mood(1.0 if play_ else .75, maxf(u, low), dread)
-	snd.bed("scurry", (.55 * (1.0 - sea) * (1.0 - hushed * .75)) if g != G.DIG else .05)
+	snd.bed("surf", (.10 + sea * .55) * (1.0 - u * .8)); snd.bed("under", maxf(u * .9, low * .35)); snd.bed("wind", (.22 + hushed * .25) * (1.0 - u)); snd.bed("gulls", (.20 + sea * .16) * (1.0 - u) * (1.0 - hushed) if g != G.DIG else .03)
+	var lock := 0.0
+	if me and play_:
+		for q in sim.threats(me): if sim.hunting(q) >= 2: lock = 1.0
+		if sim.hunter.st == 1 and sim.hunter.aim.distance_to(me.pos) < 12.0 or me.st == MatchSim.S.HELD: lock = 1.0
+	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
+	# How spent you are, and nothing else
+	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
+	snd.mood(1.0 if play_ else .75, maxf(u, low), lock); snd.hunt(_hunters())
+	snd.bed("scurry", (.40 * (1.0 - sea) * (1.0 - hushed * .75)) if g != G.DIG else .05)
 
-## Dry scales on sand, as loud as the nearest snake that is hunting anyone.
-func _slide_v() -> float:
-	var v := 0.0
+## The hunters worth hearing: any that want you first, then the nearest.
+func _hunters() -> Array:
+	var o := []
+	if g == G.DIG: return o
 	for q in sim.preds:
-		if q.kind == MatchSim.K.SNAKE and q.st in [2, 3, 6, 7]: v = maxf(v, 1.0 - q.pos.distance_to(cam_pos) / 11.0)
-	return clampf(v, 0, 1) * .9
+		var d := q.pos.distance_to(cam_pos)
+		if d > Tune.HUNTER_HEARD or q.kind == MatchSim.K.EEL and q.st == 0: continue
+		var s := sim.hunting(q); var you: bool = me != null and q.target == me and s > 0
+		if s == 0 and d > (24.0 if q.kind == MatchSim.K.HAWK else 13.0): continue
+		o.append([q.id, q.kind, s, _to(q.pos, 16.0) if you else q.pos, you, d - s * 8.0 - (60.0 if you else 0.0)])
+	for i in sim.boulders.size():
+		var b := sim.boulders[i]
+		if b.path.is_empty(): continue
+		var P := b.pos if b.live else b.gpos; var d := P.distance_to(cam_pos)
+		if d < Tune.HUNTER_HEARD: o.append([1000 + i, MatchSim.K.BOULDER, 2, P, d < 12.0, d - 20.0])
+	o.sort_custom(func(a, b): return a[5] < b[5]); return o.slice(0, Tune.HUNTER_VOICES)
 
 # --- Camera -------------------------------------------------------------
 func _lead() -> MatchSim.Runner:
@@ -391,95 +438,17 @@ func _lead() -> MatchSim.Runner:
 			if s < bs: bs = s; b = r
 	return b
 
-var _at := Vector3.ZERO
 var _sd := 0.0
 const STRIDE := .43            # cycles a metre: what keeps a planted foot planted
 const SINK := .022             # claws bite into the sand
 func _camera(al: float, dt: float) -> void:
-	var r := watch
-	var gone := r == null or r.st == MatchSim.S.DEAD
-	if g == G.MENU and gone or g == G.DEAD and since > 3.2 and gone: watch = _lead(); r = watch
-	if r == null: return
-	var P := r.prev.lerp(r.pos, al)
-	var held := r.st == MatchSim.S.HELD or r.st == MatchSim.S.DEAD
-	var air := (held and r.killer in [-1, MatchSim.K.HAWK] or r.st == MatchSim.S.RUN) and P.y - course.height(P.x, P.z) > 1.9
-	var port := get_viewport().get_visible_rect().size; var tall := port.y > port.x
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	if g == G.DIG:
-		# Looking up out of the hole
-		cam_pos = P + Vector3(0, .55, .25)
-		cam.fov = 78 if not tall else 88
-		cam.global_transform = Transform3D(Basis.from_euler(Vector3(lerpf(1.15, .55, me.dig), sin(gt * .9) * .05, 0)), cam_pos)
-		cam.translate(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * hud.kick_t * .03)
-		return
-	var want := clampf(wrapf(r.yaw, -PI, PI), -1.25, 1.25) * Tune.CAMERA_FOLLOWS
-	var coiled := held and (r.held_by != null and r.held_by.kind == MatchSim.K.SNAKE or r.killer == MatchSim.K.SNAKE)
-	if g == G.WON: want = r.yaw + PI * .8 + since * .12
-	if (coiled or held and r.held_by != null and r.held_by.kind in [MatchSim.K.SHARK, MatchSim.K.SEALION]) and r == me: want = side_yaw
-	cam_yaw = lerp_angle(cam_yaw, want, 1.0 - exp(-dt * (2.0 if not held else 1.1 if coiled else .5)) * (1.0 - low))
-	if low > .5: cam_yaw = clampf(cam_yaw + hud.look * dt * -2.4, r.yaw - 2.6, r.yaw + 2.6)      # look about from under the sand
-	var swim := r.st == MatchSim.S.SWIM
-	var back := 2.05; var up := .74; var look := .40
-	var jaws := held and r.held_by != null and r.held_by.kind in [MatchSim.K.SHARK, MatchSim.K.SEALION]
-	if swim: back = 2.3; up = .80 if not r.under else .35; look = .3 if not r.under else .1
-	if g == G.MENU: back = 3.0; up = .62
-	if coiled: back = 2.3; up = .75
-	if jaws: back = 4.2; up = 1.0
-	if air: back = 2.2; up = 1.7; look = -.6
-	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
-	if g == G.PLAY and not swim and not held: back += dread * .45; up += dread * .10
-	if tall: back *= 1.12; up *= 1.15
-	if low > .01: back = lerpf(back, -.45, low); up = lerpf(up, .24, low); look = lerpf(look, .30, low)      # eyes just clear of the sand
-	var f := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
-	var tgt := P - f * back + Vector3(0, up, 0)
-	cam_pos.x = lerpf(cam_pos.x, tgt.x, 1.0 - exp(-dt * 13)); cam_pos.z = lerpf(cam_pos.z, tgt.z, 1.0 - exp(-dt * 13))
-	cam_pos.y = lerpf(cam_pos.y, tgt.y, 1.0 - exp(-dt * 8))
-	if cam_pos.distance_to(tgt) > 12: cam_pos = tgt
-	cam_pos.y = maxf(cam_pos.y, ground_h.call(cam_pos.x, cam_pos.z) + lerpf(.26, .15, low))
-	for k in 2:                                   # over a boulder if it is low, otherwise round its side
-		for q: Course.Rock in course.rocks_near(-cam_pos.z, cam_pos.x):
-			var off := Vector2(cam_pos.x - q.pos.x, cam_pos.z - q.pos.z); var d := off.length(); var R := q.r * 1.12 + .3
-			if d >= R: continue
-			var over := q.pos.y + q.h * 1.15 * sqrt(maxf(0, 1.0 - d * d / (R * R))) + .35
-			if cam_pos.y >= over: continue
-			if over < P.y + 1.5: cam_pos.y = over
-			else: off = off / (d + .001) * R; cam_pos.x = q.pos.x + off.x; cam_pos.z = q.pos.z + off.y
-	if course.trunk_hit(cam_pos * Vector3(1, 0, 1) + Vector3(0, course.height(cam_pos.x, cam_pos.z), 0), .7) != Vector3.ZERO: cam_pos.y = maxf(cam_pos.y, course.height(cam_pos.x, cam_pos.z) + 1.55)
-	var sunk := false
-	# Never sit exactly on the waterline: it is either above or below
-	if swim or -cam_pos.z > Course.LAVA:
-		var w := Course.water(cam_pos.x, cam_pos.z, sim.time)
-		# By where the body is, not what was asked for: something may have hold of you on the way up
-		if r.under or P.y < Course.water(P.x, P.z, sim.time) - .5: cam_pos.y = minf(cam_pos.y, w - .35); sunk = true
-		elif absf(cam_pos.y - w) < .28: cam_pos.y = w + .28
-	# Ground between you and the camera: come in closer rather than look at the inside of a hill
-	var eye := P + Vector3(0, .25, 0); var reach := _clear_to(eye, cam_pos, sunk)
-	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * 3.0))
-	var spd := Vector2(r.vel.x, r.vel.z).length()
-	cam.fov = lerpf(cam.fov, (54.0 if not tall else 72.0) + clampf(spd - 6, 0, 6) * 2.4 + dread * 6.0, 1.0 - exp(-dt * 4))
-	var at := P + f * (2.6 if not air else .1) + Vector3(0, look, 0)
-	if held or g == G.WON: at = P + Vector3(0, .2, 0)
-	if look_t > 0 and look_q and look_q.target == r:   # glance at what is coming, without letting go of the way ahead
-		look_t -= dt; at = at.lerp(look_q.pos + (at - look_q.pos) * .0, .55 * smoothstep(0.0, .35, look_t) * float((look_q.pos - cam_pos).dot(f) > -1.0))
-	_at = _at.lerp(at, 1.0 - exp(-dt * 14.0)) if _at.distance_to(at) < 9.0 else at; at = _at
-	var bob := (sin(gt * 19.0) * .018 + sin(gt * 6.2) * .045 * gasp) * clampf(spd / 8.0, 0, 1) if r.st == MatchSim.S.RUN else 0.0
-	var sh := maxf(shake * shake, dread * .10 + .02 * clampf(spd / 9.0, 0, 1))
-	var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
-	var lens := eye.lerp(cam_pos, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, ground_h.call(lens.x, lens.z) + .14)
-	cam.look_at_from_position(lens, at + o * 1.6)
-	cam.rotate_object_local(Vector3.BACK, sin(gt * 43) * sh * .04 + clampf(-r.vel.dot(cam.global_basis.x) * .008, -.07, .07) + (sin(gt * 3.1) * .22 if air else 0.0))
+	rig.update(al, dt); inset.step(dt, me)
+	if rig.owner and Engine.get_process_frames() % 4 == 0: rig.fits = _in_view(rig.owner.pos, 1.02)
 
-## How much of the way from the body to the camera is open, .3..1
-var _pull := 1.0
-func _clear_to(a: Vector3, b: Vector3, sunk: bool) -> float:
-	for i in range(1, 13):
-		var k := i / 12.0; var p := a.lerp(b, k); var shut: bool = p.y < ground_h.call(p.x, p.z) + .06 + .16 * k
-		if sunk and not shut:
-			for q: Course.Rock in course.rocks_near(-p.z, p.x):
-				var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.1 + .15
-				if d < R and p.y < q.pos.y + q.h * 1.1 * sqrt(1.0 - d * d / (R * R)) + .15: shut = true; break
-		if shut: return maxf((i - 1) / 12.0, .3)
-	return 1.0
+func _in_view(p: Vector3, k := 1.0) -> bool:
+	if cam.is_position_behind(p): return false
+	var s := get_viewport().get_visible_rect().size; var q := cam.unproject_position(p) / s * 2.0 - Vector2.ONE
+	return absf(q.x) < k and absf(q.y) < k
 
 # --- Drawing ------------------------------------------------------------
 static func along(yaw: float, up: Vector3, s: float) -> Basis:
@@ -599,6 +568,7 @@ func _draw_all(al: float, dt: float) -> void:
 						var W: Vector3 = P + fw * w[0]; W.y = Course.water(W.x, W.z, sim.time) + .16; var B := along(yaw, Vector3.UP, 1.0); B.x *= w[1]; B.z *= w[2]
 						marks.set_instance_transform(mk, Transform3D(B, W)); marks.set_instance_color(mk, Color(0, 0, 0, .3 + .75 * u)); mk += 1
 			MatchSim.K.EEL:
+				if d < 16 and randf() < dt * (3.0 if q.st == 0 else 24.0): fx.bubbles(P, 1 if q.st == 0 else 3)      # its breath gives the hole away
 				if d < 60 and _seen(P, 6.0): _eel(q, bodies[q.id], P, yaw, v, d, sd)
 			MatchSim.K.SEALION:
 				if q.st == 5 and d < 45 and randf() < dt * 14.0:      # thrashing the surface white before it comes
@@ -822,6 +792,8 @@ func _demo() -> void:
 	if demo.shot == "bury": _demo_bury(); return
 	if demo.shot == "roll": _demo_roll(); return
 	if demo.shot == "warn": _demo_warn(); return
+	if demo.shot == "frame": _demo_frame(); return
+	if demo.shot == "hear": _demo_hear(); return
 	if demo.shot == "over": _demo_over(); return
 	if demo.shot == "attack": _demo_attack(); return
 	if demo.shot == "arrow": _demo_arrow(); return
@@ -955,10 +927,67 @@ func _demo_warn() -> void:
 		if q.kind == kind and q.target == null: q.pos = me.pos + Vector3(5, -.4, -11); q.prev = q.pos; q.target = me; q.st = 1 if kind == 2 else 5; q.t = 1.9 if kind == 2 else Tune.SEALION_WARNS; q.phase = 1.0; sim.ev("shark" if kind == 2 else "bark", q.pos, me.id); break
 	for b in sim.boulders: b.on = false; b.live = false; b.path.clear(); b.t = 99
 	if kind == 7: var b := sim.boulders[0]; b.on = true; b.going = true; b.t = 16; b.r = 1.3; b.gvel = Vector3(0, 0, 6); b.gpos = me.pos + Vector3(.5, 1.5, -24.0); b.gpos.y = course.height(b.gpos.x, b.gpos.z) + 1.3
+	rig.rest = 0.0
 	t = 0.0
 	for w in String(demo.get("t", ".3,1,1.6,2.2,2.6,3.2")).split(","):
-		while t < float(w): t += MatchSim.DT; me.breath = 1; me.input.move = Vector2(0, .3); sim.step(); _events(); gt = sim.time; fx.t = sim.time; phys.step(MatchSim.DT); _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
+		while t < float(w): t += MatchSim.DT; me.breath = 1; me.input.move = Vector2(0, .3); sim.step(); _events(); _locks(); gt = sim.time; fx.t = sim.time; phys.step(MatchSim.DT); _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		await _snap(n); n += 1
+	get_tree().quit()
+
+## Whole matches with you as a bot: does the camera keep the right things in the
+## picture, and out of the scenery? --shot=frame [--runs=2 --seed=1 --snap=3 (pictures, by kind)]
+func _demo_frame() -> void:
+	var by := {}; var all := 0; var inside := 0; var shut := 0; var wrong := 0; var look_bad := 0; var gaps := 1e9; var ended := -1.0; var had: MatchSim.Pred = null; var snaps := {}
+	for k in int(demo.get("runs", "2")):
+		seed(int(demo.get("seed", "1")) + k); play(); sim = MatchSim.new(int(demo.get("seed", "1")) * 100 + k, 1, course); me = sim.runners[0]; watch = me; _bodies(); me.bot = true; g = G.PLAY; since = 9; ended = -1.0; had = null; rig.reset()
+		while sim.time < 150.0 and me.st != MatchSim.S.DEAD and me.st != MatchSim.S.DONE:
+			sim.step(); sim.events.clear(); gt = sim.time
+			if me.st == MatchSim.S.NEST: continue
+			if me.st == MatchSim.S.HELD: me.grabs = 0; me.struggle = 1.0
+			g = G.PLAY; _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); all += 1
+			if rig.solid(cam.position): inside += 1; if demo.has("why") and inside % 4 == 1: print("IN eye solid ", rig.solid(me.pos + Vector3(0, .25, 0), .03), " st ", me.st, " p ", int(-me.pos.z), " bury %.1f pull %.2f y over ground %.2f" % [me.bury, rig._pull, cam.position.y - ground_h.call(cam.position.x, cam.position.z)])
+			if rig._pull < .35:
+				shut += 1
+				if demo.has("why") and shut % 12 == 1: var L := me.pos + Vector3(0, .25, 0); print("SHUT at ", (me.pos).snappedf(.1), " to cam ", (cam_pos - me.pos).snappedf(.1), " eye solid ", rig.solid(L, .06), " ground ", snappedf(ground_h.call(me.pos.x, me.pos.z), .1), " trunk ", course.trunk_hit(L, .16) != Vector3.ZERO, " under ", me.under, " lift %.1f" % rig._lift)
+			if rig.owner != had:
+				if had == null and ended >= 0: gaps = minf(gaps, sim.time - ended)
+				if rig.owner == null: ended = sim.time
+				had = rig.owner
+			var o := rig.owner
+			if o == null: continue
+			if o.target != me: wrong += 1
+			var e: Array = by.get_or_add(o.kind, [0, 0, 0, 0, 0])
+			if rig.frame < 1.0: continue
+			var A := me.pos + Rig._dir(rig.steer) * 4.0; A.y = me.pos.y if me.st == MatchSim.S.SWIM else course.height(A.x, A.z)
+			e[0] += 1; e[1] += int(_in_view(o.pos)); e[2] += int(_in_view(me.pos + Vector3(0, .15, 0))); e[3] += int(_in_view(A)); e[4] += int(o.pos.z > me.pos.z + 1.0)
+			if demo.has("why") and not (_in_view(o.pos) and _in_view(me.pos + Vector3(0, .15, 0))) and e[0] % 4 == 0: print("OUT ", o.kind, " st ", o.st, " rel ", (o.pos - me.pos).snappedf(.1), " pull %.2f back %.1f/%.1f turn %.0f aim %.0f,%.0f free %.1f" % [rig._pull, rig._back, cam.position.distance_to(me.pos), rad_to_deg(rig._turn), rad_to_deg(rig._aim.x), rad_to_deg(rig._aim.y), rig.taken()])
+			if demo.has("snap") and snaps.get(o.kind, 0) < int(demo.snap) and e[0] % 25 == 12: snaps[o.kind] = snaps.get(o.kind, 0) + 1; me.bot = true; world.update(cam, sim.time, MatchSim.DT); fx.t = sim.time; _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT); await _snap(o.kind * 10 + snaps[o.kind])
+	print("frames ", all, "  lens in the scenery ", inside, "  squeezed right in ", shut, "  framed the wrong one ", wrong, "  shortest rest %.1f" % gaps)
+	for k in by: var e: Array = by[k]; print(MatchSim.K.keys()[k], "  settled frames ", e[0], "  hunter in view %d%%  you %d%%  way ahead %d%%  (hunter behind you %d%%)" % [e[1] * 100 / maxi(1, e[0]), e[2] * 100 / maxi(1, e[0]), e[3] * 100 / maxi(1, e[0]), e[4] * 100 / maxi(1, e[0])])
+	# Look all the way round while running: does the lizard keep its line?
+	play(); me.st = MatchSim.S.RUN; g = G.PLAY; me.pos = Vector3(0, 0, -30); me.pos.y = course.height(0, -30); me.prev = me.pos; var yaw0 := 0.0; var drift := 0.0; var t := 0.0
+	hud.stick = Vector2(0, -1); hud.stick_id = 1
+	while t < 3.0:
+		t += MatchSim.DT; me.safe = 9.0; hud.look_id = 2 if t > 1.0 and t < 2.0 else -1
+		if hud.look_id == 2: rig.drag(Vector2(-24, 0), 640.0)
+		hud.feed(me.input, rig.steer); sim.step(); sim.events.clear(); _camera(1.0, MatchSim.DT)
+		if t < 1.0: yaw0 = me.yaw
+		else: drift = maxf(drift, absf(wrapf(me.yaw - yaw0, -PI, PI)))
+		if t > 1.98 and t < 2.02 or t > 2.52 and t < 2.56: print("t %.2f looking %.0f degrees round, lizard has turned at most %.1f" % [t, rad_to_deg(rig.look.x), rad_to_deg(drift)])
+	get_tree().quit()
+
+## Each hunter in turn, 8 m off: left, right, ahead, behind, 1.5 s each, over the real
+## ambience. Record it with --write-movie and look at the two channels. --shot=hear
+func _demo_hear() -> void:
+	set_process(false); me.st = MatchSim.S.RUN; g = G.PLAY; me.pos = Vector3(0, course.height(0, -60), -60); me.prev = me.pos; watch = me
+	cam_pos = me.pos + Vector3(0, 1, 2); cam.global_transform = Transform3D(Basis.IDENTITY, cam_pos); snd.start(); snd.score("chase"); cam_yaw = 0
+	for kind in [1, 0, 2, 4, 3, 7]:
+		for side in [Vector3(-8, 0, 0), Vector3(8, 0, 0), Vector3(0, 0, -8), Vector3(0, 0, 8)]:
+			for f in 45:
+				var dt := 1.0 / 30.0; snd.follow(dt, cam); snd.bed("surf", .2); snd.bed("wind", .22); snd.bed("gulls", .2); snd.bed("scurry", .4)
+				var on := f < 38; snd.mood(1.0, 0.0, float(on)); snd.bed("pulse", snd.lock * Tune.HEARTBEAT_LEVEL)
+				snd.hunt([[kind * 10 + int(side.x) + 100 + int(side.z) * 3, kind, 2, cam_pos + side, true]] if on else [])
+				await get_tree().process_frame
 	get_tree().quit()
 
 ## Going under, lying there and bursting out: --shot=bury --t=.3,.8,2,3.2 [--out3=1 to watch from outside]

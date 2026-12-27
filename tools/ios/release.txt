@@ -1,1 +1,1 @@
-0.3.0 packets 1 and 2: wider beach, digging in, sprint cost, three grabs and you are dead, injuries, bite and roll, outright killers with warnings
+0.4.0 packets 1 to 3: look around and behind, a camera that frames the hunter, a voice for every hunter

@@ -107,6 +107,7 @@ class Pred:
 	var phase := 0.0
 	var face := 0.0            # the way a watching snake looks
 	var sure := 0.0            # has your scent: hiding does not help
+	func phase_x() -> float: return 3.0 if id % 2 else -3.0      # which side of straight ahead
 	var extra: Herd.Ex = null  # one of the crowd, taken in someone's place
 
 ## The hunter on the cliffs. One arrow at a time, one every ten seconds.
@@ -949,7 +950,7 @@ func _hawk(q: Pred) -> void:
 			if r.st != S.RUN: _hawk_quits(q, false); return
 			if (tick + q.id) % 3 == 0: q.lost = 0.0 if _hawk_sees(q, r) else q.lost + DT * 3.0
 			if q.lost > Tune.HAWK_FORGETS or r.hidden(): _hawk_quits(q, true); return
-			_fly(q, r.pos + Vector3(0, Tune.HAWK_HEIGHT - 1.0, 7), 15.0, 3.0)
+			_fly(q, r.pos + Vector3(q.phase_x(), Tune.HAWK_HEIGHT - 1.0, -Tune.HAWK_LOCKS_FROM), Tune.HAWK_LINES_UP, 4.0)
 			if q.t <= 0:
 				if q.st == 1: q.st = 5; q.t = Tune.HAWK_LOCK; ev("screech", q.pos, r.id)
 				else: q.st = 2; q.t = Tune.HAWK_STOOP; q.aim = r.pos; q.home = q.pos
@@ -1033,6 +1034,7 @@ func _prey(q: Pred, reach: float) -> Runner:
 	var best := reach * reach; var b: Runner = null
 	for r in runners:
 		if r.st != S.SWIM or r.safe > 0 or r.hunted[q.kind] > 0: continue
+		if q.kind != K.EEL and q.pos.z > r.pos.z + Tune.SEA_FROM_BEHIND: continue      # it lets those already past it go
 		var d := r.pos.distance_squared_to(q.pos)
 		if r.under: d *= 1.5
 		if r.input.sprint: d *= .75
@@ -1056,12 +1058,12 @@ func _shark(q: Pred) -> void:
 		1:
 			var r := q.target
 			if r.st != S.SWIM: q.st = 0; q.t = 1.8; q.target = null; return
-			var a := q.t * 1.5 * q.phase
+			var a := minf(q.t * 1.5, 1.3) * q.phase       # never works round behind you
 			var goal := r.pos + Vector3(sin(a) * 7.5, 0, -cos(a) * 6.0 - 2.0) + r.vel * .5
 			goal.y = Course.water(q.pos.x, q.pos.z, time)
 			_swim_to(q, goal, 9.0, 4.5, .30)
 			if q.t <= 0:
-				q.st = 5; q.t = Tune.SHARK_UNDER; var d := r.pos - q.pos; d.y = 0; q.home.y = -2.4; q.aim = d.normalized() * 8.0; ev("beneath", q.pos, r.id)
+				q.st = 5; q.t = Tune.SHARK_UNDER; q.home.y = -2.4; q.aim = Vector3(-4.0 * signf(q.pos.x - r.pos.x + .01), 0, -6.0); ev("beneath", q.pos, r.id)
 		5:
 			var r := q.target
 			if r.st != S.SWIM: q.st = 0; q.t = 1.8; q.target = null; return
@@ -1121,8 +1123,9 @@ func _sealion(q: Pred) -> void:
 		5:
 			var r := q.target
 			if r.st != S.SWIM: q.st = 0; q.t = 2.0; q.target = null; return
-			var top := Course.water(q.pos.x, q.pos.z, time); var a := q.t * 7.0      # porpoising on the spot, facing you
-			_swim_to(q, Vector3(q.pos.x, top - .2 + sin(a) * .5, q.pos.z) + (r.pos - q.pos) * Vector3(.05, 0, .05), 1.6, 6.0, -.35)
+			var top := Course.water(q.pos.x, q.pos.z, time); var a := q.t * 7.0      # porpoising up ahead of you, where you can see it
+			var W := r.pos + r.vel * .4 + Vector3(signf(q.pos.x - r.pos.x) * 3.0, 0, -Tune.SEALION_SHOWS_AHEAD); W.y = top - .2 + sin(a) * .5
+			_swim_to(q, W, r.vel.length() + Tune.SEALION_KEEPS_UP, 6.0, -.35)
 			if q.t <= 0: q.st = 1; q.t = 3.6
 		1:
 			var r := q.target
@@ -1144,6 +1147,18 @@ func threats(r: Runner) -> Array[Pred]:
 	for q in preds:
 		if q.target == r and (q.st in [1, 2, 3, 5] or q.st in [6, 7] and q.kind == K.SNAKE): o.append(q)
 	return o
+
+## How far along a hunter is, whatever it is: 0 nothing, 1 has noticed someone,
+## 2 locked on, 3 attacking.
+func hunting(q: Pred) -> int:
+	if q.target == null: return 0
+	match q.kind:
+		K.HAWK: return [0, 1, 3, 0, 0, 2, 0, 0, 0, 0][q.st]
+		K.SNAKE: return [0, 1, 2, 3, 0, 0, 2, 0, 0, 0][q.st]
+		K.SHARK: return [0, 2, 3, 0, 0, 2, 0, 0, 0, 0][q.st]
+		K.EEL: return (3 if q.t < .26 else 2) if q.st == 1 else 0
+		K.SEALION: return [0, 3, 0, 0, 0, 2, 0, 0, 0, 0][q.st]
+	return 0
 
 func ranking(r: Runner) -> int:
 	if r.st == S.DONE or r.st == S.DEAD: return r.place

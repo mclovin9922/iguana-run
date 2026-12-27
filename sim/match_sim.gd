@@ -991,6 +991,8 @@ func _scatter(q: Pred) -> void:
 	if herd: herd.scatter(q.pos)
 
 ## Threats closing on one runner, for HUD warnings.
+## Other runners that are after this one, where a mode has them.
+func stalkers(_r: Runner) -> Array[Runner]: return []
 func threats(r: Runner) -> Array[Pred]:
 	var o: Array[Pred] = []
 	for q in preds:

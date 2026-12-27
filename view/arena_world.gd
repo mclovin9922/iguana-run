@@ -49,7 +49,10 @@ static func parts(path: String) -> Array:
 		var X := Transform3D.IDENTITY; var q: Node = mi
 		while q is Node3D: X = q.transform * X; q = q.get_parent()
 		for s in mi.mesh.get_surface_count():
-			var a := mi.mesh.surface_get_arrays(s); var V: PackedVector3Array = a[0]; var N: PackedVector3Array = a[1]; var B := X.basis.inverse().transposed()
+			if (mi.mesh as ArrayMesh).surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES: continue
+			var a := mi.mesh.surface_get_arrays(s)
+			if a[1] == null: var st := SurfaceTool.new(); st.create_from(mi.mesh, s); st.generate_normals(); a = st.commit_to_arrays()
+			var V: PackedVector3Array = a[0]; var N: PackedVector3Array = a[1]; var B := X.basis.inverse().transposed()
 			for i in V.size(): V[i] = X * V[i]; N[i] = (B * N[i]).normalized()
 			var U: Variant = a[Mesh.ARRAY_TEX_UV]
 			if U == null or U.is_empty(): U = PackedVector2Array(); U.resize(V.size())

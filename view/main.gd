@@ -13,6 +13,7 @@ var fx: Fx
 var snd: Sound
 var hud: Hud
 var cam := Camera3D.new()
+var risen: Crowd              # lizards that have changed sides
 var iguanas: Crowd; var hawks: Crowd; var snakes: Serpent; var sharks: Crowd; var eels: Serpent; var seals: Crowd
 var marks: MultiMesh
 var g: int = G.MENU
@@ -211,6 +212,7 @@ func _bodies() -> void:
 func _dread(dt: float) -> void:
 	var d := 0.0
 	if me and g == G.PLAY:
+		for q in sim.stalkers(me): d = maxf(d, 1.0 - clampf((q.pos.distance_to(me.pos) - 1.5) / 11.0, 0, .9))
 		for q in sim.threats(me): d = maxf(d, 1.0 - clampf((q.pos.distance_to(me.pos) - 1.5) / 11.0, 0, .9))
 		if me.st == MatchSim.S.HELD: d = 1.0
 	low = lerpf(low, me.bury if me and me.st == MatchSim.S.RUN and g == G.PLAY else 0.0, 1.0 - exp(-dt * 14.0)); gasp = lerpf(gasp, smoothstep(.62, .02, me.stamina) if me else 0.0, 1.0 - exp(-dt * 4.0))
@@ -425,7 +427,8 @@ func _pred(kind: int) -> MatchSim.Pred:
 
 func _nearest() -> Object:
 	var b: Object = me; var bd := 1e9
-	if sim.herd: for x in sim.herd.all: var d: float = x.pos.distance_squared_to(cam_pos); if d < bd and x.st == 0: bd = d; b = x
+	if sim.herd:
+		for x in sim.herd.all: var d: float = x.pos.distance_squared_to(cam_pos); if d < bd and x.st == 0: bd = d; b = x
 	elif me == null: for r in sim.runners: var l: float = r.pos.distance_squared_to(cam_pos); if l < bd and r.st == MatchSim.S.RUN: bd = l; b = r
 	return b
 
@@ -436,6 +439,7 @@ func _beds(_dt: float) -> void:
 	var lock := 0.0
 	if me and play_:
 		for q in sim.threats(me): if sim.hunting(q) >= 2: lock = 1.0
+		for q in sim.stalkers(me): if q.pos.distance_to(me.pos) < 11.0: lock = 1.0
 		if sim.hunter.st == 1 and sim.hunter.aim.distance_to(me.pos) < 12.0 or me.st == MatchSim.S.HELD: lock = 1.0
 	if bird and play_ and bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD: lock = 1.0      # will it hold?
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
@@ -459,6 +463,7 @@ func _hunters() -> Array:
 		var s := sim.hunting(q); var you: bool = me != null and q.target == me and s > 0
 		if s == 0 and d > (24.0 if q.kind == MatchSim.K.HAWK else 13.0): continue
 		o.append([q.id, q.kind, s, _to(q.pos, 16.0) if you else q.pos, you, d - s * 8.0 - (60.0 if you else 0.0)])
+	if me: for q in sim.stalkers(me): var d := q.pos.distance_to(cam_pos); o.append([2000 + q.id, MatchSim.K.RISEN, 2, q.pos, true, d - 40.0])
 	for i in sim.boulders.size():
 		var b := sim.boulders[i]
 		if b.path.is_empty(): continue
@@ -506,6 +511,7 @@ func _draw_all(al: float, dt: float) -> void:
 	var vs := get_viewport().get_visible_rect().size; _fwd = -cam.global_basis.z; _cone = cos(minf(atan(tan(deg_to_rad(cam.fov) * .5) * sqrt(1.0 + pow(vs.x / maxf(vs.y, 1), 2.0))) + .06, 1.55))
 	var sd := dt; _sd = sd
 	iguanas.begin(); hawks.begin(); snakes.begin(); sharks.begin(); eels.begin(); seals.begin()
+	if risen: risen.begin()
 	for r in sim.runners:
 		if r.st == MatchSim.S.NEST: continue
 		var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al)
@@ -552,7 +558,10 @@ func _draw_all(al: float, dt: float) -> void:
 			else: up = Vector3(sin(yaw) * r.vel.y * .10, 1, cos(yaw) * r.vel.y * .10).normalized()
 		else:
 			fr = 25.0 + fmod(gt * 6.0 + i, 9.9); up = course.normal(P.x, P.z)
-		var v := fmod(i * .381, .98); var size := LEN * (.92 + v * .18)
+		var v := fmod(i * .381, .98); var size := LEN * (.92 + v * .18) * r.size
+		if r.side == 1 and risen == null:      # dead, dark, and lit from inside
+			risen = _crowd("lizard", 24, {rows = 2, wave_k = 7.5, desat = .9, contrast = 1.5, tint = Vector3(.20, .62, .38), tint_b = Vector3(.55, 1.5, .85), rough = .5, bump = 1.4, belly = .3}, true, 10, 3 if world.gl else 8, 1.6); risen.begin()
+			for m in risen.mats: m.set_shader_parameter("glow", .55)
 		if r.held_by and r.st == MatchSim.S.HELD and _held(r, al, v, size, d): continue
 		if r.roll_t > 0 or r.rolled_by:            # on its back with someone held over it, or being held there
 			var gy: float = ground_h.call(P.x, P.z); var by := r if r.roll_t > 0 else r.rolled_by; var u := smoothstep(0.0, 1.0, by.roll_t / Tune.ROLL_SECONDS); var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -566,7 +575,7 @@ func _draw_all(al: float, dt: float) -> void:
 			if d < 22.0:
 				var q := world.relief.stand(P, yaw, size); P.y = q[0] + maxf(0.0, air) - SINK
 				if air < .10: up = (q[1] + Vector3(cos(yaw), 0, -sin(yaw)) * sway).normalized(); if d < 9.0 and spd > .6: _step(i, P, yaw, up, stride[i], size)
-		iguanas.put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
+		(iguanas if r.side == 0 else risen).put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
 	for b in phys.laid:
 		var d: float = b[0].origin.distance_to(c)
 		if d < 80.0 and _seen(b[0].origin, 1.6): iguanas.put(b[0], Color(30.0, b[1], b[2], b[3]), d + 2.0, 1.0 + b[4])
@@ -638,6 +647,7 @@ func _draw_all(al: float, dt: float) -> void:
 		var P := Vector3(c.x + cos(a) * R, 46.0 + (i * 7) % 19 + sin(gt * .5 + i) * 2, minf(c.z, 0) - 130.0 + sin(a) * R)
 		if _seen(P, 4.0): hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(wing(gt * 1.1 + i * .37, i, .7), 0, 0, fmod(i * .3, .98)), 99.0)
 	for x in [iguanas, hawks, snakes, sharks, eels, seals]: x.end()
+	if risen: risen.end()
 	if world.gl: _shadows(al)
 
 ## The hawk you fly, its shadow, where a dive is headed, and sand somebody has gone under.
@@ -737,7 +747,8 @@ func _draw_herd(al: float, mk: int) -> int:
 		var to := P - cam_pos
 		if to.dot(fr0) > 3.0 or not _seen(P, 1.6): continue
 		var d := to.length(); var fr: float; var wa := .045; e.gait = fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() / MatchSim.DT * _sd * STRIDE, 1.0) if not replay.on else fposmod(e.gait + Vector2(e.pos.x - e.prev.x, e.pos.z - e.prev.z).length() * al * STRIDE, 1.0); var ph := e.gait; var wp := ph * TAU; var up := Vector3.UP
-		if e.swim: fr = 5.0; wa = .13; wp = sim.time * 9.0 + e.id; if d < 22 and randf() < .10: fx.puff(P, fx.rnd(.6) + Vector3(0, .5, 0), Fx.FOAM, .22, .7, 2.0, 1.8, 0)
+		if e.swim:
+			fr = 5.0; wa = .13; wp = sim.time * 9.0 + e.id; if d < 22 and randf() < .10: fx.puff(P, fx.rnd(.6) + Vector3(0, .5, 0), Fx.FOAM, .22, .7, 2.0, 1.8, 0)
 		elif e.st == Herd.H.DOWN:
 			if P.y > -50.0: _limp(e, P, e.yaw, e.vel, fmod(e.id * .617, .98))
 			continue
@@ -1214,6 +1225,7 @@ func _demo_arena() -> void:
 			var v := String(demo.look).split(","); var o := Vector3.ZERO
 			if v.size() == 7: for q in sim.preds: if q.kind == int(v[6]): o = q.pos      # round the first of this kind of hunter
 			if v.size() == 7 and int(v[6]) == 12: o = sim.cart.pos
+			if v.size() == 7 and int(v[6]) == 13: for r in sim.runners: if r.side == 1 and r.st == MatchSim.S.RUN: o = r.pos
 			if v.size() == 7 and int(v[6]) == 99 and sim.goal.leader(sim): o = sim.goal.leader(sim).pos
 			var A := o + Vector3(float(v[0]), float(v[1]), float(v[2])); cam_pos = A; cam.look_at_from_position(A, o + Vector3(float(v[3]), float(v[4]), float(v[5]))); world.update(cam, sim.time, 1.0); _draw_all(1.0, MatchSim.DT)
 		await _snap(n); n += 1

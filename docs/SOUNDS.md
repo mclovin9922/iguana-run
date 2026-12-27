@@ -14,6 +14,9 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `hunt_sealion.ogg` | 2.4 s | Hoarse, aggressive barks in uneven threes, half under water | placeholder |
 | `hunt_eel.ogg` | 2.0 s | Wet clicking jaws speeding up, gulping bubbles | placeholder |
 | `hunt_boulder.ogg` | 3.0 s | Stone grinding and knocking its way downhill | placeholder |
+| `hunt_cat.ogg` | 4.0 s | Resort: a huge cat stalking. Low growl under slow breathing | placeholder |
+| `hunt_cart.ogg` | 4.0 s | Resort: a cleaning cart, wheels rattling over paving, one of them squeaking | placeholder |
+| `hunt_risen.ogg` | 4.0 s | Boneyard: something that used to be a lizard. Dragging breath, bones ticking | placeholder |
 
 ## The kill, one for each
 
@@ -83,6 +86,17 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 |---|---|---|---|
 | `music_menu.ogg` | 40.0 s | Title screen | AI-generated, in use |
 | `music_chase.ogg` | 110.0 s | The run. Almost silent now | AI-generated, in use |
+
+## The smaller arenas
+
+| File | Length | What it should sound like | Now |
+|---|---|---|---|
+| `yowl.ogg` | 1.0 s | Resort: the cat as it pounces | placeholder |
+| `prize.ogg` | 1.6 s | Food safely home. On the crater: a point, or taking the hill | placeholder |
+| `butt.ogg` | 0.7 s | Crater: two skulls meeting | placeholder |
+| `beam.ogg` | 2.2 s | Crater: the light moving to another hill | placeholder |
+| `toll.ogg` | 3.6 s | Boneyard: a bell far off, as the fog starts to close in | placeholder |
+| `turn.ogg` | 1.7 s | Somebody changing sides. | placeholder |
 
 ## Voices
 

@@ -63,7 +63,14 @@ Each map is a folder in `maps/` with a `map.gd` that extends `GameMap`. The pick
 - `rules()`: a `MatchSim` with who plays, where they start, what hunts them, hazards, how bots think, and a `Goal` (`sim/goal.gd`: reach, steal, hold or survive). Scoring, the hawk and the end card only ask the goal.
 - `world()`: a `World` (`view/world.gd`): sky, light, models, weather, background sound.
 
-`maps/beach` is the gauntlet. One map is loaded at a time; `-- --shot=maps` swaps them and prints what memory is left. `--map=<folder>` starts on one.
+- `maps/beach`: the gauntlet, as a lizard or as the hawk.
+- `maps/resort`: steal and return. As a lizard, or as the hawk.
+- `maps/hill`: king of the hill. The trick button is a headbutt.
+- `maps/bones`: infection. Once you are caught you get up again and hunt, and the trick button is a lunge.
+
+The last three share `sim/arena_sim.gd` (bots that find their way round anything) and `view/arena_world.gd` (props, ground, the crown, the light going). `tests/arena.gd -- <map> <matches> <seed> [hunt]` plays whole matches with nobody at the controls; `tests/hill.gd` and `tests/bones.gd` check the rules of those two. `tools/else_trap.py` finds an `else` that hangs on the wrong `if`.
+
+One map is loaded at a time; `-- --shot=maps` swaps them and prints what memory is left. `--map=<folder>` starts on one.
 
 ## Replays
 
@@ -96,8 +103,12 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 | Resort: staff | [Man Woman Walk](https://sketchfab.com/3d-models/bbaa566445074509a32ef5059a9d0bc2) | iko.gazette |
 | Resort: parasol | [Parasol](https://sketchfab.com/3d-models/6f799e5d14dd4ca28976c79e40b53fd6) | kceefer2006 |
 | Resort: lounger | [Sun lounger 3D](https://sketchfab.com/3d-models/974e74f55bbd4dc9a85c4a48fc987a18) | rodestrela |
+| Boneyard: small skeleton | [Horse Skeleton](https://sketchfab.com/3d-models/eaca504567604e879b8ab2cf2763025e) | diegoluga |
+| Boneyard: whale | [Skeleton - North Atlantic Right Whale](https://sketchfab.com/3d-models/5c8664c56f9a4cf3ae6d9b8ec33b8dba) | technoscience3d |
+| Boneyard: tombstones | [Old Tomb Stone](https://sketchfab.com/3d-models/61efa3d7ae784337b28f1c2bc8db3d52) | myvirtualworld |
+| Boneyard: skull (CC0) | [T. rex skull](https://sketchfab.com/3d-models/cf48487de55d454b8adc92dce2840a0d) | DigitalAtlasOfAncientLife |
 
-Skies, ground, cliffs, rocks, driftwood, and the resort's food, planters, chairs, cart and paving: Poly Haven (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
+Skies, ground, cliffs, rocks, driftwood, the boneyard's statues, and the resort's food, planters, chairs, cart and paving: Poly Haven (CC0). Font: Saira Condensed (OFL, `assets/fonts/OFL.txt`).
 Effects are synthesised for this game. Music was generated with ACE-Step 1.5 (MIT licensed).
 The screams are real people, recorded and released as CC0 on Freesound, taken from the FSD50K set:
 ids 257691, 243376, 149825, 178313, 132828, 391362, 131709, 396799, 243380, 249791, 345450, 343965, 203594,

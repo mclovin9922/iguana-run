@@ -16,6 +16,7 @@ func _init() -> void:
 			s.events.clear()
 			for r in s.runners:
 				if not r.pos.is_finite() or absf(r.pos.x) > 200 or absf(r.pos.z) > 200 or r.pos.y < -30 and r.st != MatchSim.S.DEAD: bad += 1
+				if s.tick % 30 == 0 and still.get(r.id, [0, 0])[1] == 15: print("STILL ", r.id, " side ", r.side, " at ", r.pos, " t ", snappedf(s.time, 1), " want ", r.want, " stun ", r.stun, " bury ", r.bury)
 				if s.tick % 30 == 0 and r.st in [MatchSim.S.RUN, MatchSim.S.SWIM]: var w: Array = still.get(r.id, [r.pos, 0]); still[r.id] = [r.pos, w[1] + 1 if r.pos.distance_to(w[0]) < .4 and r.bury <= 0 else 0]; idle = maxf(idle, still[r.id][1])
 		if s is ArenaSim: stuck += s.stuck
 		var v := s.runners.map(func(r): return s.goal.score(s, r)); var sorted := v.duplicate(); sorted.sort(); sorted.reverse(); var w := s.goal.best(s)

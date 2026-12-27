@@ -247,7 +247,7 @@ func _credits(c: Control, s: Vector2, r: Rect2) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.05, .035, .025, .94)); var y := r.position.y + 46; var x := r.position.x + 20; var w := r.size.x - 40
 	txt(c, big, "CREDITS", Vector2(x, y), 46, INK, 0); y += 34
 	for l in ["Iguana rebuilt from the scan “Spiny-tailed Iguana” by RISDNaturelab, and bow hunter from “Cult Member” by DivyeSh.PanchAl. Both from sketchfab.com under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and both modified.",
-			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela. From sketchfab.com under CC BY 4.0, all modified.",
+			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela. Boneyard: “Horse Skeleton” by diegoluga, “Skeleton - North Atlantic Right Whale” by technoscience3d, “Old Tomb Stone” by myvirtualworld. From sketchfab.com under CC BY 4.0, all modified.",
 			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Screams from Freesound (CC0). Music made with ACE-Step 1.5.",
 			"Font: Saira Condensed, SIL Open Font License 1.1.", "Made with Godot Engine. " + Engine.get_license_text().replace("\n\n", " ¶ ").replace("\n", " ").replace(" ¶ ", "  ")]:
 		var z := 13 if l.begins_with("Made") else 20
@@ -353,9 +353,12 @@ func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	for q in main.sim.threats(me):
 		if q.kind == MatchSim.K.HAWK and q.st == 1 or q.kind == MatchSim.K.SNAKE and q.st == 7: continue      # look up, or listen
 		if q == main.rig.owner and main.rig.frame > .5 and main.rig.taken() < .5 and main.rig.fits: continue      # it is in the picture
-		var d: Vector3 = (q.pos - me.pos).rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
-		var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
-		c.draw_colored_polygon(PackedVector2Array([p + a * 17, p - a * 8 + n * 15, p - a * 2, p - a * 8 - n * 15]), Color(HOT, .9))
+		_edge(c, s, q.pos - me.pos, .9)
+	for q in main.sim.stalkers(me): if not main._in_view(q.pos): _edge(c, s, q.pos - me.pos, clampf(1.5 - q.pos.distance_to(me.pos) / Tune.INFECT_FELT_WITHIN, .3, .9))
+func _edge(c: Control, s: Vector2, way: Vector3, k: float) -> void:
+	var d := way.rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
+	var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
+	c.draw_colored_polygon(PackedVector2Array([p + a * 17, p - a * 8 + n * 15, p - a * 2, p - a * 8 - n * 15]), Color(HOT, k))
 
 ## Sun off the bow, when the arrow is meant for you or someone beside you. If he is
 ## out of view the light comes in from that edge.

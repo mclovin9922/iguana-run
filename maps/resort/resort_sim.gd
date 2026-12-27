@@ -169,7 +169,8 @@ func _hunter_of(q: Pred) -> void:
 	match q.st:
 		0:
 			var to := q.aim - q.pos; to.y = 0
-			if to.length() < 2.0: q.vel = Vector3.ZERO; if q.t <= 0: q.aim = resort.cat_spots[rng.randi() % resort.cat_spots.size()]; q.t = rng.randf_range(4.0, 9.0)
+			if to.length() < 2.0:
+				q.vel = Vector3.ZERO; if q.t <= 0: q.aim = resort.cat_spots[rng.randi() % resort.cat_spots.size()]; q.t = rng.randf_range(4.0, 9.0)
 			elif q.t > 0 and q.vel == Vector3.ZERO: pass            # sitting a while
 			else: _prowl(q, q.aim, Tune.CAT_WALKS); if q.t < -14.0: q.aim = q.pos
 			if (tick + q.id) % 5 or q.energy > time: return

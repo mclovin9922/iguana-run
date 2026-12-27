@@ -122,7 +122,8 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	for r in s.risen():               # embers of green off anything risen, so it can be told at a glance
 		var P := r.prev.lerp(r.pos, al); if P.distance_to(main.cam_pos) < 40 and randf() < dt * (16.0 if r == s.alpha else 8.0): main.fx.puff(P + main.fx.rnd(.35) + Vector3(0, .35 * r.size, 0), Vector3(0, .9, 0) + main.fx.rnd(.3), Color(.35, 1.9, .75), .06 * r.size, .9, -.2, .3, 0)
 	# Down to the last three, each of them wears it
-	var L := s.living() if main.g != main.G.MENU else []; if L.size() > 3 or s.over and L.size() != 1: L = []
+	var L: Array[MatchSim.Runner] = []; if main.g != main.G.MENU: L = s.living()
+	if L.size() > 3 or s.over and L.size() != 1: L = []
 	while crowns.size() < 3: var c := MeshInstance3D.new(); c.mesh = _crown_mesh(); var m := StandardMaterial3D.new(); m.albedo_color = Color(1.0, .72, .22); m.metallic = .85; m.roughness = .26; m.emission_enabled = true; m.emission = Color(1.0, .62, .15); m.emission_energy_multiplier = .7; m.cull_mode = BaseMaterial3D.CULL_DISABLED; c.material_override = m; add_child(c); crowns.append(c)
 	for i in 3:
 		crowns[i].visible = i < L.size() and not L[i].hidden()

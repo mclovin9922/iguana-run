@@ -258,10 +258,10 @@ func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	if credits: _credits(c, s, r); return
 	txt(c, med, "GORE  " + ("FULL" if Save.gore else "LOW"), gore_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
 	txt(c, med, "CREDITS", credit_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
-	var sz := 150 if not tall() else 148; var x := r.position.x + 28 if not tall() else s.x / 2; var al := 0 if not tall() else 1
-	var y := r.position.y + (150 if not tall() else 210)
+	var sz := 122 if not tall() else 148; var x := r.position.x + 28 if not tall() else s.x / 2; var al := 0 if not tall() else 1
+	var y := r.position.y + (128 if not tall() else 210)
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
-	txt(c, med, "A whole beach hatches. A handful reach the summit.", Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
+	txt(c, med, main.map.line, Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
 	_sides(c); _button(c, "HUNT" if hunts() else "HATCH", cta())
 
 func _button(c: Control, s: String, b: Rect2) -> void:
@@ -271,7 +271,7 @@ func _button(c: Control, s: String, b: Rect2) -> void:
 func _sides(c: Control) -> void:
 	var s := sides()
 	for k in s.size(): _choice(c, s[k], ["LIZARD", "HAWK"][k], Save.hawk == (k == 1), 32)
-	if main.maps.size() > 1: for k in places().size(): _choice(c, places()[k], main.maps[k].title, main.maps[k] == main.map, 22)
+	if main.maps.size() > 1: for k in places().size(): _choice(c, places()[k], main.maps[k].title, main.maps[k] == main.map, 19)
 
 func _choice(c: Control, b: Rect2, t: String, on: bool, z: int) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .34); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)

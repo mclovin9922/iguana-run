@@ -152,7 +152,7 @@ func update(al: float, dt: float) -> void:
 	var swim := r.st == MatchSim.S.SWIM
 	var back := 2.05; var up := .74; var ahead := .40
 	if swim: back = 2.3; up = .80 if not r.under else .35; ahead = .3 if not r.under else .1
-	if g == G.MENU: back = 3.0; up = .62
+	if g == G.MENU: back = 3.0; up = .62 if not main.map.roams else 1.05
 	if coiled: back = 2.3; up = .75
 	if jaws: back = 4.2; up = 1.0
 	if jaws and by == MatchSim.K.CAT: back = 5.2; up = .5

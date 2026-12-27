@@ -3,6 +3,7 @@ class_name GameMap extends RefCounted
 ## extends this: the picker finds it, and nothing else has to know.
 var id := ""                    # its folder, filled in by Maps; also names its records
 var title := "MAP"
+var line := ""                  # one line under the title: what you are here to do
 var order := 100                # where it comes in the picker
 var hawk := true                # can you play the hawk here?
 var roams := false              # you go every way here, so the camera follows every way

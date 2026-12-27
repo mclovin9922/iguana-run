@@ -1,1 +1,1 @@
-0.1.0 first private build, sent to TestFlight
+0.1.0 first private build, bundle ID as registered

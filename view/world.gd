@@ -60,6 +60,8 @@ func grit(_P: Vector3) -> Color: return Color(1.0, .86, .66)       # and thrown 
 func underfoot(P: Vector3) -> String: return "sand" if course.sandy(P.x, P.z) else "rock"
 func beds(_at: Vector3) -> Dictionary: return {}           # how loud each background sound is
 func mood() -> float: return 0.0      # how worked up the place itself is, for the drums
+## The nearest place for the camera that is not inside a big animal.
+func clear_of(p: Vector3) -> Vector3: return p
 func muffled() -> float: return 0.0                       # under the ground
 func blobs(_al: float) -> Array: return []                 # round shadows of big moving things: [nearness, (x, z, 0, -size)]
 func mouth(q: MatchSim.Pred, _al: float) -> Vector3: return q.pos       # where a hunter only this map has holds its catch

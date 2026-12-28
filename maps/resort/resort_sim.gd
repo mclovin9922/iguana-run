@@ -657,7 +657,7 @@ func show(what: String, r: Runner) -> void:
 		"finale": if time < .1: limit = Tune.FEAST_AT + 1.0; r.below = -1; r.pos = Vector3(3.0, 0, -11.0); r.safe = 99.0
 		"chaos": alarm = maxf(alarm, .95); upset = 2; if a.size() > 1: r.below = -1; r.pos = Vector3(float(a[1]), 0, -float(a[2])); r.vel = Vector3.ZERO; r.safe = 0.0
 		"at": if time < .1: r.below = -1; r.pos = Vector3(float(a[1]), 0, -float(a[2])); r.yaw = float(a[3])
-		"loot": if time < .1: var v: Den = dens.filter(func(o): return o != d)[0]; for i in 14: var m := runners[v.team * 2]; load_[m.id] = _make([0, 1, 2][i % 3], m.pos); _place(m, v)
+		"loot": if time < .1: var v: Den = dens.filter(func(o): return o != d)[0]; for i in 4: var m := runners[v.team * 2]; load_[m.id] = _make([0, 1, 2][i % 3], m.pos); _place(m, v)
 		"fill": if d.stash.is_empty(): for i in int(a[1]): load_[r.id] = _make([0, 2, 1, 0, 3 if i == 4 else 2][i % 5], r.pos); _place(r, d)
 		"paw": if r.below < 0 or time > 1.0 and preds.all(func(q): return q.kind != K.CAT or q.st != 5): r.pos = d.hole.at(2.6); r.below = d.id; for q in preds: if q.kind == K.CAT: q.pos = d.hole.at(-1.55); q.st = 5; q.phase = d.id; q.t = Tune.CAT_PAWS_FOR; q.face = 0.0; q.yaw = dir_yaw(d.hole.dir.x, d.hole.dir.z)
 

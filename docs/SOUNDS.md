@@ -95,6 +95,12 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | File | Length | What it should sound like | Now |
 |---|---|---|---|
 | `yowl.ogg` | 1.0 s | Resort: the cat as it pounces | placeholder |
+| `crowd.ogg` | 14 s loop | Resort: guests chatting, too far off to make out | placeholder, layered from the game's recorded voices |
+| `riot.ogg` | 12 s loop | Resort: the same guests running and shouting | placeholder, layered from the game's recorded voices |
+| `gasp_all.ogg` | 2.2 s | Resort: heads turn, a crowd gasps | placeholder, layered from the game's recorded voices |
+| `panic_all.ogg` | 3.6 s | Resort: the crowd breaks and runs | placeholder, layered from the game's recorded voices |
+| `cheer_all.ogg` | 4.5 s | Resort: cheers and clapping for the giant cake | placeholder, layered from the game's recorded voices |
+| `fanfare.ogg` | 3.0 s | Resort: horns as the giant cake is wheeled out | placeholder, synthesized |
 | `prize.ogg` | 1.6 s | Food safely home. On the crater: a point, or taking the hill | placeholder |
 | `butt.ogg` | 0.7 s | Crater: two skulls meeting | placeholder |
 | `beam.ogg` | 2.2 s | Crater: the light moving to another hill | placeholder |

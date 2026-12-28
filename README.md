@@ -65,7 +65,7 @@ Each map is a folder in `maps/` with a `map.gd` that extends `GameMap`. The pick
 - `world()`: a `World` (`view/world.gd`): sky, light, models, weather, background sound.
 
 - `maps/beach`: the gauntlet, as a lizard or as the hawk.
-- `maps/resort`: steal and return. As a lizard, or as the hawk.
+- `maps/resort`: teams of two fill a stash in their own burrow, and rob the others (`Tune.RESORT_TEAMS`, 2 to 8). As a lizard, or as the hawk. `resort_sim.gd` is the rules, `resort_bots.gd` the bots, `resort_world.gd` what is drawn. Test: `tests/resort.gd`.
 - `maps/hill`: king of the hill. The trick button is a headbutt.
 - `maps/bones`: infection. Once you are caught you get up again and hunt, and the trick button is a lunge.
 
@@ -113,6 +113,8 @@ read from Sketchfab on 2026-12-26 and allows commercial use; CC BY needs the aut
 | Resort: staff | [Man Woman Walk](https://sketchfab.com/3d-models/bbaa566445074509a32ef5059a9d0bc2) | iko.gazette |
 | Resort: parasol | [Parasol](https://sketchfab.com/3d-models/6f799e5d14dd4ca28976c79e40b53fd6) | kceefer2006 |
 | Resort: lounger | [Sun lounger 3D](https://sketchfab.com/3d-models/974e74f55bbd4dc9a85c4a48fc987a18) | rodestrela |
+| Resort: lobster | [Lobster](https://sketchfab.com/3d-models/lobster-3ab14e5ce84141cda62c3405d8086157) (CC BY 4.0) | Ant Gregory (MrRat) |
+| Resort: broom | [ATOM RPG Low-poly broom](https://sketchfab.com/3d-models/atom-rpg-low-poly-broom-2661b18596534962ac08879972721c00) (CC BY 4.0) | KIFIR |
 | Boneyard: small skeleton | [Horse Skeleton](https://sketchfab.com/3d-models/eaca504567604e879b8ab2cf2763025e) | diegoluga |
 | Boneyard: whale | [Skeleton - North Atlantic Right Whale](https://sketchfab.com/3d-models/5c8664c56f9a4cf3ae6d9b8ec33b8dba) | technoscience3d |
 | Boneyard: tombstones | [Old Tomb Stone](https://sketchfab.com/3d-models/61efa3d7ae784337b28f1c2bc8db3d52) | myvirtualworld |

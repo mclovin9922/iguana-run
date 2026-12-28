@@ -1,1 +1,1 @@
-0.9.0 one beach lobby for lizards and birds, men shooting at birds, diving into the sea, leaderboards; and all of 0.8.0: weather, ragdolls, pause and main menu
+0.10.0 beach resort for teams of two: burrows, stashes, stealing, blocking, dragging, a shared alarm and a giant cake

@@ -27,7 +27,7 @@ var level := 0.0
 var gone := 0.0               # seconds the score stays silent
 var deaf := 0.0               # ears ringing after a close blast
 
-const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "pump", "shot", "draw", "loose", "vent", "crack", "menace", "whistle",
+const FX := ["screech", "slide", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "pump", "shot", "draw", "loose", "vent", "crack", "menace", "whistle",
 	"kill_hawk", "kill_snake", "kill_shark", "kill_sealion", "kill_eel", "kill_boulder", "kill_arrow",
 	"yowl", "butt", "prize", "toll", "turn", "beam", "gasp_all", "panic_all", "cheer_all", "fanfare"]
 const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart", "risen"]      # by MatchSim.K

@@ -325,7 +325,7 @@ const BLOCK_REACH := 1.0             # from its edge
 # Thieves
 const STEAL_SECONDS := 2.0           # digging one thing out of the pile
 const STEAL_REACH := 1.5
-const STOLEN_WORTH := .8             # what it counts for, unless the leaders had it
+const STOLEN_WORTH := .7             # what it counts for, unless the leaders had it
 # How upset the resort is, 0 to 1: everybody adds to it, and everybody pays
 const ALARM_SEEN := .022             # a second, for one lizard in plain sight of a guest
 const ALARM_SEEN_WITHIN := 15.0

@@ -400,3 +400,13 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 			if p.distance_to(main.cam_pos) < 8.0: for i in 6: main.fx.kick(p, main.fx.rnd(.7))
 			if mine: for i in 2: main.fx.glint(p + main.fx.rnd(.4), .35)
 			if mine: main.thump(120)
+
+const CAT_LONG := 2.2      # half the length of the cat, and how wide and tall it stands
+const CAT_WIDE := 1.35
+const CAT_TALL := 4.4       # its middle is half way up
+func clear_of(p: Vector3) -> Vector3:
+	var o := cat.position; if not cat.visible or absf(p.y - o.y) > CAT_TALL * .55: return p
+	var f := cat.global_basis.z.normalized(); var k := clampf((p - o).dot(f), -CAT_LONG, CAT_LONG); var c := o + f * k; var d := Vector3(p.x - c.x, 0, p.z - c.z); var n := d.length()
+	if n >= CAT_WIDE: return p
+	d = d / n if n > .01 else Vector3(f.z, 0, -f.x)
+	return Vector3(c.x, p.y, c.z) + d * CAT_WIDE

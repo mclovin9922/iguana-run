@@ -1012,6 +1012,7 @@ func _shadows(al: float) -> void:
 func _demo_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var k := a.trim_prefix("--").split("="); demo[k[0]] = k[1] if k.size() > 1 else "1"
+	if demo.has("teams"): Tune.RESORT_TEAMS = int(demo.teams)
 
 func _demo() -> void:
 	set_process(false); seed(3)

@@ -26,7 +26,7 @@ func at(s: float, l := 0.0) -> Vector3: var p := mouth + dir * s + right * l; p.
 func up(s: float) -> Vector3: var k := (sink(s + .3) - sink(s - .3)) / .6; return (Vector3.UP + dir * k).normalized() if s > .2 else Vector3.UP
 ## How high the roof is over the floor.
 static func roof(s: float, l: float) -> float:
-	var q := Vector2(s - MIDDLE, l).length() / ROOM; var t := TALL - .22 * pow(absf(l) / HALF, 2.0) if absf(l) < HALF and s < MIDDLE else 0.0
+	var q := Vector2(s - MIDDLE, l).length() / ROOM; var t := TALL - .22 * pow(absf(l) / HALF, 2.0) if absf(l) <= HALF + .001 and s < MIDDLE else 0.0
 	return maxf(t, .55 + 1.45 * sqrt(1.0 - q * q)) if q < 1.0 else t
 static func inside(s: float, l: float, pad := 0.0) -> bool: return s > 0 and s < MIDDLE and absf(l) <= HALF - pad or Vector2(s - MIDDLE, l).length() <= ROOM - pad
 ## The nearest place inside with this much room round it.

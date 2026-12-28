@@ -239,6 +239,7 @@ func update(al: float, dt: float) -> void:
 	var lens := eye.lerp(c, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, main.ground_h.call(lens.x, lens.z) + .14)
 	var room := lens.distance_to(eye)             # squeezed right in: look down from above instead of through you
 	if room < 1.25 and low < .3 and not r.under: lens += Vector3(0, (1.25 - room) * (1.0 - low / .3), 0)
+	lens = main.world.clear_of(lens)
 	for i in 8:                                   # and never inside anything, whatever the shaking did
 		if not solid(lens, .03): break
 		lens = lens.lerp(eye, .22)

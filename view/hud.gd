@@ -264,7 +264,7 @@ func _credits(c: Control, s: Vector2, r: Rect2) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.05, .035, .025, .94)); var y := r.position.y + 46; var x := r.position.x + 20; var w := r.size.x - 40
 	txt(c, big, "CREDITS", Vector2(x, y), 46, INK, 0); y += 34
 	for l in ["Iguana rebuilt from the scan “Spiny-tailed Iguana” by RISDNaturelab, and bow hunter from “Cult Member” by DivyeSh.PanchAl. Both from sketchfab.com under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and both modified.",
-			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela. Boneyard: “Horse Skeleton” by diegoluga, “Skeleton - North Atlantic Right Whale” by technoscience3d, “Old Tomb Stone” by myvirtualworld. From sketchfab.com under CC BY 4.0, all modified.",
+			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela, “Lobster” by Ant Gregory (MrRat), “ATOM RPG Low-poly broom” by KIFIR. Boneyard: “Horse Skeleton” by diegoluga, “Skeleton - North Atlantic Right Whale” by technoscience3d, “Old Tomb Stone” by myvirtualworld. From sketchfab.com under CC BY 4.0, all modified.",
 			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Voices are real people on Freesound (CC0). Music made with ACE-Step 1.5.",
 			"Font: Saira Condensed, SIL Open Font License 1.1.", "Made with Godot Engine. " + Engine.get_license_text().replace("\n\n", " ¶ ").replace("\n", " ").replace(" ¶ ", "  ")]:
 		var z := 13 if l.begins_with("Made") else 20

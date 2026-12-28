@@ -412,13 +412,27 @@ const LIGHT_GOES_FROM := 0.5         # share of the match after which the light 
 
 # --- King of the hill -----------------------------------------------------------
 const HILL_SEATS := 8
-const HILL_SECONDS := 180.0
-const HILL_TARGET := 20.0            # seconds alone on the hill that win it outright
-const HILL_MOVES := 30.0             # how long each hill is lit
-const HILL_BIRD_AFTER := 7.0        # alone up there this long and the hawk comes for you
-const HILL_BOTS_AT_ONCE := 2          # bots fighting over the top; the rest wait for a gap
+const HILL_TARGET := 40.0            # seconds alone on the throne, added up, that win it
+const HILL_GROUPS := 8               # groups of spines the target is split into
+const HILL_SECONDS := 300.0          # then the most lit spines win
+const HILL_TIE_HOLD := 3.0           # a tie goes to the first of them to hold the throne this long alone
+const HILL_TIE_AT_MOST := 90.0       # if none of them can in this long, the longest hold wins
 const HILL_BACK_AFTER := 3.0
-const HILL_BACK_FROM := 20.0         # nobody comes back nearer the lit hill than this
+
+# The throne: a slab afloat on the lava
+const SLAB_SECONDS := 45.0           # from coming up to going under
+const SLAB_SINKS := 4.0              # the last of them, cracking
+const SLAB_BUBBLES := 3.0            # the lava boils this long before the next one
+const SLAB_RISES := 1.4
+const SLAB_RADIUS := 2.9
+const SLAB_FREE := 0.85              # how high it floats
+const SLAB_TILTS := [0.0, 4.0, 13.0, 27.0, 33.0]     # degrees, for the weight of 0, 1, 2, 3 and 4 lizards right at one edge
+const SLAB_TILT_RATE := 3.2          # how quickly it goes over
+const SLAB_SLIPPERY := 8.0           # degrees at which feet begin to slip
+const SLAB_THROWS := 21.0            # and at which nobody can stay on
+const SLAB_SLIDE := 34.0             # pull down the slope, metres a second each second at SLAB_THROWS
+
+# Headbutts
 const BUTT_SECONDS := 0.24           # how long the charge lasts
 const BUTT_SPEED := 15.0
 const BUTT_REACH := 1.15

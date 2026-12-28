@@ -6,8 +6,8 @@ class_name MatchSim extends RefCounted
 const DT := 1.0 / 30.0
 
 enum S { NEST, RUN, SWIM, HELD, DEAD, DONE }
-enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG, HAIL, BOLT, EMBER }
-const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog", "a hailstone", "lightning", "a falling ember"]
+enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG, HAIL, BOLT, EMBER, LAVA }
+const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog", "a hailstone", "lightning", "a falling ember", "the lava"]
 
 class Inp:
 	var move := Vector2.ZERO   # x right, y toward the sea; length 0..1, short means walk
@@ -18,6 +18,7 @@ class Inp:
 	var mash := false          # pressed this tick
 	var roll := false          # pressed this tick
 	var use := false           # the same button, held
+	var spit := false          # held; only where there is no digging, see `spare`
 
 class Runner:
 	var id := 0
@@ -57,7 +58,7 @@ class Runner:
 	var leg := 0               # the broken one: -1 left, 1 right
 	var drop := 0.0            # height a bird let go from, until we land
 	var novice := false        # never been caught before, in any run
-	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
+	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
 	# bite and roll
 	var mate: Object = null    # the Runner or Herd.Ex we are rolling onto us
 	var roll_t := 0.0
@@ -93,7 +94,7 @@ class Runner:
 	var fear_do := 0           # what it is doing about it: 0 undecided, 1 digging in, 2 making for cover, 3 bolting
 	var fear_at := Vector3.ZERO
 	var seen: Dictionary = {}
-	var hunted := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # predators of each kind on us
+	var hunted := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # predators of each kind on us
 	var mark := 0.0            # best progress so far, for noticing we are stuck
 	var mark_t := 0.0
 	func alive() -> bool: return st != S.DEAD
@@ -196,6 +197,10 @@ func _trick(r: Runner) -> void: _start_roll(r)        # what the third button do
 func can_trick(r: Runner) -> bool: return r.roll_cool <= 0 and mate_for(r) != null      # and whether to offer it
 func trick_of(_r: Runner) -> String: return trick      # which picture goes on it
 var trick := "roll"                    # what that button is, for its picture
+var spare := ""                       # what the dig button is instead, where there is nothing to dig
+func can_spare(_r: Runner) -> bool: return true
+## Is this one fighting something off with taps?
+func tapping(r: Runner) -> bool: return r.st == S.HELD
 func _done() -> bool: return alive - finished <= 0
 func _ring(_q: Pred, _p: float) -> void: pass         # a new patch of sky for a hawk
 func _pressure() -> float: return 1.0                 # more or fewer hawks at once

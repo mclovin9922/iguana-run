@@ -1,112 +1,168 @@
 class_name HillSim extends ArenaSim
-## King of the hill. Alone on the lit hill, you score. Two up there, nobody does.
-## The light moves on, a headbutt clears the top, and a hawk comes for whoever stays too long.
+## King of the hill, on a volcano. The throne is a slab of rock afloat in the crater. Alone on
+## it you score, and every five seconds light another group of your spines; two on it, and
+## nobody does. It leans under whoever stands on it, and in the end it always goes under.
 
 var crater: CraterGround:
 	get: return course as CraterGround
-var held := {}                  # runner id: seconds
-var active := 0                 # which hill is lit
-var turn := 1                   # which way round it goes
-var left := 0.0                 # until it moves
+var held := {}                  # runner id: seconds alone on the throne, all told
+var winner: Runner
 var king: Runner                # alone up there now
 var reign := 0.0                # for this long without a break
 var crowded := false
-var butt := {}                  # runner id: seconds left of a charge
-var cool := {}                  # runner id: until the next one
 var after := {}                 # runner id: until it is back
 var style := {}                 # runner id: how this bot goes about it
+var tied: Array[int] = []       # who is level, once time is up
 
 func _seat(humans: int) -> void:
-	trick = "butt"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; active = rng.randi() % 3; turn = 1 if rng.randf() < .5 else -1; left = Tune.HILL_MOVES
-	var c := crater; var far: Array = c.starts.duplicate(); far.sort_custom(func(a, b): return a.distance_to(c.hills[active]) > b.distance_to(c.hills[active])); var S: Array = far.slice(0, 8)
-	for i in range(S.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: Vector3 = S[i]; S[i] = S[j]; S[j] = t
-	seat(Tune.HILL_SEATS, humans, func(i): return [S[i % 8], dir_yaw(-S[i % 8].x, -S[i % 8].z)])
-	lay_ways(33.0)
+	trick = "butt"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
+	c.flood = CraterGround.FLOOD_LOW; c.slab.on = false; c.slab.r = Tune.SLAB_RADIUS; c.slab.lean = Vector2.ZERO; for i in 4: c.streams[i] = -1.0; c.stream_from[i] = 0.0
+	var S := range(c.starts.size()); for i in range(S.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: int = S[i]; S[i] = S[j]; S[j] = t
+	lay_ways(33.0); spot = rng.randi() % 3; phase = P.BUBBLES; left = Tune.SLAB_BUBBLES
+	# Spread round the foot, whoever is where
+	var step_ := c.starts.size() / float(Tune.HILL_SEATS); var turn := rng.randi() % c.starts.size(); var who := range(Tune.HILL_SEATS); for i in range(7, 0, -1): var j := rng.randi() % (i + 1); var t: int = who[i]; who[i] = who[j]; who[j] = t
+	seat(Tune.HILL_SEATS, humans, func(i): var q: Vector3 = c.starts[(turn + int(who[i] * step_)) % c.starts.size()]; return [q, dir_yaw(-q.x, -q.z)])
 	for r in runners: style[r.id] = rng.randf()
 
-func _spawn() -> void: var h := _pred(K.HAWK); h.phase = rng.randf() * TAU; h.face = 1.0; h.t = 6.0; _ring(h, 0.0); h.pos = _on_ring(h); h.prev = h.pos
-func _ring(q: Pred, _p: float) -> void: q.home = crater.hills[active]
-func _hawk_strays(q: Pred) -> bool: return q.home != crater.hills[active]
-func _hawk_pick(_q: Pred) -> Runner:
-	return king if king and reign > Tune.HILL_BIRD_AFTER and king.st == S.RUN and king.safe <= 0 else null
-func _done() -> bool: return held.values().any(func(v): return v >= Tune.HILL_TARGET)
+# --- Winning ------------------------------------------------------------------------
+func lit(r: Runner) -> int: return mini(int(held.get(r.id, 0.0) / HillGoal.EACH + .0001), Tune.HILL_GROUPS)
 
-func on_hill(p: Vector3, i := -1) -> bool:
-	var h := crater.hills[active if i < 0 else i]; return Vector2(p.x - h.x, p.z - h.z).length() < CraterGround.TOP and p.y > h.y - .7
+func _count() -> void:
+	var up := runners.filter(func(r): return on_throne(r)); var was := king
+	king = up[0] if up.size() == 1 else null; if up.size() > 1 and not crowded: ev("contest", crater.spots[spot])
+	crowded = up.size() > 1
+	if king != was: reign = 0.0; if king: ev("king", king.pos, king.id)
+	if king == null or winner: return
+	var n := lit(king); held[king.id] = minf(held.get(king.id, 0.0) + DT, Tune.HILL_TARGET); reign += DT
+	if lit(king) > n: ev("spine", king.pos, king.id, lit(king))
 
-# --- Headbutt -----------------------------------------------------------------------
-func can_trick(r: Runner) -> bool: return cool.get(r.id, 0.0) <= 0 and r.st == S.RUN and r.stun <= 0 and r.bury <= 0
-func _trick(r: Runner) -> void:
-	if not can_trick(r): return
-	butt[r.id] = Tune.BUTT_SECONDS; cool[r.id] = Tune.BUTT_COOLDOWN; r.leap = 0.0; ev("butt", r.pos, r.id)
-	for o in runners: if o.bot and o != r and o.pos.distance_to(r.pos) < 4.0 and rng.randf() < o.skill * .35: o.bleap = true
+## Eight groups end it there and then. When time is up, so does having the most of them; and
+## if that is shared, the first of those to hold the throne alone for a moment.
+func _done() -> bool:
+	if winner: return true
+	var top := 0; for r in runners: top = maxi(top, lit(r))
+	var best := runners.filter(func(r): return lit(r) == top)
+	if top >= Tune.HILL_GROUPS:
+		best.sort_custom(func(a, b): return a == king or b != king and a.id < b.id); winner = best[0]
+	elif time >= Tune.HILL_SECONDS:
+		limit = Tune.HILL_SECONDS + Tune.HILL_TIE_AT_MOST + 1.0
+		if best.size() == 1: winner = best[0]
+		else:
+			if tied.is_empty(): ev("tie", crater.spots[spot])
+			tied.assign(best.map(func(r): return r.id))
+			if king and king.id in tied and reign >= Tune.HILL_TIE_HOLD: winner = king
+			elif time > Tune.HILL_SECONDS + Tune.HILL_TIE_AT_MOST: best.sort_custom(func(a, b): return held.get(a.id, 0.0) > held.get(b.id, 0.0)); winner = best[0]
+	if winner: ev("crowned", winner.pos, winner.id, lit(winner))
+	return winner != null
+
+# --- The throne ---------------------------------------------------------------------
+enum P { BUBBLES, RISES, FLOATS, SINKS }
+var spot := 0
+var phase := P.BUBBLES
+var left := 0.0                 # of this part of it
+var stays := false              # this one is not going down again
+
+func on_throne(r: Runner) -> bool:
+	return r.st == S.RUN and phase in [P.FLOATS, P.SINKS] and crater.slab.over(r.pos.x, r.pos.z) and r.pos.y > crater.slab.height(r.pos.x, r.pos.z) - .4
+func tilt() -> float: return rad_to_deg(atan(crater.slab.lean.length()))
+
+func _float() -> void:
+	var b := crater.slab; left -= DT; var low := CraterGround.LAVA - .5; var high := CraterGround.LAVA + Tune.SLAB_FREE
+	match phase:
+		P.BUBBLES: if left <= 0: phase = P.RISES; left = Tune.SLAB_RISES; b.on = true; b.at = Vector2(crater.spots[spot].x, crater.spots[spot].z); b.y = low; b.lean = Vector2.ZERO; ev("rises", crater.spots[spot], -1, spot)
+		P.RISES:
+			b.y = lerpf(high, low, maxf(left / Tune.SLAB_RISES, 0.0)); if left <= 0: phase = P.FLOATS; left = Tune.SLAB_SECONDS - Tune.SLAB_SINKS
+		P.FLOATS:
+			if stays: left = maxf(left, 1.0)
+			b.y = high; if left <= 0: phase = P.SINKS; left = Tune.SLAB_SINKS; ev("cracks", crater.spots[spot], -1, spot)
+		P.SINKS:
+			b.y = lerpf(low, high, clampf(left / Tune.SLAB_SINKS * 1.7, 0, 1))
+			if left <= 0: phase = P.BUBBLES; left = Tune.SLAB_BUBBLES; b.on = false; spot = (spot + 1 + rng.randi() % 2) % 3; ev("bubbles", crater.spots[spot], -1, spot)
+	if b.on: _lean(b)
+
+## Each lizard weighs the same and counts for as far out as it stands.
+func weight(r: Runner) -> Vector2: return Vector2(r.pos.x - crater.slab.at.x, r.pos.z - crater.slab.at.y) / crater.slab.r
+func _lean(b: CraterGround.Slab) -> void:
+	var m := Vector2.ZERO; for r in runners: if r.st == S.RUN and b.over(r.pos.x, r.pos.z) and r.pos.y < b.height(r.pos.x, r.pos.z) + .3: m += weight(r)
+	var l := m.length(); var T: Array = Tune.SLAB_TILTS; var i := mini(int(l), T.size() - 2); var deg := lerpf(T[i], T[i + 1], clampf(l - i, 0, 1))
+	b.lean = b.lean.lerp(-m.normalized() * tan(deg_to_rad(deg)), 1.0 - exp(-DT * Tune.SLAB_TILT_RATE))
+
+## Feet slip once it leans enough; past a point there is no walking back up it.
+func _slips(r: Runner) -> void:
+	var b := crater.slab; if not b.over(r.pos.x, r.pos.z) or r.pos.y > b.height(r.pos.x, r.pos.z) + .15: return
+	var t := tilt(); if t < Tune.SLAB_SLIPPERY: return
+	var k := (t - Tune.SLAB_SLIPPERY) / (Tune.SLAB_THROWS - Tune.SLAB_SLIPPERY); var d := -b.lean.normalized() * Tune.SLAB_SLIDE * k * DT; r.vel.x += d.x; r.vel.z += d.y
+
+# --- Getting about --------------------------------------------------------------------
+func _move(r: Runner) -> void: super(r)
 
 func _arrive(r: Runner) -> void:
-	if not butt.has(r.id): return
-	var f := Vector3(-sin(r.yaw), 0, -cos(r.yaw)); butt[r.id] -= DT; r.vel.x = f.x * Tune.BUTT_SPEED; r.vel.z = f.z * Tune.BUTT_SPEED
-	for o in runners:
-		if o == r or o.st != S.RUN or o.safe > 0 or o.bury > .6 or o.leap > 0: continue      # leap and it goes under you
-		var d := o.pos - r.pos; if absf(d.y) > 1.0: continue
-		d.y = 0; if d.length() > Tune.BUTT_REACH or d.normalized().dot(f) < .35: continue
-		var away := (f * .75 + d.normalized() * .25).normalized(); o.vel = away * Tune.BUTT_THROWS + Vector3(0, Tune.BUTT_LIFTS, 0); o.stun = Tune.BUTT_STUN; o.pos.y += .08; o.bury = 0.0; butt.erase(o.id)
-		butt.erase(r.id); r.vel = -f * 2.5; ev("butted", (r.pos + o.pos) * .5, o.id, r.id); return
-	if butt[r.id] <= 0: butt.erase(r.id); r.vel *= .5
+	_walls(r); if r.st != S.RUN: return
+	_slips(r)
+	if r.bot and r.leap > 0 and crater.slab.over(r.pos.x, r.pos.z): r.think = minf(r.think, .03)      # it looks where it lands
+	if r.pos.y < crater.lava(r.pos.x, r.pos.z) + .02 or r.pos.y < floor_under(r.pos) + .1 and crater.in_stream(r.pos.x, r.pos.z): kill(r, K.LAVA)
 
-# --- The hill -----------------------------------------------------------------------
-func _lost(r: Runner) -> void: after[r.id] = Tune.HILL_BACK_AFTER; butt.erase(r.id)
+## The cone and the sides of the ways are too steep to run up.
+func _walls(r: Runner) -> void:
+	var dx := r.pos.x - r.prev.x; var dz := r.pos.z - r.prev.z; var l := sqrt(dx * dx + dz * dz); if l < .001: return
+	var g := floor_under(r.pos); if g - r.prev.y < maxf(.30, l * 1.7) or r.pos.y > g + .05: return
+	var q := Vector3(r.pos.x, r.prev.y, r.prev.z); var u := Vector3(r.prev.x, r.prev.y, r.pos.z); var a := floor_under(q) - r.prev.y; var b := floor_under(u) - r.prev.y
+	if a < .3 and absf(dx) > .001 and (a <= b or b >= .3): r.pos.x = q.x; r.pos.z = q.z
+	elif b < .3 and absf(dz) > .001: r.pos.x = u.x; r.pos.z = u.z
+	else: r.pos.x = r.prev.x; r.pos.z = r.prev.z
+	r.pos.y = maxf(r.prev.y, floor_under(r.pos)); r.vel.x *= .6; r.vel.z *= .6
+
+func kill(r: Runner, kind: int) -> void: super(r, K.LAVA if kind == K.FALL and crater.molten(r.pos.x, r.pos.z) else kind)
+func _lost(r: Runner) -> void: after[r.id] = Tune.HILL_BACK_AFTER
 
 func _hazards() -> void:
-	for k in cool: cool[k] = maxf(0.0, cool[k] - DT)
-	left -= DT
-	if left <= 0: active = posmod(active + turn, 3); left += Tune.HILL_MOVES; ev("moves", crater.hills[active], -1, active)
-	var up := runners.filter(func(r): return r.st == S.RUN and on_hill(r.pos)); var was := king
-	king = up[0] if up.size() == 1 else null; if up.size() > 1 and not crowded: ev("contest", crater.hills[active])
-	crowded = up.size() > 1
-	if king and king != was: reign = 0.0; ev("king", king.pos, king.id)
-	if king:
-		var a: float = held.get(king.id, 0.0); held[king.id] = a + DT; reign += DT; if int(a) != int(a + DT): ev("point", king.pos, king.id, int(a + DT))
+	_float(); _count()
 	for k in after.keys():
 		after[k] -= DT
-		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(crater.hills[active].x - at.x, crater.hills[active].z - at.z))
+		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))
 
-## Far from the lit hill, and from everybody.
+## Round the foot, as far from everybody as can be.
 func _way_back() -> Vector3:
-	var b := crater.starts[0]; var bs := -1e9
-	for s in crater.starts:
-		var d := s.distance_to(crater.hills[active]); if d < Tune.HILL_BACK_FROM: continue
+	var L := crater.starts; var b := L[0]; var bs := -1e9
+	for s in L:
+		if crater.deadly(s.x, s.z): continue
 		var n := 30.0; for r in runners: if r.st == S.RUN: n = minf(n, r.pos.distance_to(s))
 		if n + rng.randf() * 4.0 > bs: bs = n + rng.randf() * 4.0; b = s
 	return b
 
-# --- Bots --------------------------------------------------------------------------
+# --- Bots -----------------------------------------------------------------------------
+## The places on the rim a slab can be jumped to from: straight out from it, and a bit to each side.
+func shore(i: int, off := 0.0) -> Vector3:
+	var c := crater.spots[i]; var a := atan2(-c.z, c.x) + off; var v := CraterGround.dir(a) * (CraterGround.LAKE + 1.3); return Vector3(v.x, CraterGround.RIM, -v.y)
+
 func _plan(r: Runner) -> void:
-	var next := posmod(active + turn, 3); var h := crater.hills[active]; var mine := on_hill(r.pos)
-	if left < 1.5 + style[r.id] * 5.0 * r.skill and not (mine and king == r and left > 1.0): h = crater.hills[next]; mine = false
-	var q := worry(r)
-	if q and q.kind == K.HAWK and q.st in [2, 5] and rng.randf() < .25 + r.skill: flee(r, q.pos if q.st == 2 else h); return
-	# Anyone in the way of, or on, the hill gets it in the ribs
-	var o: Runner = null; var bd := 4.2
-	for k in runners:
-		if k == r or k.st != S.RUN or k.safe > 0 or absf(k.pos.y - r.pos.y) > .9: continue
-		var d := k.pos.distance_to(r.pos); if d < bd and (mine and on_hill(k.pos) or on_hill(k.pos) and r.pos.distance_to(h) < 6.0 or d < 1.6 and k == goal.best(self)): bd = d; o = k
-	if o and cool.get(r.id, 0.0) <= 0 and r.stun <= 0:
-		var d := Vector2(o.pos.x + o.vel.x * .12 - r.pos.x, r.pos.z - o.pos.z - o.vel.z * .12); var ahead := r.pos + Vector3(d.x, 0, -d.y).normalized() * 3.4
-		if not course.deadly(ahead.x, ahead.z) or r.skill < .35:
-			r.want = d.normalized(); if bd < 2.5 and Vector2(-sin(r.yaw), cos(r.yaw)).dot(r.want) > .93 and rng.randf() < .35 + r.skill * .6: r.input.roll = true
-			r.bsprint = not mine; return
-	if mine:       # hold the middle, and keep turning to whoever is nearest
-		var c := Vector2(h.x - r.pos.x, r.pos.z - h.z); r.want = c.normalized() * minf(1.0, c.length() * .6) if c.length() > .7 else Vector2.from_angle(time * 1.3 + r.id) * .5; r.bwalk = true; return
-	# Only so many go in at once. The others circle below and pick their moment
-	var before := 0
-	for k in runners: if k != r and k.st == S.RUN and k.pos.distance_to(h) < r.pos.distance_to(h): before += 1
-	if before >= Tune.HILL_BOTS_AT_ONCE and left > 6.0 and style[r.id] + .25 * sin(time * .4 + r.id * 2.0) < .85:
-		var a := atan2(-(r.pos.z - h.z), r.pos.x - h.x) + .5 * (1.0 if r.id % 2 else -1.0); var w := h + Vector3(cos(a), 0, -sin(a)) * 10.5; var c := _open_cell(w); go(r, Vector3(c.x, 0, c.y), 1.5); return
-	go(r, h, .5); r.bsprint = r.stamina > .4 or r.seen.get("dash", false) and r.stamina > .08; r.seen["dash"] = r.bsprint
+	var on := on_throne(r); var up := r.pos.y > CraterGround.TERRACE - .6
+	if on: _reigns(r); return
+	_climbs(r, up)
 
-# A narrow way with a drop either side is for the bold
-func _cost(x: float, z: float) -> float: return super(x, z)
+func _climbs(r: Runner, _up: bool) -> void:
+	var b := crater.slab; var off: float = (style[r.id] - .5) * .7; var S := shore(spot, off); var flat := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
+	if b.on and phase != P.SINKS and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
+		var ready := r.cool <= 0 and r.stun <= 0 and b.y > CraterGround.LAVA + .4; var facing := Vector2(-sin(r.yaw), cos(r.yaw)).dot(flat.normalized())
+		if ready and facing > .85: r.bleap = true; r.want = flat.normalized()
+		else: r.want = flat.normalized() * (.12 if facing < .85 else .01)      # turn on the spot
+		return
+	if go(r, S, .7): r.want = flat.normalized() * .02
+	r.bsprint = r.stamina > .4 or r.seen.get("dash", false) and r.stamina > .08; r.seen["dash"] = r.bsprint
 
-func stage(_kind: int, r: Runner) -> void: r.pos = crater.hills[active]
-func film() -> Variant: return [active, left, held.duplicate(), king.id if king else -1, crowded]
+func _reigns(r: Runner) -> void:
+	var b := crater.slab; var c := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
+	if phase == P.SINKS and left < Tune.SLAB_SINKS - .4 * (2.0 - r.skill): _leaves(r); return
+	r.want = c * .5 - Vector2(r.vel.x, -r.vel.z) * .16; if r.want.length() < .3: r.want = Vector2.from_angle(time * 1.3 + r.id) * .3
+	r.want = r.want.limit_length(1.0); r.bwalk = r.want.length() < .6
+
+## Back over the lava to the rim, by the shortest way.
+func _leaves(r: Runner) -> void:
+	var v := Vector2(r.pos.x, -r.pos.z).normalized(); var s := shore(spot); r.want = (Vector2(s.x, -s.z).normalized() * 2.0 + v * .5).normalized(); r.bsprint = true
+	var b := crater.slab; var ahead := Vector2(r.pos.x - b.at.x, b.at.y - r.pos.z).dot(r.want)
+	if ahead > b.r - 1.3 and r.cool <= 0 and Vector2(-sin(r.yaw), cos(r.yaw)).dot(r.want) > .9: r.bleap = true
+
+func stage(_kind: int, r: Runner) -> void: r.pos = crater.spots[spot]
+func film() -> Variant: return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded]
 func show_film(a: Variant) -> void:
-	if a != null: active = a[0]; left = a[1]; held = a[2]; king = runners[a[3]] if a[3] >= 0 else null; crowded = a[4]
+	if a != null: spot = a[0]; phase = a[1]; left = a[2]; held = a[3]; king = runners[a[4]] if a[4] >= 0 else null; crowded = a[5]

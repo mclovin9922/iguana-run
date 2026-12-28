@@ -60,7 +60,7 @@ func follow(c: Vector3) -> void:
 		if d.x: _strip(fresh, at.x + SPAN * .5 if d.x > 0 else to.x - SPAN * .5, absf(d.x), true)
 		if d.y: _strip(fresh, at.y + SPAN * .5 if d.y > 0 else to.y - SPAN * .5, absf(d.y), false)
 	at = to
-	if fresh: pen.jobs = fresh + pen.jobs
+	if fresh: pen.jobs = pen.jobs + fresh          # after anything older that was still waiting to be drawn
 	if pen.jobs: pen.queue_redraw(); render_target_update_mode = UPDATE_ONCE
 
 func _strip(o: Array, from: float, w: float, vert: bool) -> void:

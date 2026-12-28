@@ -70,6 +70,7 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `scurry.ogg` | 6.0 s | Many small feet around you | placeholder |
 | `under.ogg` | 10.0 s | Under water: dull rumble and bubbles | placeholder |
 | `slide.ogg` | 4.0 s | Rock sliding | placeholder |
+| `rain.ogg` | 9.5 s | Rain, for storms (loop) | placeholder |
 
 ## Tension and music
 
@@ -102,9 +103,18 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 
 | File | Length | What it should sound like | Now |
 |---|---|---|---|
-| `vo/taken0-5.ogg` | 2.9 to 4.3 s | Carried off, screaming, fading with distance | real recording, in use |
-| `vo/caught0-6.ogg` | 1.8 to 2.9 s | Grabbed | real recording, in use |
-| `vo/grief0-3.ogg` | 2.2 to 4.5 s | Seeing a friend killed | real recording, in use |
+| `vo/taken0-8.ogg` | 2.9 to 4.3 s | Carried off, screaming, fading with distance | real recording, in use |
+| `vo/caught0-9.ogg` | 1.8 to 2.9 s | Grabbed | real recording, in use |
+| `vo/grief0-6.ogg` | 2.2 to 4.5 s | Seeing a friend killed | real recording, in use |
 | `vo/panic0-3.ogg` | 1.7 to 2.3 s | Running scared | real recording, in use |
-| `vo/hurt0-3.ogg` | 1.4 to 1.5 s | Short cry of pain | real recording, in use |
+| `vo/hurt0-8.ogg` | 1.4 to 1.5 s | Short cry of pain | real recording, in use |
 | `vo/breath0.ogg` | 13.3 s | Breathing. Gets heavier as you tire | real recording, in use |
+| `vo/warn0-5.ogg` | 1.0 to 2.5 s | "Fire in the hole!", "there's no time!", "hey!" as something comes down | real recording, in use |
+| `vo/go0-3.ogg` | 1.2 to 2.9 s | "Let's go!", "are you ready?" as you break out and in the run | real recording, in use |
+| `vo/shock0-12.ogg` | 1.3 to 3.2 s | "Oh my god!", "what?!", "oh shit!" when somebody nearby dies or it only just missed | real recording, in use |
+| `vo/doom0-2.ogg` | 1.4 to 3.4 s | "I'm gonna die!", "help me!" while being chased | real recording, in use |
+| `vo/effort0-6.ogg` | 1.0 to 1.3 s | Grunt: leaping, lunging, headbutting | real recording, in use |
+| `vo/yes0-8.ogg` | 1.1 to 2.5 s | Getting free, getting home, taking the crown | real recording, in use |
+| `vo/gasp0-2.ogg` | 1.3 to 2.0 s | Coming up out of the sand | real recording, in use |
+| `vo/smirk0-3.ogg` | 1.2 to 1.5 s | A laugh when somebody else gets eaten in your place | real recording, in use |
+| `vo/curse0-2.ogg` | 1.3 to 1.8 s | Missing a bite and roll | real recording, in use |

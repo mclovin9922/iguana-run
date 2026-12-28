@@ -24,6 +24,7 @@ Built in Godot 4.8. Currently one human plus 99 bots; online lobbies are not bui
 | Dig in (sand only; birds lose you, let go to burst out) | hold DIG | hold F |
 | Bite and roll: pull a neighbour over you (button shows when one is in reach) | tap | E |
 | Look around (you keep running the way you were; let go to swing back) | drag on the right, off the buttons | |
+| Pause, start again or leave | pause button, top right | Esc or P |
 | Look behind | hold the U-turn button | hold Q |
 | Dive, and come back up (you never surface by yourself) | tap DIVE / SURFACE | F |
 
@@ -72,6 +73,12 @@ The last three share `sim/arena_sim.gd` (bots that find their way round anything
 
 One map is loaded at a time; `-- --shot=maps` swaps them and prints what memory is left. `--map=<folder>` starts on one.
 
+## Weather
+Each match rolls a sky from its map's `skies`. What it does to the match is in `Tune.WEATHER` and `sim/weather.gd`; how it looks is in `view/gale.gd`.
+`-- --sky=STORM` forces one (CLEAR, STORM, THUNDER, DUST, FOG, HEAT, EMBERS). Tests: `WX=STORM gd --headless --path . -s tests/balance.gd -- 2 1`.
+
+Loose things to kick about are `litter` in a map's `map.gd` and are only for show (`view/loose.gd`).
+
 ## Replays
 
 `view/tape.gd` keeps the last seconds as numbers. `view/replay.gd` puts them into an empty match and films that from the hunter's side; the real match is never touched. `tests/replay.gd` compares the two tick by tick. `view/film.gd` draws the replay again off screen for sharing and `tools/ios/share/share.mm` turns it into a video on the phone. Everything to tune starts with `REPLAY_` or `CLIP_`.
@@ -113,4 +120,9 @@ Effects are synthesised for this game. Music was generated with ACE-Step 1.5 (MI
 The screams are real people, recorded and released as CC0 on Freesound, taken from the FSD50K set:
 ids 257691, 243376, 149825, 178313, 132828, 391362, 131709, 396799, 243380, 249791, 345450, 343965, 203594,
 345933, 343891, 336538, 344047, 220311, 68136, 241591, 336537, 344416, 344415, 344407, 344417, 234335.
-`tools/pipeline/screams.py` trims and treats them.
+`tools/pipeline/screams.py` trims and treats them. The spoken lines, grunts, cheers and laughs come from the same place, all CC0:
+ids 321230, 166154, 353086, 343915, 343954, 343948, 345463, 345466, 172080, 256603, 319104, 399626, 332451, 67627, 346869,
+45603, 45604, 162263, 161967, 134696, 241581, 161340, 333360, 395828, 421690, 241578, 241583, 353104, 343872, 343887, 242628,
+242629, 241549, 241495, 343952, 241577, 351598, 241484, 218893, 218895, 343957, 343877, 353103, 242636, 345423, 345424,
+155892, 340363, 274510, 343878, 343909, 318078, 166135, 166138, 343964, 343969, 343967, 242645, 241471.
+`tools/pipeline/speech.py` treats those.

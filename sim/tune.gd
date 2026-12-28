@@ -353,17 +353,17 @@ const FOG_KILLS_IN := 5.0
 # --- Weather -----------------------------------------------------------------
 # heard: how far off you are noticed. hawks: attacks at once. snakes: how far they see. tires: what
 # a sprint costs. rests: how fast you get it back. wind: push in the open, metres a second each second.
-# falls: what comes down, how often, how long its shadow warns, and what it does.
+# falls: what comes down; every: seconds between them with 100 lizards out (fewer lizards, fewer of them);
+# near: seconds between those meant for a real player's surroundings; warns: how long the shadow shows first.
 const WEATHER := {
 	CLEAR = {},
-	STORM = {heard = .80, hawks = .25, snakes = .60, wind = 15.0, falls = {kind = "HAIL", every = .16, warns = 1.35, kills = .95, throws = 3.6, hurts = .34, power = .95, spread = 11.0}},
-	THUNDER = {heard = .75, hawks = .50, snakes = .75, wind = 6.0, falls = {kind = "BOLT", every = 3.4, warns = 1.7, kills = 1.4, throws = 5.0, hurts = .45, power = 1.2, spread = 9.0}},
+	STORM = {heard = .80, hawks = .25, snakes = .72, wind = 15.0, falls = {kind = "HAIL", every = .15, near = 1.7, warns = 1.35, kills = .95, throws = 3.6, hurts = .34, power = .95, spread = 11.0}},
+	THUNDER = {heard = .75, hawks = .50, snakes = .75, wind = 6.0, falls = {kind = "BOLT", every = .8, near = 9.0, warns = 1.7, kills = 1.4, throws = 5.0, hurts = .45, power = 1.2, spread = 9.0}},
 	DUST = {heard = .84, hawks = .80, snakes = .95, wind = 17.0},
 	FOG = {heard = .78, hawks = .80, snakes = .90},
 	HEAT = {hawks = 1.10, snakes = 1.10, tires = 1.30, rests = .80},
-	EMBERS = {heard = .95, falls = {kind = "EMBER", every = 1.5, warns = 1.5, kills = .9, throws = 4.0, hurts = .30, power = 1.1, spread = 12.0}}}
+	EMBERS = {heard = .95, falls = {kind = "EMBER", every = .25, near = 5.0, warns = 1.5, kills = .9, throws = 4.0, hurts = .30, power = 1.1, spread = 12.0}}}
 const WEATHER_FROM := 5.0            # seconds before anything falls
-const WEATHER_NEAR_PEOPLE := 0.30    # share of strikes that come down near a person
 const WEATHER_MISSES_BY := 2.6       # but at least this far from where they are heading
 const WIND_IN_THE_AIR := 1.7         # times the push once your feet are off the ground
 const WIND_ON_A_BIRD := 0.17         # share of it that carries a hawk somebody is flying

@@ -15,6 +15,7 @@ var blow := 0.0                  # how hard it is blowing, 0 to 1
 var turn := 0.0
 var strikes: Array[Strike] = []
 var next := Tune.WEATHER_FROM
+var close := Tune.WEATHER_FROM + 2.0
 var _lee := {}                   # runner id: out of the wind, looked at a few times a second
 
 func _init(kind_ := "CLEAR", seed_ := 1) -> void:
@@ -41,9 +42,9 @@ func step(sim: MatchSim) -> void:
 	if rule.has("falls"): _fall(sim)
 
 func _fall(sim: MatchSim) -> void:
-	var F: Dictionary = rule.falls; next -= MatchSim.DT
-	if next <= 0:
-		next = F.every * rng.randf_range(.5, 1.5); _aim(sim, F)
+	var F: Dictionary = rule.falls; next -= MatchSim.DT; close -= MatchSim.DT
+	if next <= 0: next = F.every * 100.0 / maxf(sim.runners.size(), 8) * rng.randf_range(.5, 1.5); _aim(sim, F, false)
+	if close <= 0: close = F.near * rng.randf_range(.5, 1.5); _aim(sim, F, true)
 	for s in strikes:
 		if s.t < 0: continue
 		s.t += MatchSim.DT
@@ -51,12 +52,12 @@ func _fall(sim: MatchSim) -> void:
 			s.t = -1.0; sim.blast(s.at, F.kills, F.throws, F.hurts, MatchSim.K[F.kind], F.power)
 
 ## Near somebody, never right on a person.
-func _aim(sim: MatchSim, F: Dictionary) -> void:
+func _aim(sim: MatchSim, F: Dictionary, person: bool) -> void:
 	var s: Strike = null; for o in strikes: if o.t < 0: s = o; break
 	if s == null: return
-	var stars := sim.runners.filter(func(r): return r.star and r.st in [MatchSim.S.RUN, MatchSim.S.SWIM]); var all := sim.runners.filter(func(r): return r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM)
+	var all := sim.runners.filter(func(r): return r.star == person and r.st in [MatchSim.S.RUN, MatchSim.S.SWIM])
 	if all.is_empty(): return
-	var r: MatchSim.Runner = stars[rng.randi() % stars.size()] if stars and rng.randf() < Tune.WEATHER_NEAR_PEOPLE else all[rng.randi() % all.size()]
+	var r: MatchSim.Runner = all[rng.randi() % all.size()]
 	if r.hush > 0: return
 	var a := rng.randf() * TAU; var d := rng.randf_range(Tune.WEATHER_MISSES_BY if r.star else 0.0, F.spread * (1.0 if r.star else .4))
 	var p: Vector3 = r.pos + Vector3(r.vel.x, 0, r.vel.z) * float(F.warns) * .8 + Vector3(cos(a), 0, sin(a)) * d; p = sim.course.fence(p); p.y = sim.floor_under(p)

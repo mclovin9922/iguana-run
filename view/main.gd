@@ -1005,7 +1005,7 @@ func _load_report() -> void:
 			for i in 2: await get_tree().process_frame; await RenderingServer.frame_post_draw
 			print("   ", k[0], " counted ", want, " engine ", RenderingServer.viewport_get_render_info(vp, 0, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
 			for m in on: m.visible = false
-	for f in [["sim.step", func(): sim.step()], ["draw_all", func(): _draw_all(1.0, .016)], ["world.update", func(): world.update(cam, sim.time, .016); gale.shade(world, .016)]]:
+	for f in [["sim.step", func(): sim.step()], ["draw_all", func(): _draw_all(1.0, .016)], ["loose", func(): loose.step(.016)], ["world.update", func(): world.update(cam, sim.time, .016); gale.shade(world, .016)]]:
 		var t := Time.get_ticks_usec()
 		for i in 40: f[1].call()
 		print("   cpu ", f[0], " ms ", (Time.get_ticks_usec() - t) / 40000.0)

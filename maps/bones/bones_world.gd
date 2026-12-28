@@ -200,7 +200,7 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 			var P := r.prev.lerp(r.pos, al); stirs.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * lerpf(.35, 1.25, h)), Vector3(P.x, P.y + .28, P.z))); stirs.set_instance_color(n, Color(h, r.id * .37, 0)); n += 1
 		for f in s.flares:
 			if n >= 38 or f[0].distance_to(me.pos) > Tune.SENSE_FAR * f[1]: continue
-			var h: float = f[1] * clampf(f[2] / f[3] * 1.6, 0, 1); stirs.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * lerpf(.4, 1.5, h)), f[0] + Vector3(0, .45, 0))); stirs.set_instance_color(n, Color(h, .5, 0)); n += 1
+			var h: float = f[1] * clampf(f[2] / f[3] * 1.6, 0, 1); stirs.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * lerpf(.4, 1.5, h)), f[0] + Vector3(0, 3.1 if InfectSim.carries(f) else .45, 0))); stirs.set_instance_color(n, Color(h, .5, 0)); n += 1
 	if s.under.has(me.id if me else -1) and s.under[me.id][2] == 0: stirs.set_instance_transform(n, Transform3D(Basis().scaled(Vector3.ONE * 1.7), yard.holes[s.under[me.id][1]] + Vector3(0, .3, 0))); stirs.set_instance_color(n, Color(1, 0, 0)); n += 1
 	stirs.visible_instance_count = n
 	# Little signs on the lizards
@@ -213,6 +213,8 @@ func leave() -> void:
 func event(e: Dictionary, mine: bool, d: float) -> void:
 	var p: Vector3 = e.pos; var snd: Node = main.snd; var fx: Fx = main.fx; var me: MatchSim.Runner = main.me; var felt := me != null and me.st == MatchSim.S.RUN and me.pos.distance_to(p) < Tune.HOLE_FELT
 	match e.t:
+		"heart":
+			if mine: snd.at("thud", p, 4, .55); main.thump(45); main.get_tree().create_timer(.22).timeout.connect(func(): main.thump(70)); main.shake = maxf(main.shake, .10)
 		"coils": snd.at("hiss", p, 5 if d < 14 else -4, .9); if mine: main.thump(25)
 		"springs": snd.at("whoosh", p, 3 if d < 12 else -6, .8); fx.burst(p, 7, 2.6, dust(p)); if mine: main.thump(40); main.shake = maxf(main.shake, .25)
 		"misses": snd.at("snap", p, 0 if d < 12 else -8, 1.2); fx.burst(p, 6, 1.8, dust(p)); if mine: main.thump(90)

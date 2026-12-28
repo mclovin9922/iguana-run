@@ -531,6 +531,11 @@ const HEAT_RUN := 0.60
 const HEAT_FADES := 0.9              # a second
 const FLARE_SAND := [0.75, 2.4]      # how bright, and how long: sand thrown up
 const FLARE_BONES := [1.0, 4.5]      # a stack of bones coming down
+const HEART_AFTER := 9.0                # seconds in one place, still or dug in, before a lizard's heart gives it away
+const HEART_EVERY := 3.0                # then a beat this often that snakes can see
+const HEART_SHOWS := .85                # how brightly
+const HEART_CARRIES := 20.0            # seconds in one place before the beats carry over walls
+const HEART_ROOM := 2.5                 # metres it has to move to settle again
 const STACK_BACK_AFTER := 25.0
 # Holes
 const HOLE_REACH := 1.5

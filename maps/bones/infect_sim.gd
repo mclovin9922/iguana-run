@@ -38,6 +38,7 @@ var fallen := {}                # stack: until it is standing again
 var ring := 0                   # cave-ins so far
 var note := {escapes = 0, pile_ons = 0, rescues = 0, hole_trips = 0, blocks = 0, broken = 0, betrayals = 0, sneezes = 0, strikes = 0, grabs = 0}
 var _was_dug := {}
+var den := {}                   # lizard: [where it settled, seconds to the next beat, seconds there]
 var _slim: AStarGrid2D          # ways for a lizard
 var _wide: AStarGrid2D          # and for a snake
 var _snake_map := false
@@ -235,6 +236,9 @@ func _heats() -> void:
 		elif v > .4: h = Tune.HEAT_WALK * minf(v / Tune.WALK_SPEED, 1.0)
 		if r.bury > 0 and r.st == S.RUN: h = 0.0
 		heat[r.id] = maxf(h, heat[r.id] - DT * Tune.HEAT_FADES)
+		var D: Array = den.get(r.id, [r.pos, 0.0, 0.0]); den[r.id] = D; D[1] += DT; D[2] += DT      # nobody hides in one place for good
+		if r.st != S.RUN or r.pos.distance_to(D[0]) > Tune.HEART_ROOM: D[0] = r.pos; D[1] = 0.0; D[2] = 0.0
+		elif D[1] > Tune.HEART_AFTER: D[1] -= Tune.HEART_EVERY; heat[r.id] = Tune.HEART_SHOWS if r.bury <= 0 else 0.0; flare(r.pos, [1.0 if D[2] > Tune.HEART_CARRIES else Tune.HEART_SHOWS, 1.2]); flares[-1].append(D[2] > Tune.HEART_CARRIES); ev("heart", r.pos, r.id)
 		var dug := r.bury > .05; if dug != _was_dug.get(r.id, false): _was_dug[r.id] = dug; flare(r.pos, Tune.FLARE_SAND)      # sand flies going in and coming out
 	for f in flares: f[2] -= DT
 	flares = flares.filter(func(f): return f[2] > 0)
@@ -249,7 +253,8 @@ func senses(s: Runner, o: Runner) -> float:
 	if d < Tune.SENSE_CLOSE: return 1.0
 	return heat[o.id] * clampf((Tune.SENSE_FAR * weather.share("snakes") * heat[o.id] - d) / 5.0, 0, 1)
 func sees(s: Runner, o: Runner) -> bool: return senses(s, o) > .04 and course.sight(s.pos + Vector3(0, .5, 0), o.pos + Vector3(0, .4, 0))
-func sees_flare(s: Runner, f: Array) -> bool: return not blind.has(s.id) and s.pos.distance_to(f[0]) < Tune.SENSE_FAR * f[1] and course.sight(s.pos + Vector3(0, .5, 0), f[0] + Vector3(0, .5, 0))
+func sees_flare(s: Runner, f: Array) -> bool: return not blind.has(s.id) and s.pos.distance_to(f[0]) < Tune.SENSE_FAR * f[1] and (carries(f) or course.sight(s.pos + Vector3(0, .5, 0), f[0] + Vector3(0, .5, 0)))
+static func carries(f: Array) -> bool: return f.size() > 4 and f[4]
 
 # --- Holes ----------------------------------------------------------------------------------
 func lid_on(h: int) -> Lid: return lids[h] if h < lids.size() and lids[h].on else null
@@ -490,7 +495,7 @@ func _hunt(r: Runner) -> void:
 			var at := bones.rooms[rng.randi() % 9] + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)); if _out(at) > -2.0: at = at.limit_length(bones.next - 3.0)
 			var c := _open_cell(at); M = ["roam", time + 9.0, Vector3(c.x, 0, c.y)]
 		_mind[r.id] = M
-	if go(r, M[2], 1.0):
+	if go(r, M[2], .45 if M[0] == "look" else 1.0):
 		if M[0] == "hole" and hole_for(r) >= 0: r.bleap = true; r.seen["last"] = time
 		else: _mind[r.id] = ["", 0.0, null]
 
@@ -534,6 +539,12 @@ func show(what: String, r: Runner) -> void:
 				o.side = 1; o.bot = false; o.stun = 0.0; o.pos = P + (Vector3(0, 0, 1.1) if k == 0 else Vector3(-1.1, 0, -.4)); o.prev = o.pos; k += 1; grip.erase(o.id)
 				if r.st == S.HELD: _joins(o, r)
 				else: _grab(preds[o.id], r)
+		"nine":
+			for o in runners:
+				if o == r: continue
+				o.bot = false; o.side = 1 if o.id < 9 else 0; if o.id == 9: o.pos = bones.rooms[8]; o.prev = o.pos; continue
+				o.stun = 0.0; o.pos = P + Vector3(-3.0 + (o.id % 5) * 1.4, 0, -4.0 - (o.id / 5) * 2.0); o.pos.y = course.height(o.pos.x, o.pos.z); o.prev = o.pos; o.yaw = PI; o.input.move = Vector2.from_angle(-PI / 2 + .3 * sin(o.id)) * .15
+			r.pos = P; r.prev = P; r.side = 0; r.bot = false
 		"dusk": time = limit * .45
 		"late": time = limit - 63.0
 		"end", "caves": time = limit - (8.0 if what == "end" else 46.0); ring = 2 if what == "end" else 0; for o in runners: o.bot = false; o.stun = 0.0; o.pos = Vector3(cos(o.id * .7) * 7.5, 0, sin(o.id * .7) * 7.5); o.pos.y = course.height(o.pos.x, o.pos.z); o.prev = o.pos

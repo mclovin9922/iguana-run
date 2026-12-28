@@ -32,7 +32,7 @@ func hold(s: InfectSim, n: int, v: int) -> void:
 
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
-	if a.size() and a[0] == "still": _still(int(a[1]), int(a[2])); quit(); return
+	if a.size() and a[0] == "still": _still(int(a[1]), int(a[2]), a.size() > 3); quit(); return
 	if a.size() and a[0] == "play": _play(int(a[1]), int(a[2])); quit(); return
 	var SPOT := c.rooms[1] + Vector3(0, 0, 7.5); SPOT.y = c.height(SPOT.x, SPOT.z)
 	var s := still(); var v := s.runners[0]
@@ -101,6 +101,7 @@ func _init() -> void:
 	ok("still, walking, running, sprinting: brighter each time", seen[0] < .04 and seen[0] < seen[1] and seen[1] < seen[2] and seen[2] < seen[3], seen)
 	s = still(); v = s.runners[0]; v.pos = SPOT; q1 = snake(s, 1, 0, Vector3(0, 0, 3.0)); ok("always seen up close", s.senses(q1, v) == 1.0); v.bury = 1.0; ok("dug in, not even then", s.senses(q1, v) == 0.0); q1.pos = v.pos + Vector3(.4, 0, 0); ok("unless it is right over you", s.senses(q1, v) == 1.0)
 	s = still(); s.runners[0].pos = c.stacks[0]; s.runners[0].input.sprint = true; s.runners[0].pos.x += .8; ev = run(s, .8, func(): s.runners[0].input.move = Vector2(-1, 0)); ok("knocked bones fall and light up", ev.has("clatter") and s.flares.size() > 0)
+	s = still(); v = s.runners[0]; v.pos = SPOT; ev = run(s, 8.0); ok("eight seconds of keeping still is safe", not ev.has("heart")); ev = run(s, 7.0); ok("after that its heart shows", ev.get("heart", 0) >= 2, ev)
 	# 6 holes
 	ok("ten holes, six bones", c.holes.size() == 10 and s.lids.size() == 6)
 	s = still(); q1 = s.runners[0]; q1.side = 1; q1.pos = c.holes[7]; s.step(); q1.input.leap = true; s.step(); ok("into a hole", s.under.has(0)); run(s, .5, func(): q1.input.move = Vector2(1, 0)); q1.input.move = Vector2.ZERO; var to: int = s.under[0][1]; q1.input.leap = true; ev = run(s, .1); t0 = s.time; while s.under.has(0): s.step()
@@ -139,10 +140,10 @@ func _play(many: int, seed_: int) -> void:
 			s.events.clear()
 		print("ROUND ", seed_ + n, " ", s.report(), " eaten of grabbed, early ", early, " late ", late, " deaths ", by, " at ", lens, " freed ", s.stuck, "  %.2f ms a tick" % ((Time.get_ticks_usec() - u) / 1000.0 / ticks))
 
-func _still(many: int, seed_: int) -> void:
+func _still(many: int, seed_: int, dug: bool) -> void:
 	var won := 0; var ends := []
 	for n in many:
 		var s := InfectSim.new(seed_ + n, 0, c); var v: MatchSim.Runner = s.runners[0] if s.first != s.runners[0] else s.runners[1]; v.bot = false
-		while not s.over and v.st != S.DEAD: s.step(); s.events.clear()
+		while not s.over and v.st != S.DEAD: v.input.dig = dug; s.step(); s.events.clear()
 		ends.append(int(s.time)); won += int(v.st != S.DEAD)
-	print("STILL lasted ", ends, " won ", won, " of ", many)
+	print("DUG IN" if dug else "STILL", " lasted ", ends, " won ", won, " of ", many)

@@ -15,6 +15,7 @@ const L={
  apple:['ph/food_apple_01',3000,512,'resort'],kiwi:['ph/food_kiwi_01',2600,512,'resort'],lime:['ph/food_lime_01',2600,512,'resort'],burger:['ph/hamburger_buns',5000,512,'resort'],cake:['ph/strawberry_chocolate_cake',9000,1024,'resort'],cake_2:['ph/carrot_cake',7000,512,'resort'],
  plate:['ph/carved_wooden_plate',2100,512,'resort'],basket:['ph/wicker_basket_01',9000,512,'resort'],
  staff:['obj/glb/bbaa56.glb',0,512,'resort',1],cat:['obj/glb/e185c3.glb',0,1024,'resort',1],
+ lobster:['obj/glb/3ab14e.glb',5200,1024,'resort'],broom:['obj/glb/2661b1.glb',560,512,'resort'],
  statue:['ph/gothic_statue',14000,1024,'bones'],gate:['ph/large_iron_gate',14000,1024,'bones'],lantern:['ph/wooden_lantern_01',8000,512,'bones'],tomb:['obj/glb/61efa3.glb',7000,1024,'bones'],
  skull:['obj/glb/cf4848.glb',36000,2048,'bones'],whale:['obj/glb/5c8664.glb',60000,1024,'bones'],horse:['obj/glb/eaca50.glb',30000,1024,'bones'],
 };

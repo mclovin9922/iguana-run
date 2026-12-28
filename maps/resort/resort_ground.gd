@@ -45,7 +45,8 @@ func _init() -> void:
 	# Food: the big things in the open middle, the small ones along the edge
 	for k in 12: var x := lerpf(-20.5, 20.5, k / 11.0); plates.append([_on(x, 29.6 if k % 2 else 46.4), 0])
 	for x in [-18.5, -9.5, -4.5, 4.5, 9.5, 18.5]: plates.append([_on(x, 38.0 + (2.4 if int(x) % 2 else -2.4)), 1])
-	for x in [-14.0, 0.0, 14.0]: plates.append([_on(x, 38.0), 2])
+	for x in [-14.0, 0.0, 14.0]: plates.append([_on(x, 38.0), 4])
+	for x in [-21.0, 21.0]: plates.append([_on(x, 33.5), 3])
 	walks = [PackedVector2Array([Vector2(-43.4, -37.8), Vector2(43.4, -37.8), Vector2(43.4, 25), Vector2(-43.4, 25)]), PackedVector2Array([Vector2(-31.5, 27), Vector2(31.5, 27), Vector2(31.5, 52.6), Vector2(-31.5, 52.6)]), PackedVector2Array([Vector2(58.8, -14), Vector2(58.8, 34), Vector2(50.8, 36), Vector2(50.8, -18)])]
 	for a in [Vector2(-28, 28), Vector2(28, 28), Vector2(0, 19), Vector2(-40, -6), Vector2(40, -6), Vector2(0, -22), Vector2(-20, 52), Vector2(20, 52)]: cat_spots.append(_on(a.x, a.y))
 

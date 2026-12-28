@@ -194,6 +194,7 @@ func meal(_r: Runner) -> int: return 1                # what a hawk scores for t
 func _lost(_r: Runner) -> void: pass                  # one has just died
 func _trick(r: Runner) -> void: _start_roll(r)        # what the third button does
 func can_trick(r: Runner) -> bool: return r.roll_cool <= 0 and mate_for(r) != null      # and whether to offer it
+func trick_of(_r: Runner) -> String: return trick      # which picture goes on it
 var trick := "roll"                    # what that button is, for its picture
 func _done() -> bool: return alive - finished <= 0
 func _ring(_q: Pred, _p: float) -> void: pass         # a new patch of sky for a hawk

@@ -17,13 +17,27 @@ class Food:
 	var plate := -1         # where it belongs, or -1 once it has been taken
 	var away := 0.0         # nobody can pick it up for this long
 	var out := true
-	func r() -> float: return Tune.RESORT_FOOD_SIZE[kind] * .5
+	# Something two have to shift
+	var hold: Array[int] = []     # who has hold of it; which end or side each is at follows from the order
+	var vel := Vector3.ZERO
+	var pyaw := 0.0
+	var below := -1         # going down this burrow
+	var left := 0           # slices still on it
+	var look := 0           # which cake, which fruit
+	func r() -> float: return Tune.RESORT_FOOD_ROOM[kind] * .5
+	func big() -> bool: return kind >= 3
 ## What goes on in one burrow.
 class Den:
 	var id := 0
 	var team := -1
 	var hole: Burrow
 	var stash: Array[Food] = []
+	var lid: Food = null    # what has been pushed over the mouth
+	var lid_t := 0.0        # for how long
+	var eaten := 0.0        # 0 to 1
+	var heave := 0.0        # 0 to 1, on its way off
+	var gone := -1
+	var clear_at := 0.0     # it cannot be blocked again before this
 ## Someone enormous, walking a loop. One boot is down, the other on its way to `to`.
 class Guest:
 	var way: PackedVector2Array
@@ -54,6 +68,11 @@ var after := {}                 # runner id: until it is back
 var load_ := {}                 # runner id: the Food it has
 var had := {}                   # runner id: it was carrying when it was caught
 var foods: Array[Food] = []
+var hauls := {}                 # runner id: the heavy thing it has hold of
+var digs := {}                  # runner id: seconds into digging something out of a stash
+var took := {}                  # runner id: how many it has stolen
+var nib := {}                   # runner id: seconds into a bite of cake
+var bots := ResortBots.new(self)
 var guests: Array[Guest] = []
 var cart := Cart.new()
 var plan := {}                  # runner id: what this bot is after
@@ -114,13 +133,13 @@ func _foot(a: Vector3, k: int) -> Vector3:
 	var s := 1.5 if k else -1.5; var x := a.x + cos(a.z) * s; var z := -a.y - sin(a.z) * s; return Vector3(x, course.height(x, z), z)
 
 # Everything here that a replay needs besides the animals
-func film() -> Variant: return [foods.map(func(f): return [f.out, f.by, f.pos, f.prev, f.plate, f.kind, f.yaw, f.set_t]), guests.map(func(g): return [g.at, g.foot, g.t, g.to, g.tyaw]), [cart.pos, cart.prev, cart.yaw, cart.pyaw], full.duplicate()]
+func film() -> Variant: return [foods.map(func(f): return [f.out, f.by, f.pos, f.prev, f.plate, f.kind, f.yaw, f.set_t, f.pyaw, f.left, f.look]), guests.map(func(g): return [g.at, g.foot, g.t, g.to, g.tyaw]), [cart.pos, cart.prev, cart.yaw, cart.pyaw], full.duplicate()]
 func show_film(a: Variant) -> void:
 	if a == null: return
 	for i in range(a[0].size(), foods.size()): foods[i].out = false
 	while foods.size() < a[0].size(): var f := Food.new(); f.id = foods.size(); foods.append(f)
 	while guests.size() < a[1].size(): var g := Guest.new(); g.way = resort.walks[guests.size() % resort.walks.size()]; guests.append(g)
-	for i in foods.size(): var f := foods[i]; f.out = a[0][i][0]; f.by = a[0][i][1]; f.pos = a[0][i][2]; f.prev = a[0][i][3]; f.plate = a[0][i][4]; f.kind = a[0][i][5]; f.yaw = a[0][i][6]; f.set_t = a[0][i][7]
+	for i in foods.size(): var f := foods[i]; f.out = a[0][i][0]; f.by = a[0][i][1]; f.pos = a[0][i][2]; f.prev = a[0][i][3]; f.plate = a[0][i][4]; f.kind = a[0][i][5]; f.yaw = a[0][i][6]; f.set_t = a[0][i][7]; f.pyaw = a[0][i][8]; f.left = a[0][i][9]; f.look = a[0][i][10]
 	for i in guests.size(): var g := guests[i]; g.at = a[1][i][0]; g.foot = a[1][i][1]; g.t = a[1][i][2]; g.to = a[1][i][3]; g.tyaw = a[1][i][4]
 	cart.pos = a[2][0]; cart.prev = a[2][1]; cart.yaw = a[2][2]; cart.pyaw = a[2][3]; full = a[3]
 
@@ -137,17 +156,157 @@ func meal(r: Runner) -> int: return 1 + (Tune.RESORT_CARRIER_BONUS if had.get(r.
 func _make(kind: int, at: Vector3, plate := -1) -> Food:
 	var f: Food = null; for o in foods: if not o.out: f = o; break
 	if f == null: f = Food.new(); f.id = foods.size(); foods.append(f)
-	f.kind = kind; f.worth = Tune.RESORT_FOOD[kind][1]; f.pos = at; f.prev = at; f.plate = plate; f.by = -1; f.den = -1; f.deep = false; f.away = 0.0; f.out = true; f.yaw = f.id * 1.7; f.set_t = -9.0; return f
+	f.kind = kind; f.worth = Tune.RESORT_FOOD[kind][1]; f.pos = at; f.prev = at; f.plate = plate; f.by = -1; f.den = -1; f.deep = false; f.away = 0.0; f.out = true; f.yaw = f.id * 1.7; f.pyaw = f.yaw; f.set_t = -9.0; f.hold.clear(); f.vel = Vector3.ZERO; f.below = -1; f.left = Tune.CAKE_SLICES; f.look = f.id; return f
 func _serve(i: int) -> void: empty.erase(i); var p: Array = resort.plates[i]; var f := _make(p[1], p[0], i); if time > 0: ev("served", f.pos, -1, f.kind)
-func _picks(r: Runner, f: Food) -> void:
-	if f.plate >= 0: empty[f.plate] = Tune.RESORT_FOOD_BACK; f.plate = -1
-	f.by = r.id; load_[r.id] = f; ev("pickup", f.pos, r.id, f.kind)
+## Off its plate: another will come.
+func _taken(f: Food) -> void: if f.plate >= 0: empty[f.plate] = Tune.CAKE_BACK if f.big() else Tune.RESORT_FOOD_BACK; f.plate = -1
+func _picks(r: Runner, f: Food) -> void: _taken(f); f.by = r.id; load_[r.id] = f; ev("pickup", f.pos, r.id, f.kind)
 
 func _arrive(r: Runner) -> void:
-	var f: Food = load_.get(r.id); r.slow = Tune.RESORT_FOOD[f.kind][2] if f else 1.0
-	if f == null and r.st == S.RUN and r.stun <= 0 and r.bury <= 0:
+	var f: Food = load_.get(r.id); r.slow = Tune.RESORT_FOOD[f.kind][2] if f else 1.0; var bit := false
+	if r.st == S.RUN or r.st == S.SWIM:
 		for o in foods:
-			if o.out and o.by < 0 and o.den < 0 and o.away <= 0 and absf(o.pos.x - r.pos.x) < 1.0 and absf(o.pos.z - r.pos.z) < 1.0 and absf(o.pos.y - r.pos.y) < 1.2: _picks(r, o); break
+			if not o.out or o.by >= 0 or o.den >= 0: continue
+			var d := Vector2(r.pos.x - o.pos.x, r.pos.z - o.pos.z); if absf(d.x) > 5.0 or absf(d.y) > 5.0 or absf(o.pos.y - r.pos.y) > 1.6: continue
+			var l := d.length()
+			if o.kind >= 4:                             # solid, and there is always a slice for whoever leans on it
+				var edge := o.r() + .38
+				if l < edge and r.below < 0: d = d / (l + .001) * edge; r.pos.x = o.pos.x + d.x; r.pos.z = o.pos.z + d.y; l = edge
+				if f == null and not dens.any(func(q): return q.lid == o) and not hauls.has(r.id) and l < edge + .35 and r.stun <= 0 and r.bury <= 0 and o.left > 0 and r.below < 0:
+					bit = true; nib[r.id] = nib.get(r.id, 0.0) + DT
+					if nib[r.id] >= Tune.CAKE_BITE_SECONDS: _slice(r, o); return
+			elif not o.big() and f == null and l < 1.1 and o.away <= 0 and absf(o.pos.y - r.pos.y) < 1.2 and r.st == S.RUN and r.stun <= 0 and r.bury <= 0 and not hauls.has(r.id): _picks(r, o); return
+	if not bit: nib.erase(r.id)
+func _slice(r: Runner, o: Food) -> void:
+	nib.erase(r.id); o.left -= 1; var f := _make(2, r.pos); f.look = o.look; if o.kind == 5: f.worth = Tune.FEAST_SLICE
+	_picks(r, f); ev("bite", o.pos.lerp(r.pos, .6) + Vector3(0, .4, 0), r.id, o.kind)
+	if o.left <= 0: _gone(o)
+func _gone(f: Food) -> void:
+	for id in f.hold.duplicate(): _drops(runners[id])
+	_taken(f); f.out = false; f.by = -1; f.den = -1
+
+# --- Two to carry -----------------------------------------------------------------
+func hauling(r: Runner) -> Food: return hauls.get(r.id)
+## The heavy thing in reach of this one, if it may take hold.
+func heavy_for(r: Runner) -> Food:
+	if r.st != S.RUN or carrying(r) or r.stun > 0 or r.bury > 0 or r.below >= 0: return null
+	for f in foods:
+		if not f.out or f.den >= 0 or f.kind < 3 or f.kind > 4 or dens.any(func(d): return d.lid == f) or f.hold.size() >= 2 or f.hold.any(func(id): return team(runners[id]) != team(r)): continue
+		if Vector2(f.pos.x - r.pos.x, f.pos.z - r.pos.z).length() < f.r() + Tune.HAUL_REACH and absf(f.pos.y - r.pos.y) < 1.4: return f
+	return null
+func _grips(r: Runner, f: Food) -> void: f.hold.append(r.id); hauls[r.id] = f; r.bury = 0.0; r.leap = 0.0; ev("grip", f.pos, r.id, f.kind)
+func _drops(r: Runner) -> void:
+	var f: Food = hauls.get(r.id); if f == null: return
+	hauls.erase(r.id); f.hold.erase(r.id); r.slow = 1.0; ev("ungrip", f.pos, r.id, f.kind)
+	if f.below >= 0: r.below = f.below if resort.dens[f.below].local(r.pos).x > 0 else -1
+
+## Where the one at this place in the order stands: at the ends of a lobster, behind a cake.
+func _handle(f: Food, k: int) -> Vector3:
+	if f.below >= 0: var b := resort.dens[f.below]; var s := b.local(f.pos).x + (1.55 if k == 0 else -1.55); return b.at(s)
+	var fw := Vector3(-sin(f.yaw), 0, -cos(f.yaw)); var o := fw * (1.55 if k == 0 else -1.55) if f.kind == 3 else -fw.rotated(Vector3.UP, .62 if k == 0 else -.62) * (f.r() + .62)
+	return f.pos + o
+func _heave(r: Runner) -> void:
+	_mends(r); r.bury = 0.0; r.leap = 0.0; r.vel = Vector3.ZERO; _tires(r, 0.0, false); r.noise = Tune.NOISE_RUN if hauls[r.id].vel.length() > .5 else Tune.NOISE_WALK
+	if r.input.roll or r.input.leap or r.stun > .3: _drops(r)
+
+func _shift(f: Food) -> void:
+	for id in f.hold.duplicate(): if runners[id].st != S.RUN: _drops(runners[id])
+	if f.hold.is_empty(): f.vel = Vector3.ZERO; if f.below < 0: return
+	var mv := Vector2.ZERO; for id in f.hold: mv += runners[id].input.move.limit_length(1.0)
+	var able := f.hold.size() >= 2; mv = mv / maxf(f.hold.size(), 1) if able else Vector2.ZERO
+	var want: Vector3 = Vector3(mv.x, 0, -mv.y) * Tune.RUN_SPEED * Tune.RESORT_FOOD[f.kind][2]; f.vel = f.vel.lerp(want, 1.0 - exp(-DT * 4.0)); f.vel.y = 0
+	if able and f.vel.length() > .4: _taken(f)
+	if f.below >= 0: _lower(f); return
+	if f.vel.length() > .05:
+		var to := f.pos + f.vel * DT; to = course.fence(course.shove(to, f.r() * .8))
+		for o in foods: if o != f and o.out and o.kind >= 4 and o.den < 0: var d := to - o.pos; d.y = 0; var gap := f.r() + o.r() + .1; if d.length() < gap: to = o.pos + d.normalized() * gap + Vector3(0, to.y - o.pos.y, 0)
+		if not course.pooled(to.x, -to.z): f.pos = to; f.pos.y = lerpf(f.pos.y, floor_under(f.pos), .4)
+		else: f.vel = Vector3.ZERO
+		if f.vel.length() > .5: var y := dir_yaw(f.vel.x, f.vel.z); f.yaw = lerp_angle(f.yaw, y, 1.0 - exp(-DT * 2.6))
+	if f.kind == 3:                                    # lined up with a hole and going that way: down it goes
+		for d in dens:
+			var q := d.hole.local(f.pos); if q.x > -2.6 and q.x < 1.2 and absf(q.y) < 1.1 and f.vel.dot(d.hole.dir) > .6 and _may_enter(d): f.below = d.id; f.vel = Vector3.ZERO; break
+	elif f.kind == 4 and able:
+		for d in dens: var q := d.hole.local(f.pos); if Vector2(q.x + .3, q.y).length() < 1.7 and f.vel.dot(d.hole.at(.4) - f.pos) > 0 and may_block(d): _block(d, f); return
+	for k in f.hold.size():
+		var r := runners[f.hold[k]]; var h := course.fence(course.shove(_handle(f, k), .2)); r.pos = r.pos.lerp(Vector3(h.x, floor_under(h), h.z), .35); r.vel = f.vel; r.yaw = lerp_angle(r.yaw, f.yaw if f.vel.length() > .4 else dir_yaw(f.pos.x - r.pos.x, f.pos.z - r.pos.z), .2)
+## On its way through a tunnel, lengthwise.
+func _lower(f: Food) -> void:
+	var d := dens[f.below]; var b := d.hole; var q := b.local(f.pos); var v := f.vel.dot(b.dir); var ahead_ := signf(v)
+	for o in runners: if o.st == S.RUN and o.below == d.id and not f.hold.has(o.id) and (b.local(o.pos).x - q.x) * ahead_ > 0 and absf(b.local(o.pos).x - q.x) < 2.6 and q.x < Burrow.LENGTH - 1.0 and not _aside(o, b): v = 0
+	if f.hold.is_empty(): v = 0
+	q.x += v * DT; q.y = lerpf(q.y, 0.0, .2); f.yaw = lerp_angle(f.yaw, dir_yaw(b.dir.x, b.dir.z), .25); f.pos = b.at(q.x, q.y); f.vel = b.dir * v
+	for k in f.hold.size(): var r := runners[f.hold[k]]; var h := _handle(f, k); r.pos = r.pos.lerp(h, .35); r.vel = f.vel; r.yaw = lerp_angle(r.yaw, f.yaw, .25); var s := b.local(r.pos).x; r.below = d.id if s > 0 else -1; if s > 0: r.pos.y = b.floor_at(s)
+	if q.x < -2.7: f.below = -1; for id in f.hold: runners[id].below = -1
+	elif q.x > Burrow.LENGTH - .9:
+		var own := f.hold.filter(func(id): return team(runners[id]) == d.team); if own.is_empty(): f.pos = b.at(Burrow.LENGTH - .9); return
+		var r := runners[own[0]]; for id in f.hold.duplicate(): _drops(runners[id]); runners[id].below = d.id
+		f.below = -1; load_[r.id] = f; _place(r, d)
+func _aside(o: Runner, b: Burrow) -> bool: return b.local(o.pos).x > Burrow.LENGTH - .3
+func _may_enter(d: Den) -> bool: return d.lid == null
+
+# --- Something over the hole ----------------------------------------------------------
+func may_block(d: Den) -> bool: return d.lid == null and time >= d.clear_at and foods.all(func(f): return f.below != d.id)
+func _block(d: Den, f: Food) -> void:
+	for id in f.hold.duplicate(): _drops(runners[id])
+	_taken(f); d.lid = f; d.lid_t = 0.0; d.eaten = 1.0 - float(f.left) / Tune.CAKE_SLICES; d.heave = 0.0; f.vel = Vector3.ZERO; f.pos = d.hole.at(.45); f.pos.y = d.hole.mouth.y + .02
+	for r in runners: if r.below == d.id and d.hole.local(r.pos).x < 2.2: r.pos = d.hole.at(2.2)      # nobody is under it
+	ev("block", f.pos, -1, d.id)
+## In reach of what is over this hole, from above or from below.
+func at_lid(r: Runner) -> Den:
+	if r.st != S.RUN or r.stun > 0 or r.st == S.HELD: return null
+	for d in dens:
+		if d.lid == null: continue
+		if r.below == d.id: if d.hole.local(r.pos).x < 2.9: return d
+		if r.below < 0 and Vector2(r.pos.x - d.lid.pos.x, r.pos.z - d.lid.pos.z).length() < d.lid.r() + .38 + Tune.BLOCK_REACH: return d
+	return null
+func _lids() -> void:
+	var on := {}
+	for r in runners: var d: Den = at_lid(r); if d and not hauls.has(r.id): on.get_or_add(d.id, []).append(r)
+	for d in dens:
+		if d.lid == null: continue
+		d.lid_t += DT; var L: Array = on.get(d.id, []); var push := L.filter(func(r): return r.input.use); var eat := L.filter(func(r): return not r.input.use and r.vel.length() < 2.5)
+		d.heave = minf(1.0, d.heave + DT / Tune.BLOCK_PUSHED_IN) if push.size() >= 2 else maxf(0.0, d.heave - DT * 2.0)
+		d.eaten += eat.size() * DT / Tune.BLOCK_EATEN_IN
+		var left := ceili((1.0 - d.eaten) * Tune.CAKE_SLICES - .001); if left < d.lid.left: d.lid.left = maxi(left, 0); ev("bite", d.lid.pos + Vector3(0, .5, 0), eat[0].id if eat else -1, 4)
+		if d.lid.left <= 0 or d.eaten >= 1.0: _unblock(d); _gone(foods[d.gone]); ev("cleared", d.hole.mouth, -1, d.id)
+		elif d.lid_t >= Tune.BLOCK_SECONDS: _unblock(d); _gone(foods[d.gone]); ev("collapse", d.hole.mouth, -1, d.id)
+		elif d.heave >= 1.0:
+			var f := d.lid; _unblock(d); f.pos = d.hole.at(-2.9); f.pos.y = floor_under(f.pos); f.prev = f.pos.lerp(d.hole.at(.45), .8); ev("cleared", d.hole.mouth, push[0].id, d.id)
+func _unblock(d: Den) -> void: d.gone = d.lid.id; d.lid = null; d.clear_at = time + Tune.BLOCK_AGAIN_AFTER
+
+# --- Thieves ------------------------------------------------------------------------
+## What this one could dig out of the pile in front of it.
+func loot_for(r: Runner) -> Food:
+	if r.st != S.RUN or r.below < 0 or carrying(r) or hauls.has(r.id) or dens[r.below].team == team(r): return null
+	var b: Food = null; var bd := Tune.STEAL_REACH
+	for f in dens[r.below].stash: if not f.deep and Tune.RESORT_FOOD[f.kind][3] < 2: var d := Vector2(f.pos.x - r.pos.x, f.pos.z - r.pos.z).length() - f.worth * .12; if d < bd: bd = d; b = f
+	return b
+func _steals(r: Runner) -> void:
+	var f := loot_for(r) if r.input.dig and r.stun <= 0 else null
+	if f == null: digs.erase(r.id); return
+	var d := dens[r.below]; var t: float = digs.get(r.id, 0.0); r.vel = Vector3.ZERO; r.yaw = lerp_angle(r.yaw, dir_yaw(f.pos.x - r.pos.x, f.pos.z - r.pos.z), .2)
+	if int(t / .4) != int((t + DT) / .4) or t == 0.0: ev("theft", f.pos, r.id, d.id)
+	digs[r.id] = t + DT
+	if digs[r.id] < Tune.STEAL_SECONDS: return
+	digs.erase(r.id); if ahead() != d.team: f.worth *= Tune.STOLEN_WORTH
+	d.stash.erase(f); f.den = -1; f.set_t = -9.0; f.by = r.id; load_[r.id] = f; _settle(d); full[d.id] = clampf(stash(d.team) / Tune.RESORT_STASH_FULL, 0, 1); took[r.id] = took.get(r.id, 0) + 1; ev("stolen", f.pos, r.id, d.id)
+## With something gone from under it, the heap slides down.
+func _settle(d: Den) -> void:
+	var y0 := d.hole.floor_at(9.0)
+	for f in d.stash:
+		if f.deep: continue
+		var y := 0.0; for o in d.stash: if o != f and o.pos.y < f.pos.y - .01: var l := Vector2(o.pos.x - f.pos.x, o.pos.z - f.pos.z).length() / ((f.r() + o.r()) * .92); if l < 1.0: y = maxf(y, o.pos.y - y0 + Tune.RESORT_FOOD_TALL[o.kind] * (1.0 - .35 * l * l))
+		f.pos.y = minf(f.pos.y, y0 + y)
+
+func trick_of(r: Runner) -> String: return "drop" if hauls.has(r.id) else "grip" if at_lid(r) or heavy_for(r) else "roll"
+func can_trick(r: Runner) -> bool: return hauls.has(r.id) or at_lid(r) != null or heavy_for(r) != null or super(r)
+func _trick(r: Runner) -> void:
+	if at_lid(r): return
+	if carrying(r) or r.below >= 0: super(r); return
+	var f := heavy_for(r)
+	if f: _grips(r, f)
+	else: super(r)
 
 func _let_go(r: Runner) -> void:
 	var f: Food = load_.get(r.id); if f == null: return
@@ -156,15 +315,16 @@ func _let_go(r: Runner) -> void:
 	else: f.pos = course.shove(course.fence(r.pos), .5); f.pos.y = floor_under(f.pos)
 	f.prev = f.pos; ev("spill", f.pos, r.id, f.kind)
 	if r.below < 0 and course.pooled(f.pos.x, -f.pos.z): f.out = false      # that one is ruined
-func _lost(r: Runner) -> void: after[r.id] = Tune.RESORT_BACK_AFTER; had[r.id] = had.get(r.id, false) or carrying(r); _let_go(r); r.below = -1
+func _lost(r: Runner) -> void: _drops(r); after[r.id] = Tune.RESORT_BACK_AFTER; had[r.id] = had.get(r.id, false) or carrying(r); _let_go(r); r.below = -1
 
 # --- Burrows ----------------------------------------------------------------------
 func _move(r: Runner) -> void:
-	if r.below >= 0 and r.st == S.RUN: _crawl(r)
+	if hauls.has(r.id) and r.st == S.RUN: _heave(r)
+	elif r.below >= 0 and r.st == S.RUN: _crawl(r)
 	else:
 		super(r)
 		if r.st == S.RUN and r.leap <= 0:
-			for d in dens: if d.hole.over(r.pos) and d.hole.local(r.pos).x < Burrow.TRENCH - .1 and r.pos.y - d.hole.mouth.y < .5: r.below = d.id; r.bury = 0.0; ev("inside", r.pos, r.id, d.id); break
+			for d in dens: if d.hole.over(r.pos) and d.hole.local(r.pos).x < Burrow.TRENCH - .1 and r.pos.y - d.hole.mouth.y < .5 and _may_enter(d): r.below = d.id; r.bury = 0.0; ev("inside", r.pos, r.id, d.id); break
 
 ## Getting about down there. One lizard wide: partners squeeze past each other, enemies do not.
 func _crawl(r: Runner) -> void:
@@ -185,12 +345,13 @@ func _crawl(r: Runner) -> void:
 			if o.bump <= 0: r.bump = .5; o.bump = .5; ev("bump", (r.pos + o.pos) * .5, r.id, o.id)
 		else: q += gap / (l + .01) * (Tune.BODY - l) * .6
 	if q.x > Burrow.LENGTH: q.x = minf(q.x, Burrow.PILE - .1)      # up to the stash, not through it
+	if d.lid: q.x = maxf(q.x, 2.1)
 	q = Burrow.hold(q, .30); now = (q - was) / DT; r.vel = b.dir * now.x + b.right * now.y
 	if q.x < Burrow.LENGTH - .2:
 		var a := dir_yaw(b.dir.x, b.dir.z); if absf(wrapf(r.yaw - a, -PI, PI)) > PI / 2: a += PI      # no room to turn: back out instead
 		r.yaw = lerp_angle(r.yaw, a, 1.0 - exp(-DT * 12.0))
 	elif v.length() > .1: var to := b.dir * v.x + b.right * v.y; r.yaw = lerp_angle(r.yaw, dir_yaw(to.x, to.z), 1.0 - exp(-DT * 10.0))
-	r.pos = b.at(q.x, q.y); _arrive(r)
+	r.pos = b.at(q.x, q.y); _arrive(r); _steals(r)
 	if q.x < -.05: r.below = -1; r.safe = maxf(r.safe, .3); ev("outside", r.pos, r.id, d.id)
 	elif q.x > Burrow.MIDDLE - .7 and team(r) == d.team and carrying(r): _place(r, d)
 
@@ -198,6 +359,10 @@ func _crawl(r: Runner) -> void:
 func _lane(r: Runner, q: Vector2, b: Burrow) -> float:
 	for o in runners: if o != r and o.below == r.below and team(o) == team(r) and absf(b.local(o.pos).x - q.x) < 1.4: return .24 if r.id > o.id else -.24
 	return 0.0
+
+func safe_of(d: Den) -> float:
+	var v := 0.0; for f in d.stash: v += f.worth if f.deep else 0.0
+	return v
 
 ## Food comes to rest on the pile: on the sand while there is room, then on top.
 func _place(r: Runner, d: Den) -> void:
@@ -208,18 +373,20 @@ func _place(r: Runner, d: Den) -> void:
 		for o in d.stash: var p := b.local(o.pos); var l := q.distance_to(p) / ((R + o.r()) * .92); if l < 1.0: y = maxf(y, o.pos.y - b.floor_at(9.0) + Tune.RESORT_FOOD_TALL[o.kind] * (1.0 - .35 * l * l))
 		if y + Tune.RESORT_FOOD_TALL[f.kind] > Burrow.roof(q.x, q.y) - .1: y += 3.0
 		var s := y * 3.0 - q.x * .25 + absf(q.y) * .06; if s < bs: bs = s; best = Vector3(q.x, y if y < 3.0 else y - 3.0, q.y)
-	f.deep = best.y < .02; f.pos = b.at(best.x, best.z) + Vector3(0, best.y - (Tune.RESORT_FOOD_TALL[f.kind] * .3 if f.deep else 0.0), 0); f.prev = f.pos; d.stash.append(f); full[d.id] = clampf(stash(d.team) / Tune.RESORT_STASH_FULL, 0, 1); ev("bank", f.pos, r.id, roundi(f.worth))
+	f.deep = best.y < .02 and safe_of(d) < Tune.STASH_SAFE * Tune.RESORT_STASH_FULL; f.pos = b.at(best.x, best.z) + Vector3(0, best.y - (Tune.RESORT_FOOD_TALL[f.kind] * .3 if f.deep else 0.0), 0); f.prev = f.pos; d.stash.append(f); full[d.id] = clampf(stash(d.team) / Tune.RESORT_STASH_FULL, 0, 1); ev("bank", f.pos, r.id, roundi(f.worth))
 
 func _hazards() -> void:
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); had.erase(k); var a := _start(k); revive(runners[k], a[0], a[1]); runners[k].below = _den(runners[k]).id
 	for f in foods:
-		f.prev = f.pos; f.away = maxf(0.0, f.away - DT)
+		f.prev = f.pos; f.pyaw = f.yaw; f.away = maxf(0.0, f.away - DT)
+		if f.out and (f.hold or f.below >= 0): _shift(f)
 		if f.by >= 0:
 			var r := runners[f.by]; f.pos = r.pos; f.yaw = r.yaw
 			if r.st == S.HELD: had[r.id] = true; _let_go(r)
 			elif r.stun > .3 and r.vel.length() > 3.0: _let_go(r)
+	_lids()
 	for i in empty.keys(): empty[i] -= DT; if empty[i] <= 0: _serve(i)
 	for g in guests: _walk(g)
 	cart.prev = cart.pos; cart.pyaw = cart.yaw; cart.at += Tune.RESORT_CART_SPEED * DT; _push_cart()
@@ -266,7 +433,7 @@ func _spray(i: int) -> void:
 ## 0 strolling, 1 has noticed someone, 2 crouched and staring, 3 after them, 4 has one, 9 let go
 func _hunter_of(q: Pred) -> void:
 	var r := q.target
-	if q.st in [2, 3] and r and r.below >= 0 and dens[r.below].hole.mouth.distance_to(q.pos) < 24.0: q.st = 5; q.phase = r.below; q.face = 0.0; q.t = Tune.CAT_PAWS_FOR + 6.0; q.vel = Vector3.ZERO
+	if q.st in [2, 3] and r and r.below >= 0 and dens[r.below].hole.mouth.distance_to(q.pos) < 24.0 and dens[r.below].lid == null: q.st = 5; q.phase = r.below; q.face = 0.0; q.t = Tune.CAT_PAWS_FOR + 6.0; q.vel = Vector3.ZERO
 	match q.st:
 		0:
 			var to := q.aim - q.pos; to.y = 0
@@ -303,7 +470,7 @@ func _hunter_of(q: Pred) -> void:
 				if was <= 0 and q.face > 0: ev("paw", b.at(.8), r.id if r else -1)
 				if q.face > .85:
 					for o in runners:
-						if o.below != int(q.phase) or o.st != S.RUN or o.safe > 0 or b.local(o.pos).x > Tune.CAT_PAW_IN: continue
+						if o.below != int(q.phase) or o.st != S.RUN or o.safe > 0 or b.local(o.pos).x > Tune.CAT_PAW_IN or dens[int(q.phase)].lid: continue
 						o.below = -1; o.pos = b.at(-.2); q.target = o; _take(q, o); if o.st == S.HELD: q.t = 9.0; return
 				if q.t <= 0: _cat_quits(q)
 		_: _cat_quits(q)
@@ -318,72 +485,17 @@ func _prowl(q: Pred, to: Vector3, speed: float) -> void:
 	var at := to if _clear_line(q.pos, Vector2i(roundi(to.x), roundi(to.z))) or w[2] >= P.size() else Vector3(P[w[2]].x, 0, P[w[2]].y)
 	var d := at - q.pos; d.y = 0; q.vel = q.vel.lerp(d.normalized() * speed, .25); q.pos += q.vel * DT; q.pos = course.fence(course.shove(q.pos, .5)); q.pos.y = course.height(q.pos.x, q.pos.z); _face(q, q.vel, 8.0)
 
-# --- Bots -------------------------------------------------------------------------
-## Home, down the hole and to the middle of the room. Or into somebody else's.
-func enter(r: Runner, d: Den, s := Burrow.MIDDLE) -> bool:
-	var b := d.hole
-	if r.below == d.id:
-		var q := b.local(r.pos); var to := b.at(s) - r.pos; r.want = Vector2(to.x, -to.z).normalized() if absf(q.x - s) > .25 else Vector2.ZERO; return absf(q.x - s) <= .25
-	if r.below >= 0: leave_den(r); return false
-	var q := b.local(r.pos); var front := b.at(-1.3); if q.x > -2.0 and q.x < .3 and absf(q.y) < .45: front = b.at(1.2)
-	if Vector2(front.x - r.pos.x, front.z - r.pos.z).length() < 2.2 and q.x < .3: r.want = Vector2(front.x - r.pos.x, r.pos.z - front.z).normalized()
-	else: go(r, b.at(-1.6), .3)
-	return false
-func leave_den(r: Runner) -> void: var b := dens[r.below].hole; var q := b.local(r.pos); var to := b.at(minf(q.x - 1.5, Burrow.LENGTH - .5), 0.0) - r.pos if q.x > Burrow.LENGTH - .3 else -b.dir; r.want = Vector2(to.x, -to.z).normalized()
-
+# --- Bots: see resort_bots.gd -------------------------------------------------------
+func _plan(r: Runner) -> void: bots.plan(r)
 func _closed(x: float, z: float) -> bool: return super(x, z) or resort.dens.any(func(b): return b.over(Vector3(x, 0, z), .45))
-
-func _plan(r: Runner) -> void:
-	if r.below >= 0:
-		if carrying(r) and _den(r).id == r.below: enter(r, _den(r))
-		elif _watched(dens[r.below]) and dens[r.below].hole.local(r.pos).x > 2.2:
-			r.want = Vector2.ZERO
-			if dens[r.below].hole.local(r.pos).x < 4.0: enter(r, dens[r.below], 4.4)
-		else: leave_den(r)
-		return
-	if r.st == S.SWIM: r.bsprint = true
-	# Things that kill outright come first
-	for g in guests:
-		var d := r.pos - g.to; d.y = 0
-		if g.t > Tune.RESORT_STEP_SECONDS * (1.0 - r.skill) * .8 and d.length() < 4.2 and not _tucked(r.pos): flee(r, g.to); return
-	var c := r.pos - cart.pos; c.y = 0; var cf := Vector3(-sin(cart.yaw), 0, -cos(cart.yaw))
-	if c.length() < 9.0 * (.4 + r.skill) and c.dot(cf) > -2.0 and absf(c.dot(cf.cross(Vector3.UP))) < 3.4: var s := cf.cross(Vector3.UP); r.want = Vector2(s.x, -s.z) * (1.0 if c.dot(s) >= 0 else -1.0); r.bsprint = true; return
-	var h: Array = hide.get(r.id, [])
-	if h:
-		if time > h[1] or worry(r) == null and h[1] - time < Tune.ARENA_HIDE_SECONDS * .5: hide.erase(r.id)
-		elif go(r, h[0], 1.0) or course.in_cover(r.pos) and _tucked(r.pos): r.want = Vector2.ZERO; return
-		else: r.bsprint = true; return
-	var q := worry(r)
-	if q and q.st != 4:
-		if q.kind == K.HAWK and course.sandy(r.pos.x, r.pos.z) and not carrying(r) and rng.randf() < r.skill * .5: r.bdig = 1.8; return
-		var b := Vector3.ZERO; var bd := 17.0
-		for a in refuges:
-			var d := a.distance_to(r.pos); if d < bd and d < a.distance_to(q.pos) + 2.0: bd = d; b = a
-		if bd < 17.0 and rng.randf() < .3 + r.skill: hide[r.id] = [b, time + Tune.ARENA_HIDE_SECONDS + bd / 8.0]; go(r, b); r.bsprint = true; return
-		if q.kind == K.CAT: flee(r, q.pos); return
-		_bot_rolls(r); r.bsprint = true
-	if r.fear > 0 and r.st == S.RUN: _hides(r); if r.fear_do < 3: return
-	if carrying(r):
-		enter(r, _den(r)); r.bsprint = r.bsprint or r.stamina > .5 or r.seen.get("dash", false) and r.stamina > .1; r.seen["dash"] = r.bsprint; return
-	var f: Food = plan.get(r.id)
-	if f == null or not f.out or f.by >= 0 or f.den >= 0 or (tick + r.id * 11) % 160 < 5: f = _choose(r); plan[r.id] = f
-	if f == null: go(r, Vector3(ResortGround.BUFFET.x + sin(r.id * 2.4) * 18.0, 0, -ResortGround.BUFFET.y - cos(r.id * 1.7) * 8.0), 3.0)
-	else: go(r, f.pos, .2)
-	r.bsprint = r.bsprint or r.stamina > .6 or r.seen.get("dash", false) and r.stamina > .15; r.seen["dash"] = r.bsprint
-
-func _choose(r: Runner) -> Food:
-	var b: Food = null; var bs := -1.0; var rush := limit - time < 26.0
-	for f in foods:
-		if not f.out or f.by >= 0 or f.den >= 0: continue
-		var k: Array = Tune.RESORT_FOOD[f.kind]; var trip: float = (f.pos.distance_to(r.pos) + 1.0) / 7.5 + f.pos.distance_to(home(r)) / (7.5 * k[2])
-		if rush and trip > limit - time: continue
-		var s: float = k[1] / (trip + 4.0) * (.6 + .8 * fmod(r.id * .37 + f.id * .61, 1.0)); if s > bs: bs = s; b = f
-	return b
 
 func show(what: String, r: Runner) -> void:
 	var a := what.split(":"); var d := _den(r)
 	match a[0]:
-		"fill": if d.stash.is_empty(): for i in int(a[1]): load_[r.id] = _make([0, 0, 1, 0, 1][i % 5], r.pos); _place(r, d)
+		"haul": if time < .1: var f: Food = foods.filter(func(o): return o.kind == int(a[1]))[0]; for o in [r, mates(r)[0]]: o.below = -1; o.pos = f.pos + Vector3(o.id * 2.0 - 1.0, 0, 1.6); _grips(o, f)
+		"lid": if time < .1: var f: Food = foods.filter(func(o): return o.kind == 4)[0]; _block(d, f); r.pos = d.hole.at(3.4)
+		"loot": if time < .1: var v: Den = dens.filter(func(o): return o != d)[0]; for i in 14: var m := runners[v.team * 2]; load_[m.id] = _make([0, 1, 2][i % 3], m.pos); _place(m, v)
+		"fill": if d.stash.is_empty(): for i in int(a[1]): load_[r.id] = _make([0, 2, 1, 0, 3 if i == 4 else 2][i % 5], r.pos); _place(r, d)
 		"paw": if r.below < 0 or time > 1.0 and preds.all(func(q): return q.kind != K.CAT or q.st != 5): r.pos = d.hole.at(2.6); r.below = d.id; for q in preds: if q.kind == K.CAT: q.pos = d.hole.at(-1.55); q.st = 5; q.phase = d.id; q.t = Tune.CAT_PAWS_FOR; q.face = 0.0; q.yaw = dir_yaw(d.hole.dir.x, d.hole.dir.z)
 
 func stage(kind: int, r: Runner) -> void:

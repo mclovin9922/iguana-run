@@ -4,6 +4,7 @@ const A := "res://maps/resort/art/"
 var resort: ResortGround:
 	get: return course as ResortGround
 var home: MeshInstance3D
+var slices := []                    # look: the six wedges of that cake
 var food := []                      # one set of movers for each look a food can have
 var cart := []
 var cat: Node3D
@@ -14,7 +15,7 @@ var staff: Array = []               # [node, player]
 var stretch := 1.0                  # of the staff, to make their steps fit
 var cat_feet := 0.0
 var _low := 0.0
-const FOODS := [["apple", "kiwi", "lime"], ["burger"], ["cake", "cake_2"]]
+const FOODS := [["apple", "kiwi", "lime"], ["burger"], ["cake", "cake_2"], ["lobster"], ["cake", "cake_2"], ["cake"]]      # by kind; slices and whole cakes are cut from the same two
 const HOARD := 45                 # of one look at once: only the stash you are in is drawn
 
 func _init() -> void:
@@ -41,7 +42,8 @@ func dress() -> void:
 	put(A + "pot_2.glb", c.planters.map(func(a): return [a[0] + Vector3(0, 1.5, 0), a[1], Vector3(5.2, 3.4, 2.2)]), {sway = .3})
 	put(A + "sprinkler.glb", c.sprinklers.map(func(a): return [a, 0.0, Vector3(1.6, 0, 0)]))
 	_buffet(); _pool(); _edge(); _burrows()
-	for k in FOODS.size(): food.append(FOODS[k].map(func(n): return movers(A + n + ".glb", HOARD)))
+	for k in FOODS.size(): food.append([] if k in [2, 4, 5] else FOODS[k].map(func(n): return movers(A + n + ".glb", HOARD)))
+	for n in FOODS[4]: slices.append(_cut(A + n + ".glb"))
 	cart = movers(A + "cart.glb", 1); home = beam(Color(1.0, .78, .38), 1.3, 46.0)
 
 ## Tables under white cloths, and more to eat on top than anyone can carry.
@@ -64,7 +66,7 @@ func _buffet() -> void:
 	_scatter(cloth, prop_mat(null, {tint = Vector4(.93, .92, .90, 1), rough = .9}), X)
 	var leg := BoxMesh.new(); leg.size = Vector3(.68, 5.0, .68); _scatter(_plain(leg), prop_mat(null, {tint = Vector4(.30, .20, .13, 1), rough = .6}), legs)
 	for i in 5: put(A + ["cake", "cake_2", "burger", "apple", "kiwi"][i] + ".glb", L[i])
-	put(A + "plate.glb", c.plates.filter(func(a): return a[1] == 2).map(func(a): return [a[0] + Vector3(0, -.02, 0), 0.0, Vector3(2.5, 0, 0)]))
+	put(A + "plate.glb", c.plates.filter(func(a): return a[1] == 4).map(func(a): return [a[0] + Vector3(0, -.02, 0), 0.0, Vector3(2.5, 0, 0)]))
 
 static func _plain(m: Mesh) -> Mesh: var a := ArrayMesh.new(); a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, m.surface_get_arrays(0)); return a
 
@@ -167,11 +169,21 @@ func mouth(q: MatchSim.Pred, al: float) -> Vector3:
 func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	mk = super(sim, al, dt, mk); var s := sim as ResortSim; var c := resort
 	# Food: where it lies, or in somebody's mouth
-	var L := FOODS.map(func(k): return k.map(func(_n): return []))
+	var L := FOODS.map(func(k): return k.map(func(_n): return [])); var W := slices.map(func(k): return k.map(func(_n): return []))
 	for f in s.foods:
 		if not f.out: continue
-		var k: int = f.id % FOODS[f.kind].size(); var bb: AABB = parts(A + FOODS[f.kind][k] + ".glb")[1]; var w: float = Tune.RESORT_FOOD_SIZE[f.kind]
-		if f.den >= 0 and f.den != inside or L[f.kind][k].size() >= HOARD: continue
+		var k: int = f.look % FOODS[f.kind].size(); var bb: AABB = parts(A + FOODS[f.kind][k] + ".glb")[1]; var w: float = Tune.RESORT_FOOD_SIZE[f.kind]
+		if f.kind >= 3:
+			var P := f.prev.lerp(f.pos, al); var yaw := lerp_angle(f.pyaw, f.yaw, al)
+			if f.kind == 3:
+				if f.den < 0 or f.den == inside: L[3][0].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * (w / 35.85)), P + Vector3(0, .02 + .05 * f.hold.size(), 0)) * Transform3D(Basis.IDENTITY, -bb.get_center() * Vector3(1, 0, 1)))
+			else: _cake(W[k], f, P, yaw, bb)
+			continue
+		if f.den >= 0 and f.den != inside or f.kind != 2 and L[f.kind][k].size() >= HOARD: continue
+		if f.kind == 2:
+			var P := f.prev.lerp(f.pos, al); var yaw := f.yaw; var u := clampf((s.time - f.set_t) / .35, 0, 1); if u < 1.0: P = f.from.lerp(f.pos, u) + Vector3(0, sin(u * PI) * .35, 0)
+			if f.by >= 0: var r := s.runners[f.by]; yaw = lerp_angle(r.pyaw, r.yaw, al) - PI / 2; P = r.prev.lerp(r.pos, al) + Vector3(-sin(yaw + PI / 2), 0, -cos(yaw + PI / 2)) * .62 + Vector3(0, .22 + sin(main.stride[r.id] * TAU * 2.0) * .03, 0)
+			_wedge(W[k], f.id % 6, P, yaw, 1.45 / bb.size.x); continue
 		if f.by >= 0:
 			var r := s.runners[f.by]
 			if r.st == MatchSim.S.NEST or r.st == MatchSim.S.DEAD: continue
@@ -184,7 +196,8 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	for i in s.full.size():
 		var n := int(clampf((s.full[i] - Tune.STASH_SHOWS_AT) / (1.0 - Tune.STASH_SHOWS_AT), 0, 1) * 9.0) + (2 if s.full[i] >= Tune.STASH_SHOWS_AT else 0); var b := c.dens[i]; if b.mouth.distance_to(main.cam_pos) > 60.0: continue
 		for q in n: var z := q % 2 * 2 - 1; var k := (q * 7 + i) % 3; var P := b.mouth + b.dir * (.35 + .27 * (q / 2)) + b.right * z * (.86 + .13 * (q % 3)); P.y = course.height(P.x, P.z) + .06; if L[0][k].size() < HOARD: L[0][k].append(stand(parts(A + FOODS[0][k] + ".glb")[1], P, q * 2.1, Vector3(.42, 0, 0)))
-	for i in L.size(): for k in L[i].size(): show_at(food[i][k], L[i][k])
+	for i in L.size(): if food[i]: for k in L[i].size(): show_at(food[i][k], L[i][k])
+	for i in W.size(): for k in 6: show_at(slices[i][k], W[i][k])
 	var me: MatchSim.Runner = main.me
 	shine(home, s.home(me) if me else Vector3.ZERO, (.95 if s.carrying(me) else .30) if me and me.st in [MatchSim.S.RUN, MatchSim.S.SWIM] else 0.0)
 	# The cart
@@ -215,6 +228,50 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 			var a := s.jet(i) + h * PI; var d := Vector3(cos(a), 0, -sin(a))
 			for z in 2: main.fx.puff(c.sprinklers[i] + Vector3(0, .8, 0) + d * .3, d * randf_range(10.5, 13.5) + Vector3(0, randf_range(3.2, 5.0), 0), Color(.80, .90, .95), randf_range(.14, .3), .95, 9.0, 2.4, 0)
 	return mk
+
+# --- Cake ---------------------------------------------------------------------------
+## A cake in six wedges, with sponge and cream where the knife went.
+func _cut(path: String) -> Array:
+	var P: Array = parts(path); var bb: AABB = P[1]; var c := bb.get_center(); var R := bb.size.x * .5; var O := []
+	var top := PackedFloat32Array(); top.resize(54); top.fill(0.0)
+	var S := []; for k in 6: var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); S.append(st)
+	var a: Array = P[0][0][0].surface_get_arrays(0); var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var N: PackedVector3Array = a[Mesh.ARRAY_NORMAL]; var U: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]; var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	for v in V: var q := v - c; var w := int(fposmod(atan2(q.z, q.x) + PI / 6, TAU) / (TAU / 6)) % 6; var b := w * 9 + mini(int(Vector2(q.x, q.z).length() / R * 9.0), 8); top[b] = maxf(top[b], v.y)
+	for t in range(0, I.size(), 3):
+		var m := (V[I[t]] + V[I[t + 1]] + V[I[t + 2]]) / 3.0 - c; var st: SurfaceTool = S[int(fposmod(atan2(m.z, m.x), TAU) / (TAU / 6)) % 6]
+		for j in 3: st.set_normal(N[I[t + j]]); st.set_uv(U[I[t + j]]); st.add_vertex(V[I[t + j]])
+	for k in 6:
+		var out: ArrayMesh = S[k].commit(); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side in 2:
+			var e := (k + side) % 6; var d := Vector3(cos(e * TAU / 6), 0, sin(e * TAU / 6)); var n := Vector3(sin(e * TAU / 6), 0, -cos(e * TAU / 6)) * (1.0 if side == 0 else -1.0)
+			for i in 8:
+				var r0 := i / 8.5 * R; var r1 := (i + 1) / 8.5 * R; var h0: float = top[e * 9 + i] * .90; var h1: float = top[e * 9 + mini(i + 1, 8)] * .90; var o := Vector3(c.x, bb.position.y, c.z)
+				var q := [o + d * r0, o + d * r1, o + d * r1 + Vector3(0, h1, 0), o + d * r0 + Vector3(0, h0, 0)]; var uv := [Vector2(r0, 0), Vector2(r1, 0), Vector2(r1, h1), Vector2(r0, h0)]
+				for j in ([0, 2, 1, 0, 3, 2] if side == 0 else [0, 1, 2, 0, 2, 3]): st.set_normal(n); st.set_uv(uv[j] / R); st.add_vertex(q[j])
+		var M := []
+		for z in 2:
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = out if z == 0 else st.commit(); mm.instance_count = HOARD; mm.visible_instance_count = 0
+			var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = (P[0][0][1] if z == 0 else _sponge()); o.custom_aabb = AABB(Vector3(-90, -20, -90), Vector3(180, 60, 180)); add_child(o); M.append(o)
+		O.append(M)
+	return O
+func _sponge() -> ShaderMaterial:
+	var sh := Shader.new(); sh.code = """shader_type spatial; render_mode cull_disabled;
+#include "res://shaders/gamma.gdshaderinc"
+void fragment(){ float h=fract(sin(dot(floor(UV*70.0),vec2(12.9,78.2)))*43758.5); float g=fract(sin(dot(floor(UV*23.0),vec2(39.3,11.1)))*24634.6); vec3 a=mix(vec3(.80,.60,.33),vec3(.93,.76,.47),h*.5+g*.5);
+float y=UV.y+sin(UV.x*17.0)*.006; float c=smoothstep(.03,.02,abs(y-.20))+smoothstep(.03,.02,abs(y-.40)); a=mix(a,vec3(.97,.94,.88),min(c,1.0)); a=mix(a,vec3(.72,.10,.12),smoothstep(.012,.006,abs(y-.235))*.9); ALBEDO=to_light(a); ROUGHNESS=.85; }"""
+	var m := ShaderMaterial.new(); m.shader = sh; return m
+func _wedge(W: Array, k: int, at: Vector3, yaw: float, z: float) -> void:      # lying by itself, its middle over `at`, its point along yaw
+	var m := (k + .5) * TAU / 6; W[k].append(Transform3D(Basis(Vector3.UP, yaw + m).scaled(Vector3.ONE * z), at) * Transform3D(Basis.IDENTITY, -Vector3(cos(m), 0, sin(m)) * .075))
+## A whole one, less what has been eaten. The big one has three tiers.
+func _cake(W: Array, f: ResortSim.Food, P: Vector3, yaw: float, bb: AABB) -> void:
+	var z: float = Tune.RESORT_FOOD_SIZE[f.kind] / bb.size.x
+	if f.kind == 4:
+		var y := .10 if f.plate >= 0 else .02
+		for k in f.left: _slab(W, k, P + Vector3(0, y, 0), yaw, z, z * 1.15)
+		return
+	for k in f.left:
+		var t: int = k / 6; var q: float = z * [1.0, .68, .40][t]; _slab(W, k % 6, P + Vector3(0, .45 + t * .72, 0), yaw + t * .5, q, .78 / bb.size.y)
+func _slab(W: Array, k: int, P: Vector3, yaw: float, z: float, y: float) -> void: W[k].append(Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(z, y, z)), P))
 
 ## Turns a bone so that what was at `from` lies toward `to`. Both in the world.
 static func aim(sk: Skeleton3D, b: int, from: Vector3, to: Vector3) -> void:
@@ -249,6 +306,19 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 		"stare": if mine: main.snd.at("yowl", main._to(p), 4, .75); main.thump(120)
 		"pounce": main.snd.at("yowl", p, 3)
 		"soaked": main.snd.at("splash", p, 1 if mine else -8, 1.3); main.fx.splash(p, 12, 3.0); if mine: main.shake = .5; main.thump(90)
+		"bite": main.snd.at("crunch", p, 2 if mine else -9, 1.35); main.fx.burst(p, 7, 1.6, Color(.86, .70, .45)); if mine: main.thump(60)
+		"block": main.snd.at("thud", p, 6 if d < 14.0 else -4, .6); main.fx.burst(p, 10, 2.4, dust(p)); if d < 14.0: main.shake = .5; if den_k > .3 and resort.cave_at(main.me.pos) == e.x or main.sim._den(main.me).id == e.x: main.thump(180)
+		"cleared": main.snd.at("slide", p, 2 if d < 14.0 else -8, 1.0); main.fx.burst(p, 8, 2.0, Color(.86, .70, .45))
+		"collapse": main.snd.at("crunch", p, 3 if d < 14.0 else -8, .7); main.fx.burst(p, 26, 3.4, Color(.86, .70, .45))
+		"theft":
+			var at: Vector3 = resort.dens[e.x].mouth; var ours: bool = main.me != null and main.sim._den(main.me).id == e.x and not mine      # wherever you are, you hear them at it, and which way home is
+			if mine: main.thump(30)
+			if mine or den_k > .3 and d < 14.0:
+				main.snd.at("scratch", p, 3, .9); for i in 5: main.fx.kick(p, main.fx.rnd(.7))
+			elif ours: main.snd.at("scratch", main._to(at, 9.0), 6, .8); main.thump(160)
+		"stolen": main.snd.at("snap", p, 0 if mine else -12, 1.2); if mine: main.thump(60); main._own("smirk", 0.0, .8)
+		"grip": main.snd.at("claw_wet0", p, 2 if mine else -10, .8); if mine: main.thump(70)
+		"ungrip": main.snd.at("thud", p, -3 if mine else -14, 1.1)
 		"pickup": main.snd.at("snap", p, 0 if mine else -12, 1.5); if mine: main.thump(40); main._own("yes" if randf() < .5 else "smirk", 0.0, .5)
 		"spill": main.snd.at("thud", p, 1 if mine else -10, 1.4)
 		"bank":

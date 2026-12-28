@@ -192,7 +192,7 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 	v = straighten(v); look = v.x
 	i.move = v.rotated(yaw)
 	main.rig.looking = look_id >= 0; main.rig.behind = main.g == main.G.PLAY and (down("back") or Input.is_key_pressed(KEY_Q))
-	i.sprint = down("sprint") or Input.is_key_pressed(KEY_SHIFT)
+	i.sprint = down("sprint") or Input.is_key_pressed(KEY_SHIFT); i.use = down("roll") or Input.is_key_pressed(KEY_E)
 	var st := down("dig") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
 	var swim: bool = main.me.st == MatchSim.S.SWIM
 	if main.me.st == MatchSim.S.RUN: dive = false
@@ -450,7 +450,10 @@ func _finger(c: Control, p: Vector2) -> void:
 
 ## One lizard being pulled over another.
 func _roll_icon(c: Control, b: Array) -> void:
-	if main.sim.trick == "butt": _butt_icon(c, b); return
+	match main.sim.trick_of(main.me):
+		"butt": _butt_icon(c, b); return
+		"grip": _grip_icon(c, b, true); return
+		"drop": _grip_icon(c, b, false); return
 	var p: Vector2 = b[0]; var R: float = b[1]; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
 	c.draw_circle(p, R, Color(HOT, .34 + .16 * pulse)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8), 2.5, true)
 	for k in 2:
@@ -460,6 +463,14 @@ func _roll_icon(c: Control, b: Array) -> void:
 		for x in [-9, 9]: c.draw_line(o + Vector2(x, 4 * f), o + Vector2(x + 4, 11 * f), col, 4, true)
 	c.draw_arc(p, R * .78, -2.5, -.55, 20, Color(INK, .95), 4, true); var t := p + Vector2(cos(-.55), sin(-.55)) * R * .78
 	c.draw_colored_polygon(PackedVector2Array([t + Vector2(8, 9), t + Vector2(-9, 1), t + Vector2(6, -9)]), Color(INK, .95))
+
+## Four toes round something, shut or open.
+func _grip_icon(c: Control, b: Array, shut: bool) -> void:
+	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95); c.draw_circle(p, R, Color(HOT, .36 if shut else .16)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .8), 2.5, true)
+	c.draw_line(p + Vector2(0, 32), p + Vector2(0, 14), col, 14, true); c.draw_circle(p + Vector2(0, 10), 12, col)
+	for k in 4:
+		var a := -PI / 2 + (k - 1.5) * (.62 if not shut else .50); var d := Vector2.from_angle(a); var q := p + Vector2(0, 8) + d * 24
+		c.draw_line(p + Vector2(0, 8), q, col, 7, true); c.draw_line(q, q + d.rotated((.0 if not shut else -1.3 * signf(k - 1.5))) * 13, col, 5, true)
 
 ## A head, going hard into something.
 func _butt_icon(c: Control, b: Array) -> void:

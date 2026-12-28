@@ -103,7 +103,14 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `fanfare.ogg` | 3.0 s | Resort: horns as the giant cake is wheeled out | placeholder, synthesized |
 | `prize.ogg` | 1.6 s | Food safely home. On the crater: a point, or taking the hill | placeholder |
 | `butt.ogg` | 0.7 s | Crater: two skulls meeting | placeholder |
-| `beam.ogg` | 2.2 s | Crater: the light moving to another hill | placeholder |
+| `beam.ogg` | 2.2 s | Crater: the match won | placeholder |
+| `rumble.ogg` | 2.8 s | Crater: the mountain grumbling before lava comes down a way up | placeholder |
+| `bubbles.ogg` | 2.6 s | Crater: lava boiling where the next slab will rise | placeholder |
+| `clash.ogg` | 0.9 s | Crater: two full charges meeting head to head | placeholder |
+| `sneeze.ogg` | 0.6 s | Crater: a short wet spray of salt | placeholder |
+| `steal.ogg` | 1.1 s | Crater: fire leaving one back for another | placeholder |
+| `sizzle.ogg` | 1.4 s | Crater: scorched skin, and hot skin going into water | placeholder |
+| `erupt.ogg` | 5.0 s | Crater: the volcano going up | placeholder |
 | `toll.ogg` | 3.6 s | Boneyard: a bell far off, as the fog starts to close in | placeholder |
 | `turn.ogg` | 1.7 s | Somebody changing sides. | placeholder |
 

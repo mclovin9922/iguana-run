@@ -40,6 +40,11 @@ varying float eye;
 varying float obj_y;
 varying vec3 vpos;
 varying float horn;             // 0 skin, up to 1 at the tip of a spine
+varying float scorch_;          // 0 to 1, baked by the throne
+#ifdef CREST
+varying vec2 face_;             // across a spine's face, and up it
+varying float lit_;
+#endif
 void fetch(float id, int f, out vec3 p, out vec3 q) {
 	int k = int(id + 0.5); ivec2 b = ivec2(k % 2048, k / 2048 + f * rows);
 	p = texelFetch(vat_pos, b, 0).xyz; q = texelFetch(vat_nrm, b, 0).xyz;
@@ -58,6 +63,12 @@ void vertex() {
 		if (c == 0) c0 = mix(p0, p1, k); else if (c == 1) c1 = mix(p0, p1, k);
 	}
 	n = normalize(n); v += n * CUSTOM0.w;
+#ifdef CREST
+	// w: how many groups are lit, and how big to draw them from here
+	float many = floor(INSTANCE_CUSTOM.w); float far_ = 1.0 + fract(INSTANCE_CUSTOM.w) * 5.0; lit_ = step(UV2.y + 0.5, many); face_ = vec2(CUSTOM1.z, UV2.x);
+	float flick = 1.0 + 0.10 * lit_ * sin(sim_time * 9.0 + UV2.y * 1.7); float tall = mix(0.026, 0.105 * flick, lit_) * mix(1.0, far_, lit_); float fat = mix(0.55, 1.15, lit_) * mix(1.0, min(far_, 1.7), lit_);
+	v += normalize(n * 0.18 + vec3(0.0, 1.0, 0.0)) * (UV2.x * tall - 0.006) + vec3(UV.y * 0.0125, 0.0, UV.x * 0.0125 + UV2.x * 0.018) * fat;
+#endif
 	if (nfix > 0.5) {
 		vec3 t1 = c1 - c0; t1 = normalize(t1 - n * dot(t1, n) + vec3(1e-6)); vec3 t2 = cross(n, t1);
 		n = normalize(n + (t1 * CUSTOM1.z + t2 * CUSTOM1.w / 0.49) * 1.5);
@@ -85,7 +96,7 @@ void vertex() {
 	float w = INSTANCE_CUSTOM.y * s * sin(v.z * wave_k - INSTANCE_CUSTOM.z);
 	float dw = INSTANCE_CUSTOM.y * s * wave_k * cos(v.z * wave_k - INSTANCE_CUSTOM.z);
 	if (wave_vertical > 0.5) { v.y += w; n.z -= dw * n.y; } else { v.x += w; n.z -= dw * n.x; }
-	side_ = grips > 0.5 ? floor(INSTANCE_CUSTOM.w) : 0.0; vary = fract(INSTANCE_CUSTOM.w); up_ = v.y;
+	side_ = grips > 0.5 ? mod(floor(INSTANCE_CUSTOM.w), 16.0) : 0.0; scorch_ = grips > 0.5 ? floor(INSTANCE_CUSTOM.w / 16.0) / 7.0 : 0.0; vary = fract(INSTANCE_CUSTOM.w); up_ = v.y;
 	touch = 0.0; wound = 0.0; along_ = v.z; lost = 0.0; float hold_ = COLOR.a;
 	if (grips > 0.5 && hold_ > 7.5) {      // injuries ride on top of the grip number, eight at a time
 		float fl = floor(hold_ / 8.0 + 0.001); hold_ -= fl * 8.0;
@@ -114,6 +125,11 @@ void vertex() {
 	vpos = (MODELVIEW_MATRIX * vec4(v, 1.0)).xyz;
 }
 void fragment() {
+#ifdef CREST
+	float edge = 1.0 - abs(face_.x); float w = fwidth(face_.x); float from_ = 0.18 * (1.0 - smoothstep(0.25, 0.9, w)); float rim_ = smoothstep(from_, from_ + clamp(w, 0.05, 0.22), edge * (1.0 - face_.y * 0.45) + 0.12 * smoothstep(0.4, 1.0, w));
+	vec3 fire = mix(vec3(1.0, 0.34, 0.03), vec3(1.0, 0.86, 0.36), smoothstep(0.25, 0.95, edge * (1.0 - face_.y * 0.55)));
+	ALBEDO = to_light(mix(vec3(0.085, 0.07, 0.065) * (0.6 + 0.6 * edge), mix(vec3(0.03, 0.008, 0.006), fire, rim_), lit_));
+#else
 	if (lost > 0.5) { float edge = 0.165 + 0.006 * sin(vpos.x * 90.0) ; if (lost < 1.5 ? along_ > edge : along_ < edge) discard; }
 	vec3 a = texture(albedo_tex, UV).rgb;
 	float l = dot(a, vec3(0.3, 0.59, 0.11));
@@ -135,6 +151,7 @@ void fragment() {
 	N = normalize(N + (T * m.x - B * m.y) * inv);
 	a *= mix(1.0, 0.62 + 0.62 * cav, sculpt) * mix(1.0, 0.66 + 0.5 * sc.z, close);
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
+	if (scorch_ > 0.01) { float ch = smoothstep(1.0 - scorch_ * 1.15, 1.25 - scorch_ * 0.9, 0.55 * cav + 0.45 * sc.z); a = mix(a, vec3(0.018, 0.016, 0.017) + 0.10 * ch * (1.0 - sc.z), scorch_ * 0.90); a = mix(a, vec3(0.42, 0.40, 0.39), scorch_ * 0.30 * smoothstep(0.62, 0.95, sc.x) * smoothstep(0.04, 0.10, up_)); }
 	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, mix(vec3(0.05, 0.04, 0.035), vec3(0.16, 0.012, 0.010), gore), wound * 0.85);   // shut off from the sky, and where the claws went in
 	if (lost > 0.5 && !FRONT_FACING) a = mix(vec3(0.10, 0.075, 0.065), vec3(0.24, 0.02, 0.018), gore);      // the stump
 	float paint = 0.0;
@@ -152,4 +169,5 @@ void fragment() {
 	em += vec3(1.0, 0.95, 0.85) * eye * pow(max(dot(normalize(NORMAL), hv), 0.0), 60.0) * 1.4;
 #endif
 	EMISSION = to_light(em);
+#endif
 }

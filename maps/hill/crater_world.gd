@@ -83,12 +83,65 @@ func _spark(p: Vector3, up := 3.0) -> void: main.fx.puff(p, Vector3(randf_range(
 func _smoke(p: Vector3, size := 1.0, col := Color(.20, .16, .16)) -> void: main.fx.puff(p, Vector3(.3, 1.3, .2), col, size, 3.2, -.1, 2.6, 0)
 
 func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
-	mk = super(sim, al, dt, mk); var s := sim as HillSim; _throne(s, dt)
+	mk = super(sim, al, dt, mk); var s := sim as HillSim; _throne(s, dt); _molten(s, dt); _bodies(s, al, dt)
 	if randf() < dt * 14.0: var a := randf() * TAU; var l := sqrt(randf()) * 8.0; _spark(Vector3(cos(a) * l, CraterGround.LAVA + .1, sin(a) * l))
 	if randf() < dt * 3.0: var a := randf() * TAU; _smoke(Vector3(cos(a) * 7.0, CraterGround.LAVA + .2, sin(a) * 7.0))
 	sea_.position.y = rim.flood; var wide := smoothstep(.9, 1.35, rim.flood); sea_.scale = Vector3(1, 1, 1) * Vector3(lerpf(.90, 1.0, wide), 1, lerpf(.90, 1.0, wide)); falls.visible = wide > .5; falls.position.y = rim.flood + .02
 	fire.light_energy = 2.0 + .35 * sin(main.gt * 2.1) + .2 * sin(main.gt * 7.3)
 	return mk
+
+## Lava down the ways, and what comes up from below.
+func _molten(s: HillSim, dt: float) -> void:
+	var c := rim; var glow := s.stream_glow()
+	for i in 4:
+		runs[i].visible = i in s.flows; if not runs[i].visible: continue
+		var m: ShaderMaterial = runs[i].material_override; m.set_shader_parameter("run", c.streams[i]); m.set_shader_parameter("tail", c.stream_from[i]); m.set_shader_parameter("warn", glow if c.streams[i] < 0 or c.stream_from[i] <= 0 else 0.0)
+		var from := CraterGround.BROW - 1.0; var top := CraterGround.way_at(i, from); var P := Vector3(top.x, c.height(top.x, top.z) + .2, top.z)
+		if c.streams[i] < 0:
+			if randf() < dt * 16.0: var d := from + randf() * 10.0; var q := CraterGround.way_at(i, d); _smoke(Vector3(q.x + randf_range(-1.5, 1.5), c.height(q.x, q.z) + .1, q.z), .5, Color(.42, .36, .34))
+		elif c.stream_from[i] < c.streams[i]:
+			var d := from + c.streams[i]; var q := CraterGround.way_at(i, d); if randf() < dt * 18.0: var e := Vector3(q.x + randf_range(-1.4, 1.4), c.height(q.x, q.z) + .25, q.z + randf_range(-1.4, 1.4)); _spark(e, 3.5); if randf() < .4: _smoke(e, .5)
+			if randf() < dt * 5.0: _spark(P, 4.0)
+	if s.erupts >= 0:
+		var k := smoothstep(0.0, 2.5, s.erupts); if randf() < dt * 60.0 * k: for q_ in 3: var a := randf() * TAU; main.fx.puff(Vector3(cos(a) * 2.5, CraterGround.LAVA + .2, sin(a) * 2.5), Vector3(cos(a) * randf() * 3.4, randf_range(7, 15) * k, sin(a) * randf() * 3.4), Color(2.4, .62, .10), randf_range(.05, .17), randf_range(1.2, 2.2), 8.0, .1, 0)
+		if randf() < dt * 5.0: var a := randf() * TAU; var l := randf_range(9, 34); var q := Vector3(cos(a) * l, 0, sin(a) * l); if c.height(q.x, q.z) < c.flood: q.y = c.flood + .1; _smoke(q, 1.3); _spark(q, 4.0)
+		if s.erupts < 5.0: main.shake = maxf(main.shake, .20 * k)
+		fire.light_energy += 1.6 * k; fire.omni_range = 17.0 + 9.0 * k
+
+var _puffs := 0.0
+## Heat rising off whoever has sat up there too long, steam where they cool, salt in the eyes.
+func _bodies(s: HillSim, al: float, dt: float) -> void:
+	for i in rim.pools.size(): if (i == 3 or rim.flood < 0) and randf() < dt * .9: var q := rim.pools[i]; main.fx.puff(q + Vector3(randf_range(-1, 1), .1, randf_range(-1, 1)), Vector3(.1, .7, 0), Color(.85, .87, .90), .35, 2.2, -.05, 1.6, 0)
+	for r in s.runners:
+		if r.st != MatchSim.S.RUN: continue
+		var P := r.prev.lerp(r.pos, al); if P.distance_to(main.cam_pos) > 40.0: continue
+		var h: float = s.heat.get(r.id, 0.0); var f := Vector3(-sin(r.yaw), 0, -cos(r.yaw)); var k := smoothstep(Tune.HEAT_HOT * .55, Tune.HEAT_SPENT, h)
+		if k > 0 and randf() < dt * (4.0 + 20.0 * k): main.fx.puff(P + f * randf_range(-.6, .5) + Vector3(0, .32, 0), Vector3(randf_range(-.2, .2), 1.3, randf_range(-.2, .2)), Color(.62, .61, .62), randf_range(.07, .15), randf_range(.5, 1.1), -.2, 3.2, 0)
+		if s.hot(r) and rim.in_pool(r.pos) and randf() < dt * 30.0: main.fx.puff(P + main.fx.rnd(.5), Vector3(0, 2.0, 0), Color(.95, .95, .97), .4, 1.2, -.2, 2.2, 0)
+		if s.blind.has(r.id) and randf() < dt * 26.0: main.fx.puff(P + f * .75 + Vector3(0, .22, 0), main.fx.rnd(.9), Color(1.1, 1.1, 1.08), .07, .5, 2.0, .6, 0)
+		if s.butt.has(r.id) and randf() < dt * 40.0: main.fx.kick(P, -f * 2.0)
+		if s.glide.has(r.id): main.fx.kick(P, -f * 2.6)
+	# The winner's back catches fire from tail to head
+	if s.winner and s.winner.st == MatchSim.S.RUN and flame < 1.6:
+		flame += dt; var w := s.winner; var f := Vector3(-sin(w.yaw), 0, -cos(w.yaw)); var u := minf(flame / .5, 1.0)
+		for k in 3: var z := lerpf(-.62, .62, randf() * u); main.fx.puff(w.pos + f * z + Vector3(0, .34, 0), Vector3(randf_range(-.4, .4), randf_range(2.2, 4.6), randf_range(-.4, .4)), Color(2.4, 1.05, .22) if randf() < .7 else Color(2.4, 1.9, .9), randf_range(.16, .34), randf_range(.35, .7), -1.0, -.4, 0)
+	elif s.winner == null: flame = 0.0
+var flame := 9.0
+
+## Hanging from an edge by the claws; wound up for a butt; and going in head down.
+func poses(r: MatchSim.Runner, P: Vector3, yaw: float, d: float, dt: float) -> bool:
+	var s := main.sim as HillSim; if s == null: return false
+	var i := r.id; var size: float = main._size(i) * r.size; var f := Vector3(-sin(yaw), 0, -cos(yaw)); var gt: float = main.gt
+	if s.clings.has(i):
+		main.jolt[i] = maxf(0.0, main.jolt.get(i, 0.0) - dt * 5.0); var j: float = main.jolt[i]; var up := (-f * .94 + Vector3.UP * .34 + f.cross(Vector3.UP) * sin(gt * 9.0 + i) * .12).normalized()
+		main.iguanas.put(Transform3D(main.along(yaw, up, size), P + Vector3(0, .10 * j - .12 * float(s.clings[i][0] < .6) * absf(sin(gt * 20.0)), 0)), Color(36.0 + fmod(gt * (9.0 + 26.0 * j) + i, 13.0), .06 + .06 * j, gt * 13.0, main._coat(i)), d, 1.0); if randf() < dt * 14.0: main.fx.kick(P + Vector3(0, .6, 0), f); return true
+	var c := s.charge(r) if s.wind.has(i) else -1.0
+	if c < 0 and not s.butt.has(i): return false
+	var spd := Vector2(r.vel.x, r.vel.z).length(); main.stride[i] = fposmod(main.stride[i] + spd * dt * main.STRIDE, 1.0); var n := rim.normal(P.x, P.z); if rim.slab.on and rim.slab.over(P.x, P.z): n = Vector3(-rim.slab.lean.x, 1, -rim.slab.lean.y).normalized()
+	var fr: float = main.stride[i] * 24.0
+	if c >= 0: main.iguanas.put(Transform3D(main.along(yaw, (n - f * .30 * c + f.cross(Vector3.UP) * sin(gt * 38.0) * .05 * c).normalized(), size), P - f * .22 * c + Vector3(0, .03 * c, 0)), Color(fr if spd > .5 else 25.0 + fmod(gt * 14.0 + i, 9.9), .02 + .07 * c, gt * (8.0 + 18.0 * c), main._coat(i)), d, 1.0)
+	else: main.iguanas.put(Transform3D(main.along(yaw, (n + f * .22).normalized(), size), P + Vector3(0, .05, 0)), Color(fr, .02, 0, main._coat(i)), d, 1.0)
+	return true
 
 func _throne(s: HillSim, dt: float) -> void:
 	var b := rim.slab; var at := rim.spots[s.spot]; slab.visible = b.on
@@ -105,7 +158,7 @@ func _throne(s: HillSim, dt: float) -> void:
 func event(e: Dictionary, mine: bool, d: float) -> void:
 	var p: Vector3 = e.pos; var s := main.sim as HillSim; var snd: Node = main.snd; var hears: bool = main.me != null and s.on_throne(main.me)
 	match e.t:
-		"bubbles": snd.at("beam", main._to(p, 9.0), 2, .6); main.thump(40)
+		"bubbles": snd.at("beam", main._to(p, 9.0), 2, .6); snd.at("bubbles", p, 4); main.thump(40)
 		"rises": snd.at("boom", p, 2, .6); main.fx.burst(p, 20, 6.0, Color(1.6, .55, .14))
 		"cracks": snd.at("crack", p, 7 if hears else 2, .7); if hears: main.thump(220); main.shake = maxf(main.shake, .6)
 		"king": if mine: main._own("yes", 2.0, .7); snd.at("prize", main._to(p), 0, .8); main.thump(50)
@@ -114,3 +167,34 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 		"tie": snd.at("toll", main._to(p), 5); main.thump(160)
 		"crowned": snd.at("beam", p, 6, .8); main.shake = maxf(main.shake, .8)
 		"back": main.fx.burst(p, 8, 2.4, dust(p))
+		"wind": if mine: main.thump(15); if d < 12: snd.at("scratch", p, -4, .7)
+		"butt": snd.at("whoosh", p, 1.0 if mine else -5.0, 1.2 - e.x * .004); if mine: main.thump(20 + int(e.x * .5)); if randf() < .5: snd.say("effort", main.me, 0, -2.0)
+		"butted":
+			snd.at("butt", p, 6 if d < 30 else -4); main.fx.burst(p, 8, 3.0, dust(p)); main.jolt[e.who] = 1.0
+			if mine or main.me and e.x == main.me.id: main.thump(160 if mine else 70); main.shake = maxf(main.shake, .9 if mine else .4)
+			if mine: main._own("curse", 1.0, .25)
+		"clash": snd.at("clash", p, 7); main.fx.burst(p, 16, 5.0, Color(1.6, 1.2, .7)); if mine or main.me and e.x == main.me.id: main.thump(260); main.shake = maxf(main.shake, 1.2)
+		"skids": snd.at("slide", p, 0 if mine else -8, 1.3)
+		"clings": snd.at("scratch", p, 5 if mine else -2, .8); if mine: main.thump(130); snd.say("shock", main.me, 0, 2.0)
+		"claws": if d < 14 and not mine: snd.at("scratch", p, -8, 1.4)
+		"climbs": if mine: main.thump(60); main._own("effort", 0.0, .8); Save.caught = true; Save.store()
+		"stomp": snd.at("butt", p, 4, 1.3); main.fx.burst(p, 8, 2.6, dust(p)); if mine: main.thump(200)
+		"lets_go": if mine: snd.say("hurt", main.me, 0, 2.0)
+		"sneeze": snd.at("sneeze", p, 5 if mine else -1); var y: float = main.sim.runners[e.who].yaw; for k in 26: var a := y + randf_range(-.5, .5); main.fx.puff(p + Vector3(-sin(y) * .7, .25, -cos(y) * .7), Vector3(-sin(a), randf_range(-.1, .35), -cos(a)) * randf_range(3.0, 8.5), Color(1.15, 1.15, 1.12), randf_range(.03, .10), randf_range(.3, .6), 5.0, 1.0, 0)
+		"blinded": if mine: main.thump(180); main._own("curse", 1.0, .6)
+		"steals":
+			snd.at("steal", p if not mine else main._to(p), 7 if mine else -2); var to: Vector3 = s.runners[e.who].pos + Vector3(0, .4, 0)      # the fire goes from one to the other
+			for k in 60: var u := k / 59.0; main.fx.puff(p.lerp(to, u) + Vector3(0, sin(u * PI) * 2.2, 0), main.fx.rnd(.5), Color(2.3, .95, .20), randf_range(.04, .09), .45 + .6 * u, -.4, -.2, 0)
+			if mine: main.thump(120); main._own("smirk", 1.0, .5)
+			elif main.me and e.x == main.me.id: main.thump(320)
+		"scorched": snd.at("sizzle", p, 3 if mine else -6, .8); if mine: main.thump(90); main._own("hurt", 0.0, .7)
+		"spent_up": if mine: main.thump(260); snd.at("sizzle", p, 5, .6)
+		"sizzles": if d < 20: snd.at("sizzle", p, 0 if mine else -8, 1.2)
+		"stream": snd.at("rumble", main._to(p, 16.0), 4); if d < 24: main.shake = maxf(main.shake, .5); main.thump(240)
+		"pours": snd.at("rumble", p, 5, 1.3); main.fx.burst(p, 24, 6.0, Color(1.8, .6, .14))
+		"erupts": main.gale.dress("ERUPTION"); snd.at("erupt", main._to(p, 9.0), 9); main.shake = 2.2; main.thump(600); main._later(1.4, "shock", p); main._later(4.0, "go", p)
+		"over": if s.winner: snd.at("erupt", p, 2, 1.6); print("KING OF THE HILL ", JSON.stringify(s.report())); _note(s.report())
+
+## One line a match, for tuning.
+func _note(d: Dictionary) -> void:
+	var at := "user://king_of_the_hill.jsonl"; var f := FileAccess.open(at, FileAccess.READ_WRITE if FileAccess.file_exists(at) else FileAccess.WRITE); if f: f.seek_end(); f.store_line(JSON.stringify(d)); f.close()

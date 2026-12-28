@@ -511,7 +511,7 @@ func _over() -> void:
 ## One tap against whatever has hold of you: a kick you can feel.
 func tapped() -> void: jolt[me.id] = 1.0; shake = maxf(shake, .42); thump(18); snd.at("scratch", me.pos, -1, 1.5)
 
-const KILLS := {MatchSim.K.HAIL: "boulder", MatchSim.K.BOLT: "arrow", MatchSim.K.EMBER: "arrow", MatchSim.K.HAWK: "hawk", MatchSim.K.SNAKE: "snake", MatchSim.K.SHARK: "shark", MatchSim.K.EEL: "eel", MatchSim.K.SEALION: "sealion", MatchSim.K.ARROW: "arrow", MatchSim.K.BOULDER: "boulder", MatchSim.K.CAT: "snake", MatchSim.K.FOOT: "boulder", MatchSim.K.CART: "boulder"}
+const KILLS := {MatchSim.K.HAIL: "boulder", MatchSim.K.BOLT: "arrow", MatchSim.K.EMBER: "arrow", MatchSim.K.LAVA: "boulder", MatchSim.K.HAWK: "hawk", MatchSim.K.SNAKE: "snake", MatchSim.K.SHARK: "shark", MatchSim.K.EEL: "eel", MatchSim.K.SEALION: "sealion", MatchSim.K.ARROW: "arrow", MatchSim.K.BOULDER: "boulder", MatchSim.K.CAT: "snake", MatchSim.K.FOOT: "boulder", MatchSim.K.CART: "boulder"}
 ## Each hunter knocks in its own pattern: buzz, gap, buzz... in milliseconds.
 const KNOCKS := {MatchSim.K.ARROW: [40, 60, 90], MatchSim.K.HAWK: [45, 70, 45, 70, 45], MatchSim.K.SNAKE: [320], MatchSim.K.SHARK: [140, 260, 140], MatchSim.K.EEL: [60, 50, 60], MatchSim.K.SEALION: [220, 90, 90], MatchSim.K.CAT: [90, 60, 200]}
 func buzz(kind: int) -> void:
@@ -639,6 +639,7 @@ func _draw_all(al: float, dt: float) -> void:
 			var b := course.cave(r.below); var q := b.local(P); if r == watch and rig.head: continue
 			if spd > .5: stride[i] = fposmod(stride[i] + spd * dt * STRIDE * (1.0 if r.vel.dot(Vector3(-sin(yaw), 0, -cos(yaw))) > 0 else -1.0), 1.0)
 			iguanas.put(Transform3D(along(yaw, b.up(q.x), _size(i)), P), Color(stride[i] * 24.0 if spd > .5 else 25.0 + fmod(gt * 6.0 + i, 9.9), .045 if spd > .5 else 0.0, stride[i] * TAU, _coat(i)), d, 1.0 + _hurt(r)); continue
+		if r.st == MatchSim.S.RUN and world.poses(r, P, yaw, d, dt): continue
 		if r.st == MatchSim.S.RUN and r.bury > 0:
 			if r.hidden(): continue                    # the mound marks the spot
 			var N := course.normal(P.x, P.z); var size := LEN * (.92 + fmod(i * .381, .98) * .18); if d < 22.0: P.y = world.relief.stand(P, yaw, size)[0]
@@ -841,7 +842,7 @@ static func wing(beats: float, id: int, lazy: float) -> float:
 	return 17.0 if hash(int(beats / 2.0) * 31 + id) % 100 < lazy * 100.0 else fmod(beats, 1.0) * 16.0
 
 ## How dark this one is, and in whole numbers the colours of its team.
-func _coat(id: int) -> float: return fmod(id * .381, .98) + 1.0 + sim.team(sim.runners[id])
+func _coat(id: int) -> float: return fmod(id * .381, .98) + 1.0 + sim.team(sim.runners[id]) + 16.0 * roundf(sim.baked(sim.runners[id]) * 7.0)
 static func _size(id: int) -> float: return LEN * (.92 + fmod(id * .381, .98) * .18)
 
 ## How far a round thing at p must move sideways to be clear of the rocks.
@@ -1444,6 +1445,7 @@ func _demo_arena() -> void:
 			if v.size() == 7 and int(v[6]) == 14: o = sim.home(me)
 			if v.size() == 7 and int(v[6]) == 13: for r in sim.runners: if r.side == 1 and r.st == MatchSim.S.RUN: o = r.pos
 			if v.size() == 7 and int(v[6]) == 99 and sim.goal.leader(sim): o = sim.goal.leader(sim).pos
+			if v.size() == 7 and int(v[6]) == 98: o = watch.pos
 			var A := o + Vector3(float(v[0]), float(v[1]), float(v[2])); var B := o + Vector3(float(v[3]), float(v[4]), float(v[5]))
 			if v.size() == 7 and int(v[6]) == 15: var h: Burrow = sim._den(me).hole; A = h.at(float(v[0]), float(v[1])) + Vector3(0, float(v[2]), 0); B = h.at(float(v[3]), float(v[4])) + Vector3(0, float(v[5]), 0)      # in, across, up
 			cam_pos = A; cam.look_at_from_position(A, B); world.update(cam, sim.time, 1.0); gale.shade(world, 1.0); _draw_all(1.0, MatchSim.DT)

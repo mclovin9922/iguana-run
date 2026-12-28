@@ -11,7 +11,8 @@ const LOOKS := {
 	DUST = {fog = [Color(.70, .52, .33), .030, .94], sun = .75, amb = .95, sky = .85, wet = 0.0, falls = [[420, .6, 1.5, .012, .42, Color(.86, .70, .48, .42), .25]]},
 	FOG = {fog = [Color(.66, .69, .71), .046, .96], sun = .35, amb = 1.0, sky = .9, wet = .45, falls = []},
 	HEAT = {fog = [Color(.88, .74, .53), .0048, .30], sun = 1.35, amb = 1.05, sky = 1.18, wet = 0.0, falls = [[70, -.25, .4, .014, .014, Color(1.0, .92, .72, .5), .5]]},
-	EMBERS = {fog = [Color(.46, .24, .17), .010, .45], sun = .75, amb = .85, sky = .62, wet = 0.0, falls = [[300, .9, .6, .055, .07, Color(1.0, .52, .16, 1.0), .6]]}}
+	EMBERS = {fog = [Color(.46, .24, .17), .010, .45], sun = .75, amb = .85, sky = .62, wet = 0.0, falls = [[300, .9, .6, .055, .07, Color(1.0, .52, .16, 1.0), .6]]},
+	ERUPTION = {fog = [Color(.34, .13, .10), .016, .62], sun = .50, amb = .80, sky = .42, wet = 0.0, falls = [[380, 1.2, .9, .055, .07, Color(1.0, .50, .14, 1.0), .7]]}}
 
 var main: Node3D
 var kind := "CLEAR"

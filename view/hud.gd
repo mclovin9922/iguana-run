@@ -144,7 +144,7 @@ func _down(i: int, p: Vector2) -> void:
 			if p.x < size().x * .5 and stick_id < 0: stick_id = i; stick_o = p; stick = Vector2.ZERO
 			elif p.x >= size().x * .5 and look_id < 0: look_id = i; look_p = p
 		main.G.PLAY:
-			if main.me.st == MatchSim.S.HELD: taps += 1; return
+			if main.sim.tapping(main.me): taps += 1; return
 			var b := buttons()
 			for k in b:
 				if k == "roll" and not can_roll: continue
@@ -196,10 +196,10 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 	var st := down("dig") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
 	var swim: bool = main.me.st == MatchSim.S.SWIM
 	if main.me.st == MatchSim.S.RUN: dive = false
-	i.dig = st and not swim; i.dive = dive
+	i.spit = st and main.sim.spare != ""; i.dig = st and not swim and not i.spit; i.dive = dive
 	if leap: i.leap = true; leap = false
 	if roll: i.roll = true; roll = false
-	if taps > 0 and not i.mash: i.mash = true; taps -= 1; if main.me.st == MatchSim.S.HELD: main.tapped()
+	if taps > 0 and not i.mash: i.mash = true; taps -= 1; if main.sim.tapping(main.me): main.tapped()
 	taps = mini(taps, 3)
 
 func _process(dt: float) -> void:
@@ -393,6 +393,10 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	if me.st == MatchSim.S.HELD:      # the lizard shows how the fight is going; only a first-timer gets the finger
 		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62))
 		return
+	if main.sim.tapping(me):
+		if me.novice: _finger(c, Vector2(s.x * .79, s.y * .62))
+		return
+	if main.sim.blinded(me) > 0: _salt(c, s, main.sim.blinded(me))
 	_threats(c, s, me); _glint(c, s, me)
 	# Controls
 	var home := stick_o if stick_id >= 0 else stick_home()
@@ -402,6 +406,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
 	if can_roll: _roll_icon(c, b.roll)
 	_back_icon(c, b.back, down("back"))
+	if main.sim.spare == "sneeze": _sneeze_icon(c, b.dig, main.sim.can_spare(me)); return
 	_ctl(c, b.dig, ("SURFACE" if dive else "DIVE") if swim else "DIG", dive if swim else down("dig"), me.breath if swim else 0.0, Color(.40, .90, .86) if swim else Color(INK, .6))
 
 func _ctl(c: Control, b: Array, s: String, on: bool, k: float, col: Color) -> void:
@@ -472,6 +477,18 @@ func _grip_icon(c: Control, b: Array, shut: bool) -> void:
 		var a := -PI / 2 + (k - 1.5) * (.62 if not shut else .50); var d := Vector2.from_angle(a); var q := p + Vector2(0, 8) + d * 24
 		c.draw_line(p + Vector2(0, 8), q, col, 7, true); c.draw_line(q, q + d.rotated((.0 if not shut else -1.3 * signf(k - 1.5))) * 13, col, 5, true)
 
+## Salt in the eyes: crusted over, clearing from the middle.
+func _salt(c: Control, s: Vector2, k: float) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.93, .93, .90, .62 * smoothstep(0.0, .6, k)))
+	for i in 46:
+		var a := i * 2.399; var l := (.10 + .62 * fmod(i * .618, 1.0)); var q := s * .5 + Vector2(cos(a) * s.x, sin(a) * s.y) * l; c.draw_circle(q, (22.0 + 90.0 * fmod(i * .377, 1.0)) * smoothstep(-.1, .7, k + l * .5 - .25), Color(.97, .97, .95, .30 * smoothstep(0.0, .4, k)), true, -1, true)
+
+## A snout, and what comes out of it.
+func _sneeze_icon(c: Control, b: Array, ready: bool) -> void:
+	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95 if ready else .35); c.draw_circle(p, R, Color(1, .97, .9, .22) if ready else Color(0, 0, 0, .16)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .22 if not ready else .6), 1.5, true)
+	c.draw_colored_polygon(PackedVector2Array([p + Vector2(34, -12), p + Vector2(2, -14), p + Vector2(-12, -2), p + Vector2(-10, 8), p + Vector2(4, 13), p + Vector2(34, 13)]), col); c.draw_circle(p + Vector2(10, -5), 3, Color(.1, .05, .03, .9))
+	for i in 9: var a := PI + (i % 3 - 1) * .42; c.draw_circle(p + Vector2(-12, 3) + Vector2.from_angle(a) * (9 + (i / 3) * 9), 3.4 - (i / 3) * .7, col)
+
 ## A head, going hard into something.
 func _butt_icon(c: Control, b: Array) -> void:
 	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95)
@@ -490,7 +507,7 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30; var al := 0; var y := r.position.y + 92
-	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 88, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.LAVA: "MOLTEN", MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 88, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.goal.field(main.sim)], Vector2(x, y + 56), 48, Color(1, .82, .48, k), al)
 	# How well, against the best yet
 	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 82.0; var f: float = goal.share(main.sim, main.far)

@@ -424,7 +424,7 @@ const SLAB_SECONDS := 45.0           # from coming up to going under
 const SLAB_SINKS := 4.0              # the last of them, cracking
 const SLAB_BUBBLES := 3.0            # the lava boils this long before the next one
 const SLAB_RISES := 1.4
-const SLAB_RADIUS := 2.9
+const SLAB_RADIUS := 3.1
 const SLAB_FREE := 0.85              # how high it floats
 const SLAB_TILTS := [0.0, 4.0, 13.0, 27.0, 33.0]     # degrees, for the weight of 0, 1, 2, 3 and 4 lizards right at one edge
 const SLAB_TILT_RATE := 3.2          # how quickly it goes over
@@ -469,6 +469,22 @@ const HEAT_SPEED := 0.80
 const HEAT_THROWN := 1.35
 const HEAT_POOL_COOLS := 6.0         # seconds of heat lost a second in a pool
 const HEAT_AWAY_COOLS := 0.6         # and anywhere off the crater
+
+# Lava down the ways up
+const STREAM_FIRST := 16.0
+const STREAM_EVERY := 13.0           # seconds with every way open in between
+const STREAM_WARNS := 2.6            # rumble and glow before any comes
+const STREAM_LASTS := 15.0
+const STREAM_SPEED := 5.0            # you can outrun it
+const STREAM_TWO := 0.45             # how often it takes two of the four at once; never more
+
+# The eruption
+const ERUPT_AT := 240.0
+const ERUPT_LIT := 6                 # or as soon as anyone has this many groups
+const ERUPT_WARNS := 3.5
+const ERUPT_RISES := 38.0            # seconds from the foot to its highest
+const ERUPT_TOP := 5.35              # below the ledge and the rim
+const BOT_SHORT_CUT := 0.35          # share of bots bold enough for the short cut
 
 # --- Infection ------------------------------------------------------------------
 const INFECT_SEATS := 10
@@ -515,7 +531,8 @@ const WEATHER := {
 	DUST = {heard = .84, hawks = .80, snakes = .95, wind = 17.0},
 	FOG = {heard = .78, hawks = .80, snakes = .90},
 	HEAT = {hawks = 1.10, snakes = 1.10, tires = 1.30, rests = .80},
-	EMBERS = {heard = .95, falls = {kind = "EMBER", every = .25, near = 5.0, warns = 1.5, kills = .9, throws = 4.0, hurts = .30, power = 1.1, spread = 12.0}}}
+	EMBERS = {heard = .95, falls = {kind = "EMBER", every = .25, near = 5.0, warns = 1.5, kills = .9, throws = 4.0, hurts = .30, power = 1.1, spread = 12.0}},
+	ERUPTION = {heard = .95, falls = {kind = "EMBER", every = .13, near = 4.5, warns = 1.6, kills = .85, throws = 3.4, hurts = .25, power = .8, spread = 6.0}}}
 const WEATHER_FROM := 5.0            # seconds before anything falls
 const WEATHER_MISSES_BY := 2.6       # but at least this far from where they are heading
 const WIND_IN_THE_AIR := 1.7         # times the push once your feet are off the ground

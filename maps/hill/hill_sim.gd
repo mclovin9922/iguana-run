@@ -13,12 +13,23 @@ var crowded := false
 var after := {}                 # runner id: until it is back
 var style := {}                 # runner id: how this bot goes about it
 var tied: Array[int] = []       # who is level, once time is up
+# Kept only to be written down afterwards
+var own := {}                   # runner id: seconds it held the throne itself
+var run_ := {}                  # and of this visit
+var longest := {}               # and of its best one
+var took := {}                  # groups stolen
+var ended := ""                 # what settled it
+
+## What to write down about a match, for tuning.
+func report() -> Dictionary:
+	if winner == null: return {}
+	var w := winner.id; return {seconds = snappedf(time, .1), ended = ended, winner = winner.name, held = snappedf(own.get(w, 0.0), .1), longest = snappedf(longest.get(w, 0.0), .1), stole = took.get(w, 0), groups = lit(winner), erupted = snappedf(time - erupts, .1) if erupts >= 0 else -1.0}
 
 func _seat(humans: int) -> void:
 	trick = "butt"; spare = "sneeze"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
 	c.flood = CraterGround.FLOOD_LOW; c.slab.on = false; c.slab.r = Tune.SLAB_RADIUS; c.slab.lean = Vector2.ZERO; for i in 4: c.streams[i] = -1.0; c.stream_from[i] = 0.0
 	var S := range(c.starts.size()); for i in range(S.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: int = S[i]; S[i] = S[j]; S[j] = t
-	lay_ways(33.0); spot = rng.randi() % 3; phase = P.BUBBLES; left = Tune.SLAB_BUBBLES
+	flow_t = -Tune.STREAM_FIRST; lay_ways(33.0); spot = rng.randi() % 3; phase = P.BUBBLES; left = Tune.SLAB_BUBBLES
 	# Spread round the foot, whoever is where
 	var step_ := c.starts.size() / float(Tune.HILL_SEATS); var turn := rng.randi() % c.starts.size(); var who := range(Tune.HILL_SEATS); for i in range(7, 0, -1): var j := rng.randi() % (i + 1); var t: int = who[i]; who[i] = who[j]; who[j] = t
 	seat(Tune.HILL_SEATS, humans, func(i): var q: Vector3 = c.starts[(turn + int(who[i] * step_)) % c.starts.size()]; return [q, dir_yaw(-q.x, -q.z)])
@@ -32,8 +43,9 @@ func _count() -> void:
 	king = up[0] if up.size() == 1 else null; if up.size() > 1 and not crowded: ev("contest", crater.spots[spot])
 	crowded = up.size() > 1
 	if king != was: reign = 0.0; if king: ev("king", king.pos, king.id)
-	if king == null or winner or spent.has(king.id): return
-	var n := lit(king); held[king.id] = held.get(king.id, 0.0) + DT; reign += DT
+	if king == null or winner: return
+	if spent.has(king.id): reign += DT; return
+	var n := lit(king); held[king.id] = held.get(king.id, 0.0) + DT; reign += DT; own[king.id] = own.get(king.id, 0.0) + DT; run_[king.id] = run_.get(king.id, 0.0) + DT; longest[king.id] = maxf(longest.get(king.id, 0.0), run_[king.id])
 	if lit(king) > n: ev("spine", king.pos, king.id, lit(king))
 
 ## Eight groups end it there and then. When time is up, so does having the most of them; and
@@ -43,15 +55,15 @@ func _done() -> bool:
 	var top := 0; for r in runners: top = maxi(top, lit(r))
 	var best := runners.filter(func(r): return lit(r) == top)
 	if top >= Tune.HILL_GROUPS:
-		best.sort_custom(func(a, b): return a == king or b != king and a.id < b.id); winner = best[0]
+		best.sort_custom(func(a, b): return a == king or b != king and a.id < b.id); winner = best[0]; ended = "held" if winner == king else "stolen"
 	elif time >= Tune.HILL_SECONDS:
 		limit = Tune.HILL_SECONDS + Tune.HILL_TIE_AT_MOST + 1.0
-		if best.size() == 1: winner = best[0]
+		if best.size() == 1: winner = best[0]; ended = "time" if tied.is_empty() else "tie, by a steal"
 		else:
-			if tied.is_empty(): ev("tie", crater.spots[spot])
+			if tied.is_empty(): ev("tie", crater.spots[spot]); reign = 0.0
 			tied.assign(best.map(func(r): return r.id))
-			if king and king.id in tied and reign >= Tune.HILL_TIE_HOLD: winner = king
-			elif time > Tune.HILL_SECONDS + Tune.HILL_TIE_AT_MOST: best.sort_custom(func(a, b): return held.get(a.id, 0.0) > held.get(b.id, 0.0)); winner = best[0]
+			if king and king.id in tied and reign >= Tune.HILL_TIE_HOLD: winner = king; ended = "tie"
+			elif time > Tune.HILL_SECONDS + Tune.HILL_TIE_AT_MOST: best.sort_custom(func(a, b): return held.get(a.id, 0.0) > held.get(b.id, 0.0)); winner = best[0]; ended = "tie, never settled"
 	if winner: ev("crowned", winner.pos, winner.id, lit(winner))
 	return winner != null
 
@@ -120,8 +132,50 @@ func _steals() -> void:
 	for r in fallen:
 		var by := culprit_of(r); shoved.erase(r.id); slid.erase(r.id)
 		if by < 0 or had[r.id] <= 0 or winner: continue
-		held[r.id] = held[r.id] - HillGoal.EACH; held[by] = held.get(by, 0.0) + HillGoal.EACH; ev("steals", r.pos, by, r.id)
+		held[r.id] = held[r.id] - HillGoal.EACH; held[by] = held.get(by, 0.0) + HillGoal.EACH; took[by] = took.get(by, 0) + 1; ev("steals", r.pos, by, r.id)
 	fallen.clear()
+
+# --- The volcano ------------------------------------------------------------------------
+var flows: Array[int] = []      # the ways lava is coming down, or about to
+var flow_t := 0.0               # since it began to rumble; below 0, until it does
+var _dry := {}                  # way: its cells on the bots' map
+
+func _flows() -> void:
+	var c := crater; var was := flow_t; flow_t += DT
+	if flows.is_empty():
+		if flow_t < 0 or erupts >= 0: flow_t = minf(flow_t, 0.0); return
+		flow_t = 0.0; flows.append(rng.randi() % 4); if rng.randf() < Tune.STREAM_TWO: flows.append((flows[0] + 1 + rng.randi() % 3) % 4)
+		for i in flows: ev("stream", CraterGround.way_at(i, CraterGround.BROW) + Vector3(0, CraterGround.TERRACE, 0), -1, i); _bar(i, true)
+	elif was < Tune.STREAM_WARNS and flow_t >= Tune.STREAM_WARNS: for i in flows: ev("pours", CraterGround.way_at(i, CraterGround.BROW) + Vector3(0, CraterGround.TERRACE, 0), -1, i)
+	var long := CraterGround.FOOT - CraterGround.BROW + 1.6; var u := flow_t - Tune.STREAM_WARNS
+	for i in flows: c.streams[i] = minf(u * Tune.STREAM_SPEED, long) if u >= 0 else -1.0; c.stream_from[i] = maxf(0.0, (u - Tune.STREAM_LASTS) * Tune.STREAM_SPEED)
+	if u > Tune.STREAM_LASTS + long / Tune.STREAM_SPEED:
+		for i in flows: c.streams[i] = -1.0; c.stream_from[i] = 0.0; _bar(i, false)
+		flows.clear(); flow_t = -Tune.STREAM_EVERY * rng.randf_range(.7, 1.3)
+func stream_glow() -> float: return 0.0 if flows.is_empty() else smoothstep(0.0, .8, flow_t) if flow_t < Tune.STREAM_WARNS else 1.0
+func open_ways() -> int: return 4 - flows.size()
+
+## Marks one way shut, or open again, for bots looking for a way up.
+func _bar(i: int, shut: bool) -> void:
+	if not _dry.has(i):
+		var L: Array[Vector2i] = []; for z in range(-28, 29): for x in range(-28, 29): if int(crater.way_of(x, z).x) == i and not nav.is_point_solid(Vector2i(x, z)): L.append(Vector2i(x, z))
+		_dry[i] = L
+	for q in _dry[i]: nav.set_point_solid(q, shut or crater.height(q.x, q.y) < crater.flood + .2)
+	_way.clear()
+
+# --- The eruption -------------------------------------------------------------------------
+var erupts := -1.0              # seconds since it began; below 0, not yet
+var _low: Array = []            # the bots' map from the bottom up: [height, cell], for the lava to swallow
+
+func _erupts() -> void:
+	if erupts < 0:
+		if time < Tune.ERUPT_AT and not runners.any(func(r): return lit(r) >= Tune.ERUPT_LIT): return
+		erupts = 0.0; stays = true; if phase == P.SINKS and left > 1.8: phase = P.FLOATS; left = 1.0
+		weather = Weather.new("ERUPTION", int(rng.randi() % 9999)); weather.next = Tune.ERUPT_WARNS; weather.close = Tune.ERUPT_WARNS + 3.0; ev("erupts", Vector3(0, CraterGround.LAVA, 0))
+		for z in range(-32, 33): for x in range(-32, 33): var q := Vector2i(x, z); if not nav.is_point_solid(q): _low.append([course.height(x, z), q])
+		_low.sort_custom(func(a, b): return a[0] > b[0]); return
+	erupts += DT; var u := clampf((erupts - Tune.ERUPT_WARNS) / Tune.ERUPT_RISES, 0, 1); crater.flood = lerpf(CraterGround.FLOOD_LOW, Tune.ERUPT_TOP, u)
+	while _low and _low.back()[0] < crater.flood + .25: nav.set_point_solid(_low.pop_back()[1], true)
 
 # --- Heat -------------------------------------------------------------------------------
 var heat := {}                  # runner id: seconds' worth
@@ -129,18 +183,21 @@ var sat := {}                   # runner id: how long it has been up there this 
 var scorched := {}              # runner id: over the top, until it has cooled
 var spent := {}                 # and right through: nothing lights up any more
 
+func pips(r: Runner) -> int: return lit(r)
+func baked(r: Runner) -> float: return smoothstep(Tune.HEAT_HOT * .45, Tune.HEAT_HOT + 2.0, heat.get(r.id, 0.0)) if r.st != S.DEAD else 1.0 if r.killer == K.LAVA else 0.0
+func blinded(r: Runner) -> float: return clampf(blind.get(r.id, 0.0) / Tune.SNEEZE_BLINDS, 0, 1)
 func hot(r: Runner) -> bool: return scorched.has(r.id)
 func fresh(r: Runner) -> bool: return sat.get(r.id, 99.0) < Tune.HEAT_FRESH and on_throne(r)
 func _warms() -> void:
 	for r in runners:
 		var h: float = heat.get(r.id, 0.0)
-		if r.st == S.DEAD: heat[r.id] = 0.0; sat.erase(r.id); scorched.erase(r.id); spent.erase(r.id); continue
+		if r.st == S.DEAD: heat[r.id] = 0.0; sat.erase(r.id); run_.erase(r.id); scorched.erase(r.id); spent.erase(r.id); continue
 		if on_throne(r):
 			sat[r.id] = sat.get(r.id, 0.0) + DT; h = minf(h + DT, Tune.HEAT_SPENT)
 			if h >= Tune.HEAT_HOT and not scorched.has(r.id): scorched[r.id] = true; ev("scorched", r.pos, r.id)
 			if h >= Tune.HEAT_SPENT and not spent.has(r.id): spent[r.id] = true; ev("spent_up", r.pos, r.id)
 		else:
-			if r.pos.y <= floor_under(r.pos) + .05: sat.erase(r.id)
+			if r.pos.y <= floor_under(r.pos) + .05: sat.erase(r.id); run_.erase(r.id)
 			if crater.in_pool(r.pos): if h > 1.0 and tick % 12 == r.id: ev("sizzles", r.pos, r.id)
 			h = maxf(0.0, h - DT * (Tune.HEAT_POOL_COOLS if crater.in_pool(r.pos) else Tune.HEAT_AWAY_COOLS if Vector2(r.pos.x, r.pos.z).length() > CraterGround.LAKE + 3.2 else 0.0))
 			if h <= Tune.HEAT_COOLED and scorched.has(r.id): scorched.erase(r.id); spent.erase(r.id); ev("cooled", r.pos, r.id)
@@ -249,7 +306,7 @@ func _arrive(r: Runner) -> void:
 ## The cone and the sides of the ways are too steep to run up.
 func _walls(r: Runner) -> void:
 	var dx := r.pos.x - r.prev.x; var dz := r.pos.z - r.prev.z; var l := sqrt(dx * dx + dz * dz); if l < .001: return
-	var g := floor_under(r.pos); if g - r.prev.y < maxf(.30, l * 1.7) or r.pos.y > g + .05: return
+	var g := floor_under(r.pos); if g - r.prev.y < maxf(.06, l * 1.5) or r.pos.y > g + .05: return
 	var q := Vector3(r.pos.x, r.prev.y, r.prev.z); var u := Vector3(r.prev.x, r.prev.y, r.pos.z); var a := floor_under(q) - r.prev.y; var b := floor_under(u) - r.prev.y
 	if a < .3 and absf(dx) > .001 and (a <= b or b >= .3): r.pos.x = q.x; r.pos.z = q.z
 	elif b < .3 and absf(dz) > .001: r.pos.x = u.x; r.pos.z = u.z
@@ -264,14 +321,14 @@ func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)
 
 func _hazards() -> void:
 	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
-	_float(); _warms(); _count(); _steals()
+	_float(); _warms(); _count(); _steals(); _flows()
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))
 
-## Round the foot, as far from everybody as can be.
+## Round the foot, or on the ledge once that has gone under, as far from everybody as can be.
 func _way_back() -> Vector3:
-	var L := crater.starts; var b := L[0]; var bs := -1e9
+	var L := crater.starts if erupts < 0 else crater.highs; var b := L[0]; var bs := -1e9
 	for s in L:
 		if crater.deadly(s.x, s.z): continue
 		var n := 30.0; for r in runners: if r.st == S.RUN: n = minf(n, r.pos.distance_to(s))
@@ -300,7 +357,7 @@ func _swings(r: Runner) -> void:
 	if wind.has(r.id):
 		i.move = to.normalized() * (1.0 if d > 1.6 else .3); i.sprint = false
 		var ready: bool = wind[r.id] >= (Tune.BUTT_CHARGE * (.55 + .5 * r.skill) if safe else .1); i.use = not (ready and face > .92 and d < (4.6 if safe else 1.9) or wind[r.id] > Tune.BUTT_HOLD * .9)
-	elif can_trick(r) and face > .6 and d < (4.6 if safe else 1.8) and rng.randf() < DT * (2.0 + r.skill * 7.0): i.roll = true; i.use = true
+	elif can_trick(r) and face > .6 and d < (4.6 if safe else 1.8) and rng.randf() < DT * (1.2 + r.skill * 3.6): i.roll = true; i.use = true
 
 ## Whoever is in its way: on the throne, anyone near enough; off it, whoever is up there or beside the same jump.
 func foe(r: Runner) -> Runner:
@@ -316,6 +373,8 @@ func _plan(r: Runner) -> void:
 	var on := on_throne(r); var up := r.pos.y > CraterGround.TERRACE - .6
 	var o := foe(r); if o and wind.has(r.id): return
 	if on: _reigns(r); return
+	if erupts >= 0 and not up: if go(r, shore(spot, (style[r.id] - .5) * 3.0), 1.0): pass; r.bsprint = true; return
+	if not up and erupts < 0 and _short(r): return
 	# Too hot to hold it: into the nearest water, and stay there until it is out of the bones
 	var h: float = heat.get(r.id, 0.0)
 	if hot(r) or h > 9.0 and king != null and king != r and style[r.id] > .35 or h > 1.5 and crater.in_pool(r.pos) and king != null:
@@ -326,17 +385,30 @@ func _plan(r: Runner) -> void:
 	if o and rng.randf() < .4 + r.skill * .4 and can_trick(r): var d := Vector2(o.pos.x - r.pos.x, r.pos.z - o.pos.z); r.want = d.normalized(); return
 	_climbs(r, up)
 
+## The straight way up, for the bold: run at it, and jump the hole.
+func _short(r: Runner) -> bool:
+	if style[r.id] > Tune.BOT_SHORT_CUT or r.skill < .4 or hot(r): return false
+	var w := Vector2(r.pos.x, -r.pos.z).rotated(-CraterGround.SHORT); if w.x < 15.5 or absf(w.y) > 14.0: return false
+	var d := CraterGround.dir(CraterGround.SHORT)
+	if absf(w.y) > .9 or w.x > 27.6:
+		if w.x < 24.8 and absf(w.y) < 3.4: return false
+		var f := d * 27.0; if not go(r, Vector3(f.x, 0, -f.y), .5): return true
+	if w.x > 24.0 and r.cool > 0: r.want = Vector2.ZERO; return true      # no run at it without a jump in hand
+	r.want = Vector2(-1.0, -clampf(w.y * .8, -.6, .6)).normalized().rotated(CraterGround.SHORT); r.bsprint = true; r.think = .03
+	if w.x < CraterGround.GAP.y + .75 and w.x > CraterGround.GAP.y - .1: r.bleap = true
+	return true
+
 func others(r: Runner) -> int: return runners.filter(func(o): return o != r and on_throne(o)).size()
 
 func _climbs(r: Runner, _up: bool) -> void:
 	var b := crater.slab; var off: float = (style[r.id] - .5) * .7; var S := shore(spot, off); var flat := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
-	if b.on and phase != P.SINKS and not (others(r) >= 2 and style[r.id] > .5) and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
+	if b.on and phase != P.SINKS and not (others(r) >= (2 if style[r.id] < .6 else 1) and style[r.id] > .3) and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
 		var ready := r.cool <= 0 and r.stun <= 0 and b.y > CraterGround.LAVA + .4; var facing := Vector2(-sin(r.yaw), cos(r.yaw)).dot(flat.normalized())
 		if ready and facing > .85: r.bleap = true; r.want = flat.normalized()
 		else: r.want = flat.normalized() * (.12 if facing < .85 else .01)      # turn on the spot
 		return
 	var there := others(r)
-	if there >= 2 and style[r.id] > .5: S = shore(spot, off + .75 * signf(off + .001))      # let them sort it out first
+	if there >= (2 if style[r.id] < .6 else 1) and style[r.id] > .3: S = shore(spot, off + .75 * signf(off + .001))      # let them sort it out first
 	if go(r, S, .7): r.want = flat.normalized() * .02
 	r.bsprint = r.stamina > .4 or r.seen.get("dash", false) and r.stamina > .08; r.seen["dash"] = r.bsprint
 
@@ -364,6 +436,21 @@ func _leaves(r: Runner) -> void:
 	if ahead > b.r - 1.3 and r.cool <= 0 and Vector2(-sin(r.yaw), cos(r.yaw)).dot(r.want) > .9: r.bleap = true
 
 func stage(_kind: int, r: Runner) -> void: r.pos = crater.spots[spot]
-func film() -> Variant: var b := crater.slab; return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded, scorched.duplicate(), wind.duplicate(), clings.duplicate(true), heat.duplicate(), [b.on, b.at, b.y, b.lean], crater.flood, crater.streams.duplicate(), crater.stream_from.duplicate()]
+
+## Sets things up for pictures: "erupt", "stream", "lit:n" for everyone, "throne", "hot", "cling".
+func show(what: String, r: Runner) -> void:
+	var a := what.split(":"); if time > .06: return
+	match a[0]:
+		"erupt": time = Tune.ERUPT_AT; phase = P.FLOATS; left = 9.0; crater.slab.on = true; crater.slab.at = Vector2(crater.spots[spot].x, crater.spots[spot].z)
+		"stream": flow_t = 0.0
+		"lit": for o in runners: held[o.id] = HillGoal.EACH * (int(a[1]) if a.size() > 1 else o.id)
+		"line": for o in runners: o.pos = Vector3(-10.5 - (o.id % 2) * 1.2, 0, -5.0 + o.id * 1.3); o.pos.y = course.height(o.pos.x, o.pos.z); o.prev = o.pos; o.driver = null; held[o.id] = HillGoal.EACH * o.id; heat[o.id] = Tune.HEAT_SPENT * (o.id % 2)
+		"edge":
+			for o in runners:
+				var e := CraterGround.dir(4.1 + o.id * .09) * 15.6; o.pos = Vector3(e.x, course.height(e.x * .98, -e.y * .98), -e.y); o.prev = o.pos; o.driver = null; held[o.id] = HillGoal.EACH * 3
+				if o.id % 2: clings[o.id] = [9.0, o.pos, Vector3(e.x, 0, -e.y).normalized(), 0.0, false]
+				elif o.id > 3: wind[o.id] = .85; o.input.use = true
+		"hot": heat[r.id] = Tune.HEAT_HOT; scorched[r.id] = true
+func film() -> Variant: var b := crater.slab; return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded, scorched.duplicate(), wind.duplicate(), clings.duplicate(true), heat.duplicate(), [b.on, b.at, b.y, b.lean], crater.flood, crater.streams.duplicate(), crater.stream_from.duplicate(), erupts, flows.duplicate(), flow_t]
 func show_film(a: Variant) -> void:
-	if a != null: spot = a[0]; phase = a[1]; left = a[2]; held = a[3]; king = runners[a[4]] if a[4] >= 0 else null; crowded = a[5]; scorched = a[6]; wind = a[7]; clings = a[8]; heat = a[9]; var b := crater.slab; b.on = a[10][0]; b.at = a[10][1]; b.y = a[10][2]; b.lean = a[10][3]; crater.flood = a[11]; crater.streams = a[12]; crater.stream_from = a[13]
+	if a != null: spot = a[0]; phase = a[1]; left = a[2]; held = a[3]; king = runners[a[4]] if a[4] >= 0 else null; crowded = a[5]; scorched = a[6]; wind = a[7]; clings = a[8]; heat = a[9]; var b := crater.slab; b.on = a[10][0]; b.at = a[10][1]; b.y = a[10][2]; b.lean = a[10][3]; crater.flood = a[11]; crater.streams = a[12]; crater.stream_from = a[13]; erupts = a[14]; flows = a[15]; flow_t = a[16]

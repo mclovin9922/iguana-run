@@ -53,6 +53,7 @@ func dress() -> void: _rocks()
 func props(_main: Node3D) -> void: pass                    # once everything else exists
 func draw(_sim: MatchSim, _al: float, _dt: float, mk: int) -> int: return mk      # what moves here besides animals; mk counts ground marks used
 func live(_dt: float) -> void: pass                        # smoke, far-off trouble
+func poses(_r: MatchSim.Runner, _P: Vector3, _yaw: float, _d: float, _dt: float) -> bool: return false      # draws a lizard doing something only done here
 func event(_e: Dictionary, _mine: bool, _d: float) -> void: pass                  # something only this map does
 func soft(P: Vector3) -> bool: return course.sandy(P.x, P.z)       # takes a print
 func dust(_P: Vector3) -> Color: return Fx.SAND            # what gets kicked up

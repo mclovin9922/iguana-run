@@ -190,6 +190,9 @@ func _hunter_of(_q: Pred) -> void: pass               # a hunter only this map h
 func culprit(_kind: int, _r: Runner) -> Vector3: return Vector3.INF
 func show(_what: String, _r: Runner) -> void: pass        # sets a scene up, for screenshots
 func stage(_kind: int, _r: Runner) -> void: pass      # for tests: puts this one where that will get it
+func pips(_r: Runner) -> int: return -1               # score shown on its back, in groups of spines; -1, none
+func baked(_r: Runner) -> float: return 0.0           # how scorched, to 1
+func blinded(_r: Runner) -> float: return 0.0         # to 1
 func team(_r: Runner) -> int: return -1               # whose side it is on, where there are sides
 func meal(_r: Runner) -> int: return 1                # what a hawk scores for this one
 func _lost(_r: Runner) -> void: pass                  # one has just died

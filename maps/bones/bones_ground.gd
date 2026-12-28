@@ -3,6 +3,7 @@ class_name BonesGround extends Ground
 ## always open, so there is no dead end anywhere. Four of them also have a crawlway too
 ## tight for anything risen, until somebody stays in it too long.
 const HALF := 30.0
+const STATUES := [Vector3(-15, -26.8, 2.4), Vector3(26.5, 15, .9), Vector3(15.5, 27, -.5)]     # x, p and which way each faces
 const ROOM := 20.0
 const THICK := .75
 const TALL := 2.5
@@ -51,6 +52,7 @@ func _init() -> void:
 			_tomb(c.x + cos(a) * 3.6, -c.z + sin(a) * 3.6, a, 1.9); _tomb(c.x + cos(a + 2.4) * 4.6, -c.z + sin(a + 2.4) * 4.6, a + 1.0, 1.7)
 			add_rock(c.x + cos(a - 1.7) * 4.8, -c.z + sin(a - 1.7) * 4.8, 1.3, 1.5, R.randi() % 5, a)
 		if k in [0, 2, 6, 8, 1, 7]: perches.append(add_block(c.x, -c.z, Vector2(1.5, 1.2), PERCH, a + .6))
+	for t in STATUES: add_block(t.x, t.y, Vector2(.62, .62), 3.4, t.z)
 	for r in rooms: for i in 4: var a := i * TAU / 4 + PI / 4; starts.append(_at(r.x + cos(a) * 9.2, -r.z + sin(a) * 9.2))
 
 func _at(x: float, p: float) -> Vector3: return Vector3(x, height(x, -p), -p)

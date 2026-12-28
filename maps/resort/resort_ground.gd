@@ -32,8 +32,8 @@ func _init() -> void:
 	for a in [Vector3(-12, 16.6, 0), Vector3(12, 16.6, 0), Vector3(-36, -15, .3), Vector3(36, -15, -.3), Vector3(-51, 21, 1.2), Vector3(35.5, 20, 0), Vector3(-52, 54, .3), Vector3(52, 54, -.3), Vector3(0, -33, 0), Vector3(-54, 6, PI / 2), Vector3(54.8, 6, PI / 2)]: _planter(a.x, a.y, a.z)
 	for x in [-14.0, 0.0, 14.0]: _table(x, 38.0)
 	for a in [Vector3(-38, 46, .7), Vector3(38, 47, -.6), Vector3(-39, 34, 2.4), Vector3(39, 35, 1.9)]: chairs.append([Vector3(a.x, height(a.x, -a.y), -a.y), a.z]); _legs(a.x, a.y, a.z, 1.55, 1.55, 3.0, .22); add_roof(a.x, 3.05 + height(a.x, -a.y), a.y, a.z, 0.0, 1.9, 1.9)
-	for a in [Vector2(-28.5, -15), Vector2(28.5, -15), Vector2(-29, 17), Vector2(29, 17), Vector2(-8, 58), Vector2(8, 58), Vector2(-60, -32), Vector2(60, -32)]: pots.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(1.1, 1.1), 2.6)
-	for a in [Vector2(-47, -2), Vector2(-48, 30), Vector2(47, -2), Vector2(48, 30)]: sprinklers.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(.3, .3), .8)
+	for a in [Vector2(-28.5, -15), Vector2(28.5, -15), Vector2(-29, 17), Vector2(29, 17), Vector2(-8, 58), Vector2(8, 58), Vector2(-60, -32), Vector2(60, -32)]: pots.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(1.35, 1.35), 2.6)
+	for a in [Vector2(-47, -2), Vector2(-48, 30), Vector2(47, -2), Vector2(48, 30)]: sprinklers.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(.55, .35), .8)
 	var R := RandomNumberGenerator.new(); R.seed = 4
 	for i in 26:                          # stones and shells on the sand
 		var a := R.randf_range(-1.0, 1.0); var d := R.randf_range(70.0, 92.0); var x := sin(a) * d; var p := BUFFET.y - cos(a) * d
@@ -51,12 +51,20 @@ func _init() -> void:
 func _on(x: float, p: float) -> Vector3: return Vector3(x, height(x, -p), -p)
 func _busy(x: float, p: float) -> bool: return in_block(_on(x, p), 2.0) or burrows.any(func(b): return b.distance_to(_on(x, p)) < 4.0) or absf(Vector2(x, p).distance_to(BUFFET) - ARC) < 4.0
 
+## Where something that stands on several feet has to sit so that none of them hangs in the air.
+func _down(x: float, p: float, r: float) -> Vector3:
+	var q := _on(x, p); for i in 8: q.y = minf(q.y, height(x + cos(i * PI / 4) * r, -(p + sin(i * PI / 4) * r)) + .05)
+	return q
 func _legs(x: float, p: float, yaw: float, hx: float, hp: float, h: float, w: float) -> void:
 	for a in [Vector2(-hx, -hp), Vector2(hx, -hp), Vector2(-hx, hp), Vector2(hx, hp)]: var q: Vector2 = a.rotated(yaw); add_block(x + q.x, p + q.y, Vector2(w, w), h, yaw)
 func _lounger(x: float, p: float, yaw: float) -> void:
-	loungers.append([_on(x, p), yaw]); _legs(x, p, yaw, 1.9, 3.6, 2.0, .28); add_roof(x, 2.05 + height(x, -p), p, yaw, 0.0, 2.2, 6.0)
-func _parasol(x: float, p: float) -> void: parasols.append(_on(x, p)); add_block(x, p, Vector2(.35, .35), 14.0); add_roof(x, 12.0 + height(x, -p), p, 0.0, 8.4)
-func _planter(x: float, p: float, yaw: float) -> void: planters.append([_on(x, p), yaw, planters.size() % 3]); add_block(x, p, Vector2(3.6, 1.5), 2.7, yaw)
+	loungers.append([_down(x, p, 5.0), yaw]); add_roof(x, 2.05 + height(x, -p), p, yaw, 0.0, 2.2, 6.0)
+	for a in [Vector3(-2, -5.7, .4), Vector3(2, -5.7, .4), Vector3(-2, 3.2, 1.1), Vector3(2, 3.2, 1.1)]: var q := Vector2(a.x, a.y).rotated(yaw); add_block(x + q.x, p + q.y, Vector2(.3, a.z), 2.0, yaw)
+func _parasol(x: float, p: float) -> void:
+	parasols.append(_down(x, p, 2.5))
+	for a in [Vector2(2.5, 2.5), Vector2(-3.4, 1.0), Vector2(.75, -3.25)]: var d: Vector2 = a.rotated(x); add_block(x + d.x * .5, p + d.y * .5, Vector2(1.7, .13), .27, d.angle())
+	add_block(x, p, Vector2(.35, .35), 14.0); add_roof(x, 12.0 + height(x, -p), p, 0.0, 8.4)
+func _planter(x: float, p: float, yaw: float) -> void: planters.append([_on(x, p), yaw, planters.size() % 2]); add_block(x, p, Vector2(3.6, 1.5), 2.7, yaw)
 func _table(x: float, p: float) -> void: tables.append(_on(x, p)); _legs(x, p, 0.0, 4.6, 2.5, 5.0, .35); add_roof(x, 5.0 + TERRACE_Y, p, 0.0, 0.0, 5.6, 3.3)
 
 static func from_buffet(x: float, p: float) -> float: return Vector2(x, p).distance_to(BUFFET)

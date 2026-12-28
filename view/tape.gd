@@ -43,7 +43,7 @@ func add(sim: MatchSim, at: Vector3) -> void:
 func see(m: Node3D) -> void:
 	if frames.is_empty(): return
 	var f: Dictionary = frames.back(); var ph: Phys = m.phys; var rg := {}
-	for k in ph.rags: var r: Phys.Rag = ph.rags[k]; rg[k] = [r.p.duplicate(), r.up, r.size, r.vary, r.still, r.born]
+	for k in ph.rags: var r: Phys.Rag = ph.rags[k]; rg[k] = [r.p.duplicate(), r.up, r.size, r.vary, r.still, r.born, r.frame]
 	f.look = {gt = m.gt, stride = m.stride.duplicate(), jolt = m.jolt.duplicate(), rags = rg, laid = ph.laid.duplicate(), gone = ph.gone.duplicate(), holes = m.world.relief.holes.duplicate(), beat = m.beat, lean = m.lean,
 		tails = m.tails.map(func(t): return t.duplicate()), cine = [m.cine.on, m.cine.ta, m.cine.tb, m.cine.bird, m.cine.o, m.cine.hit_a, m.cine.hit_b], bodies = _bodies(m)}
 

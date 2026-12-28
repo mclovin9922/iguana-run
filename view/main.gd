@@ -59,7 +59,7 @@ var demo := {}                # test hooks: see _demo()
 
 func _ready() -> void:
 	get_window().size_changed.connect(_fit); _fit()
-	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo.has("gore"): Save.gore = true; Save.apply()
+	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo.has("lowgore"): Save.gore = false; Save.apply()
 	hud = Hud.new(); hud.main = self; add_child(hud); rig.main = self; rig.cam = cam; inset.main = self; replay.main = self; film.main = self; add_child(film); hud.add_child(inset)
 	await get_tree().process_frame
 	maps = Maps.all(); _put_up(demo.get("map", Save.map))
@@ -86,10 +86,10 @@ func _ready() -> void:
 ## Builds a map. Whatever was up before goes first, so only one is ever in memory.
 func _put_up(id: String) -> void:
 	replay.reset()
-	if world: remove_child(world); world.leave(); world = null; ground_h = Callable(); phys.h = Callable(); course = null; sim = null; me = null; watch = null; bird = null; bodies.clear()
+	if world: remove_child(world); world.leave(); world = null; ground_h = Callable(); phys.h = Callable(); phys.solid = null; course = null; sim = null; me = null; watch = null; bird = null; bodies.clear()
 	map = maps[0]
 	for m in maps: if m.id == id: map = m
-	course = map.ground(); world = map.world(); add_child(world); world.build(course); ground_h = world.relief.floor_h; phys.h = ground_h; fx_wet()
+	course = map.ground(); world = map.world(); add_child(world); world.build(course); ground_h = world.relief.floor_h; phys.h = ground_h; phys.solid = course; fx_wet()
 
 func fx_wet() -> void: if fx: fx.wet = sunk
 
@@ -111,7 +111,8 @@ func _herd_n() -> int: return 85 if world.gl else Herd.N
 
 func _fit() -> void:
 	var s := get_window().size
-	get_window().content_scale_size = Vector2i(640, 1160) if s.y > s.x else Vector2i(1180, 560)
+	if s.y <= s.x or not OS.has_feature("web"): get_window().content_scale_size = Vector2i(1180, 560)
+	else: get_window().content_scale_size = Vector2i(1180, 1180 * s.y / s.x)
 
 func _marks() -> void:
 	var p := PlaneMesh.new(); p.size = Vector2(2, 2)
@@ -130,11 +131,28 @@ func _menu() -> void:
 	sim.events.clear(); me = null; watch = null; bird = null; cam_pos = Vector3(0, 5, -20)
 
 var again := false            # not the first run since opening the app: half dug out already
+## Everything stops where it is.
+var held := false
+func hold(on: bool) -> void:
+	if on == held or on and not g in [G.DIG, G.PLAY]: return
+	held = on; hud.reset(); AudioServer.set_bus_mute(0, on); Input.stop_joy_vibration(0)
+	if me: me.input = MatchSim.Inp.new()
+	if bird: bird.input = MatchSim.Inp.new()
+
+## Back to the title, from wherever you are.
+func leave() -> void:
+	hold(false); film.forget(); phys.clear(); flail.clear(); tails.clear(); inset.stop(); cine.stop(); rig.reset(); hud.reset(); world.relief.holes.clear(); world.tracks.wipe(); shock = 0; dread = 0; hushed = 0; shade = 0; low = 0; gasp = 0; _menu()
+
+## Phone calls and other apps.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and OS.has_feature("mobile") and hud and sim: hold(true)
+
 func play() -> void:
+	hold(false)
 	replay.reset(); film.forget(); snd.start(); thump(20); bird = null
 	if Save.hawk and map.hawk: _hunt(); return
 	sim = map.rules(randi(), 1, course); me = sim.runners[0]; watch = me; sim.herd = map.herd(me, sim, _herd_n()); rig.reset(); inset.stop(); _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
-	far = 0; was_best = Save.top(map.id); me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear()
+	far = 0; was_best = Save.top(map.id); me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); flail.clear()
 	if again: me.dig = .5
 	again = true
 	stride.fill(0); g = G.DIG; since = 0; cam_yaw = 0; acc = 0; hud.reset()
@@ -143,12 +161,13 @@ func play() -> void:
 ## The same beach, from above.
 func _hunt(driver: Driver = null) -> void:
 	sim = map.rules(randi(), 0, course); bird = sim.fly_hawk(driver); me = null; watch = null; rig.reset(); inset.stop(); _bodies(); snd.score("chase"); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; shade = 0; hushed = 0; dread = 0
-	world.relief.holes.clear(); world.tracks.wipe(); locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); stride.fill(0); fresh = false; lean = 0; beat = 0; most_was = int(Save.top(map.id, true))
+	world.relief.holes.clear(); world.tracks.wipe(); locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); flail.clear(); stride.fill(0); fresh = false; lean = 0; beat = 0; most_was = int(Save.top(map.id, true))
 	g = G.PLAY; since = 0; acc = 0; hud.reset(); cam_pos = bird.pos + Vector3(0, 2, 5)
 
 func _process(dt: float) -> void:
 	if sim == null: return
 	if film.busy: hud._process(0.0); return
+	if held: hud.pad.queue_redraw(); return
 	dt = minf(dt, .1); since += dt
 	if replay.on:
 		if not replay.step(dt): replay.stop(); film.heard()
@@ -301,7 +320,7 @@ func _events() -> void:
 				snd.at("boom", p, 9 if big else 1, .9 if big else 1.25)
 				var near := clampf(1.0 - d / (34.0 if big else 15.0), 0, 1); shake = maxf(shake, near * (1.7 if big else .9))
 				if near > (.72 if big else .8): snd.deaf = .9 if big else .35; thump(260 if big else 90)
-			"thrown": if mine: shake = maxf(shake, 1.1); snd.at("thud", p, 6); snd.say("hurt", me, 0, 5.0)
+			"thrown": flail[e.who] = true; if mine: shake = maxf(shake, 1.1); snd.at("thud", p, 6); snd.say("hurt", me, 0, 5.0)
 			"shell":
 				if g == G.PLAY and me and p.distance_to(me.pos) < 9.0: thump(60)
 				snd.at("whistle", p + Vector3(0, 6, 0), 5, randf_range(.94, 1.06))
@@ -531,8 +550,11 @@ func _draw_all(al: float, dt: float) -> void:
 		if r.st == MatchSim.S.DEAD:
 			if r.held_by and _held(r, al, fmod(i * .381, .98), _size(i), d): continue
 			if r.held_by and r.killer != MatchSim.K.SNAKE or sunk(P): continue      # carried off, or gone under
-			var thrown := r.killer in [MatchSim.K.ARROW, MatchSim.K.BOULDER, MatchSim.K.SHELL]
-			_limp(r, P, yaw, r.vel + (Vector3(randf_range(-3, 3), 9.0, randf_range(-3, 3)) if thrown else Vector3.ZERO), fmod(i * .381, .98), _hurt(r)); continue
+			var thrown := r.killer in [MatchSim.K.ARROW, MatchSim.K.BOULDER, MatchSim.K.SHELL, MatchSim.K.CART]; var fling := Vector3.ZERO
+			if thrown and not phys.rags.has(i) and not phys.gone.has(i):      # away from whatever hit it, and up
+				var from := sim.culprit(r.killer, r); fling = P - from if from != Vector3.INF else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)); fling.y = 0
+				fling = fling.normalized().rotated(Vector3.UP, randf_range(-.4, .4)) * randf_range(4.0, 7.0) + Vector3(0, randf_range(6.5, 9.5), 0)
+			_limp(r, P, yaw, r.vel + fling, fmod(i * .381, .98), _hurt(r)); continue
 		if r.st == MatchSim.S.SWIM:
 			stride[i] += dt * (5.0 + spd * .9)
 			fr = 5.0; wa = .13; wp = stride[i] + i
@@ -562,7 +584,8 @@ func _draw_all(al: float, dt: float) -> void:
 		if r.side == 1 and risen == null:      # dead, dark, and lit from inside
 			risen = _crowd("lizard", 24, {rows = 2, wave_k = 7.5, desat = .9, contrast = 1.5, tint = Vector3(.20, .62, .38), tint_b = Vector3(.55, 1.5, .85), rough = .5, bump = 1.4, belly = .3}, true, 10, 3 if world.gl else 8, 1.6); risen.begin()
 			for m in risen.mats: m.set_shader_parameter("glow", .55)
-		if r.held_by and r.st == MatchSim.S.HELD and _held(r, al, v, size, d): continue
+		if r.held_by and r.st == MatchSim.S.HELD and _held(r, al, v, size, d): phys.rags.erase(i); flail.erase(i); continue
+		if (r.drop > 0 or flail.has(i) or phys.rags.has(i)) and _flails(r, P, yaw, r.drop > 0 or flail.has(i) and r.stun > .28, r.st == MatchSim.S.SWIM, v, size, d, _hurt(r)): continue
 		if r.roll_t > 0 or r.rolled_by:            # on its back with someone held over it, or being held there
 			var gy: float = ground_h.call(P.x, P.z); var by := r if r.roll_t > 0 else r.rolled_by; var u := smoothstep(0.0, 1.0, by.roll_t / Tune.ROLL_SECONDS); var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 			var tip := Vector3.UP.rotated(fwd, PI * u * .96) if r.roll_t > 0 else Vector3.UP.rotated(fwd, sin(u * PI) * 1.2 + sin(gt * 17.0) * .16)
@@ -578,7 +601,7 @@ func _draw_all(al: float, dt: float) -> void:
 		(iguanas if r.side == 0 else risen).put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
 	for b in phys.laid:
 		var d: float = b[0].origin.distance_to(c)
-		if d < 80.0 and _seen(b[0].origin, 1.6): iguanas.put(b[0], Color(30.0, b[1], b[2], b[3]), d + 2.0, 1.0 + b[4])
+		if d < 80.0 and _seen(b[0].origin, 1.6): iguanas.put(b[0], Color(36.0 + b[5], b[1], b[2], b[3]), d + 2.0, 1.0 + b[4])
 	for t in tails:                          # still twitching for a while
 		t[3] += dt; var gy: float = ground_h.call(t[0].x, t[0].z); if gy < 0 and course.has_sea(t[0].x, -t[0].z): continue
 		if t[0].y > gy - .06 or t[1].y > 0: t[1].y -= 16.0 * dt; t[0] += t[1] * dt; t[2] += dt * 5.0
@@ -687,7 +710,9 @@ static func _size(id: int) -> float: return LEN * (.92 + fmod(id * .381, .98) * 
 func _clear(p: Vector3, pad: float) -> Vector3:
 	var o := Vector3.ZERO
 	for k: Ground.Rock in course.rocks_near(-p.z, p.x):
-		var x := p.x - k.pos.x; var z := p.z - k.pos.z; var R := k.r * .92 + pad; var dd := x * x + z * z
+		var x := p.x - k.pos.x; var z := p.z - k.pos.z; var dd := x * x + z * z; var R := k.r * 1.25 + pad
+		if dd > R * R: continue
+		R = k.edge(x, z) + pad
 		if dd < R * R and p.y < k.pos.y + k.h: var l := sqrt(dd) + .001; o += Vector3(x, 0, z) * ((R - l) / l)
 	return o
 
@@ -728,12 +753,28 @@ func _in_grip(q: MatchSim.Pred, A: Vector3, ayaw: float, id: int, live: bool, he
 ## The same animal has the same tag in the match and on a tape of it.
 static func tag(who: Object) -> int: return who.id if who is MatchSim.Runner else 10000 + who.id
 
+## Blown over or dropped from the sky and still alive: limbs going, no say in where it lands.
+var flail := {}               # who has been blown off their feet
+func _flails(who: Object, P: Vector3, yaw: float, falling: bool, wet: bool, vary: float, size: float, d: float, flags: float) -> bool:
+	var key := tag(who); var b: Phys.Rag = phys.rags.get(key)
+	if not replay.on:
+		if b and b.p[1].distance_to(P) > 5.0: phys.rags.erase(key); b = null; falling = false
+		if b == null and not falling: flail.erase(key); return false
+		if b == null: b = phys.rag(key, P, yaw, who.vel, size, vary, sim.time)
+		var up := Vector3.UP if wet else course.normal(P.x, P.z)
+		if falling: phys.pin(b, P, who.vel, P.y - ground_h.call(P.x, P.z) > .3, _sd); b.mend = 0.0
+		elif phys.stand(b, P, yaw, up, _sd): phys.rags.erase(key); flail.erase(key); return false
+	if b == null: return false
+	var q := Phys.pose(b); iguanas.put(q[0], Color(36.0 + b.frame, q[1], q[2], vary), d, 1.0 + flags)
+	return true
+
 ## A body nobody is driving any more.
 func _limp(who: Object, P: Vector3, yaw: float, v: Vector3, vary: float, flags := 0.0) -> void:
 	var key := tag(who)
 	if phys.gone.has(key): return            # lying with the others by now
-	var b := phys.rag(key, P, yaw, v, LEN * (.92 + vary * .18), vary, sim.time); var q := Phys.pose(b)
-	var bd := b.p[1].distance_to(cam_pos); iguanas.put(q[0], Color(30.0, q[1], q[2], vary), bd, 1.0 + flags)
+	if phys.rags.has(key): phys.rags[key].alive = false; phys.rags[key].mend = 0.0
+	flail.erase(key); var b := phys.rag(key, P, yaw, v, LEN * (.92 + vary * .18), vary, sim.time); var q := Phys.pose(b)
+	var bd := b.p[1].distance_to(cam_pos); iguanas.put(q[0], Color(36.0 + b.frame, q[1], q[2], vary), bd, 1.0 + flags)
 	if b.still >= .7 and not replay.on: phys.lay(key, b, flags)
 	if bd < 11.0 and b.still < .5 and Engine.get_process_frames() % 4 == 0 and b.p[1].y < ground_h.call(b.p[1].x, b.p[1].z) + .3: world.tracks.stamp("body", b.p[1], .62, 1.15, atan2(b.p[2].x - b.p[0].x, b.p[2].z - b.p[0].z), .7)
 
@@ -741,7 +782,7 @@ func _draw_herd(al: float, mk: int) -> int:
 	if sim.herd == null: return mk
 	var fr0 := cam.global_basis.z
 	for e in sim.herd.all:
-		if e.st != Herd.H.DOWN and phys.gone.size(): phys.gone.erase(tag(e)); phys.rags.erase(tag(e))
+		if e.st != Herd.H.DOWN and not replay.on and (phys.gone.has(tag(e)) or phys.rags.has(tag(e)) and not phys.rags[tag(e)].alive): phys.gone.erase(tag(e)); phys.rags.erase(tag(e))
 		if e.st == Herd.H.TAKEN: continue       # drawn with whatever took it
 		var P := e.prev.lerp(e.pos, al)
 		var to := P - cam_pos
@@ -752,6 +793,7 @@ func _draw_herd(al: float, mk: int) -> int:
 		elif e.st == Herd.H.DOWN:
 			if P.y > -50.0: _limp(e, P, e.yaw, e.vel, fmod(e.id * .617, .98))
 			continue
+		elif e.st == Herd.H.RUN and (e.air > 1.0 or phys.rags.has(tag(e))) and _flails(e, P, e.yaw, e.air > 0, false, fmod(e.id * .617, .98), LEN * (.86 + fmod(e.id * .173, .22)), d + 2.5, 0.0): continue
 		elif e.st == Herd.H.CARRIED and e.by >= 0 and e.by < sim.herd.strikes.size() and sim.herd.strikes[e.by].t >= 0:
 			var hx := _strike(sim.herd.strikes[e.by], al); hx.basis = hx.basis * (Grip.HAWK * LEN / 2.25); iguanas.put(Grip.talons(hx), Color(Grip.frame(gt + e.id), 0, 0, fmod(e.id * .617, .98)), d + 2.5, 3.0); continue
 		elif e.st == Herd.H.ROLLED:
@@ -864,6 +906,10 @@ func _demo() -> void:
 	if demo.shot == "fly": _demo_fly(); return
 	if demo.shot == "replay": _demo_replay(); return
 	if demo.shot == "maps": _demo_maps(); return
+	if demo.shot == "pause": g = G.PLAY; since = 9; cine.stop(); for i in 90: sim.step(); sim.events.clear()
+	if demo.shot == "pause": hold(not demo.has("off")); _camera(1.0, .03); _draw_all(1.0, .03); hud._process(.03); await _snap(0); if demo.has("leave"): leave(); print("left ", g, " held ", held)
+	if demo.shot == "pause": get_tree().quit(); return
+	if demo.shot == "audit": Audit.run(self); get_tree().quit(); return
 	var want_state := {hawk = MatchSim.K.HAWK, snake = MatchSim.K.SNAKE}
 	while sim.time < at:
 		if demo.shot == "under": me.breath = 1.0; me.bdive = true; me.think = 1.0 if sim.time > at - 1.5 else me.think

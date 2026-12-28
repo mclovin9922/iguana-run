@@ -32,7 +32,7 @@ func _closed(x: float, z: float) -> bool:
 	var h := course.height(x, z); var q := Vector3(x, h, z)
 	if course.deadly(x, z) or course.fence(q).distance_squared_to(q) > .01: return true
 	if course.blocks and course.in_block(q, .34): return true
-	for k: Ground.Rock in course.rocks_near(-z, x): if Vector2(x - k.pos.x, z - k.pos.z).length() < k.r * .86 + .4: return true
+	for k: Ground.Rock in course.rocks_near(-z, x): if Vector2(x - k.pos.x, z - k.pos.z).length() < k.r * 1.05 + .4: return true
 	var s := maxf(absf(course.height(x + .5, z) - course.height(x - .5, z)), absf(course.height(x, z + .5) - course.height(x, z - .5)))
 	return s > 1.5
 func _cost(x: float, z: float) -> float:

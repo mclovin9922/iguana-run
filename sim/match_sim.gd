@@ -348,9 +348,11 @@ func _move(r: Runner) -> void:
 	r.pos += r.vel * DT
 	r.pos = course.fence(r.pos)
 	for k: Ground.Rock in course.rocks_near(-r.pos.z, r.pos.x):
-		var dx := r.pos.x - k.pos.x; var rr := k.r * 0.86 + 0.22
+		var dx := r.pos.x - k.pos.x; var rr := k.r * 1.25 + 0.18
 		if absf(dx) > rr: continue
 		var dz := r.pos.z - k.pos.z; var d2 := dx * dx + dz * dz
+		if d2 > rr * rr: continue
+		rr = k.edge(dx, dz) + .18
 		if d2 < rr * rr and r.pos.y < k.pos.y + k.h * 1.05:
 			var l := sqrt(d2) + .0001
 			r.pos.x = k.pos.x + dx / l * rr; r.pos.z = k.pos.z + dz / l * rr
@@ -775,7 +777,9 @@ func _slide(q: Pred) -> void:
 	q.pos += q.vel * DT
 	for k: Ground.Rock in course.rocks_near(-q.pos.z, q.pos.x):
 		var d := Vector2(q.pos.x - k.pos.x, q.pos.z - k.pos.z); var l := d.length() + .001
-		if l < k.r * .9: q.pos.x = k.pos.x + d.x / l * k.r * .9; q.pos.z = k.pos.z + d.y / l * k.r * .9
+		if l > k.r * 1.25 + .12: continue
+		var e := k.edge(d.x, d.y) + .12
+		if l < e: q.pos.x = k.pos.x + d.x / l * e; q.pos.z = k.pos.z + d.y / l * e
 	if course.blocks: q.pos = course.shove(q.pos, .25)
 	q.pos = course.fence(q.pos); q.pos.y = course.height(q.pos.x, q.pos.z)
 

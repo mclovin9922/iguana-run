@@ -38,7 +38,7 @@ func dress() -> void:
 	_scatter(BoxMesh.new(), prop_mat(null, {base_tex = load(A + "soil.jpg"), tint = Vector4(.30, .27, .28, 1), rough = 1.0}), cores); _scatter(_long_bone(4.0, .50), prop_mat(null, bone), logs); _scatter(_rib(), prop_mat(null, bone), ribs); _scatter(_spine(), prop_mat(null, bone), knobs)
 	put(A + "skull.glb", [[yard.skull.pos + Vector3(0, -.7, 0), yard.skull.yaw, Vector3(0, 0, 7.6)]], {tint = Vector4(1.25, 1.2, 1.1, 1), rough = .7})
 	put(A + "tomb.glb", yard.tombs.map(func(t): return [Vector3(t[0], course.height(t[0], -t[1]) - .1, -t[1]), t[2] + PI / 2, Vector3(0, t[3] + .1, 0)]), {rough = .9, tint = Vector4(1.1, 1.1, 1.12, 1)})
-	put(A + "statue.glb", [[-15.0, 26.8, 2.4], [26.5, -15.0, .9], [15.5, -27.0, -.5]].map(func(t): return [Vector3(t[0], course.height(t[0], -t[1]), -t[1]), t[2], Vector3(0, 3.6, 0)]))
+	put(A + "statue.glb", BonesGround.STATUES.map(func(t): return [Vector3(t.x, course.height(t.x, -t.y), -t.y), t.z, Vector3(0, 3.6, 0)]))
 	put(A + "whale.glb", [[Vector3(-6, 1.0, -45), PI / 2, Vector3(0, 0, 46)]], {tint = Vector4(1.1, 1.05, .95, 1), bump = 0.0})
 	put(A + "horse.glb", [[Vector3(-44, 1.5, 6), PI / 2, Vector3(0, 13, 0)], [Vector3(8, 1.5, 45), PI, Vector3(0, 12, 0)]], {tint = BONE, bump = 0.0})
 	# The crawlways are ribcages. When one goes, this is what comes down

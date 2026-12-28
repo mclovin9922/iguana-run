@@ -239,6 +239,8 @@ func _place_rocks(rng: RandomNumberGenerator) -> void:
 		var a := rng.randf_range(-.45, .45); t.dir = Vector2(cos(a), sin(a)); t.half = rng.randf_range(3.2, 6.0); var x := rng.randf_range(-half(p) + 10.0, half(p) - 10.0)
 		if _by_wall(p, 11.0) or side(x, p) < 0 and k % 3 or roofs.any(func(q): return absf(-q.pos.z - p) < 7.0 and absf(q.pos.x - x) < 11.0) or trenches.any(func(q): return absf(q.p - p) < 6.0 and absf(q.x - x) < q.half + 4.0): continue
 		t.pos = Vector3(x, height(x, -p), -p); trunks.append(t)
+	for sd in [-1.0, 1.0]:       # the feet of the arch, and the boulders beside them
+		for a in [Vector3(11.8, 0, 3.2), Vector3(14.5, -3.0, 2.6), Vector3(17.7, -.8, 2.2), Vector3(20.9, 1.4, 1.8), Vector3(24.1, 3.6, 1.5)]: add_rock(sd * a.x, FINISH + a.y, a.z, 3.0, -1)
 	for k in 9:
 		var p := ROCK + 14.0 + k * 5.0; var x := rng.randf_range(-34, 34); vents.append(Vector3(x, height(x, -p), -p))
 	for k in 30:

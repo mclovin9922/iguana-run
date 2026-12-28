@@ -119,13 +119,13 @@ func _rags(a: Dictionary, b: Dictionary, al: float) -> void:
 	var o := {}
 	for k in b:
 		var q: Array = b[k]; var p: Array = a.get(k, q); var r := Phys.Rag.new(); r.p = PackedVector3Array([p[0][0].lerp(q[0][0], al), p[0][1].lerp(q[0][1], al), p[0][2].lerp(q[0][2], al)]); r.q = r.p
-		r.up = p[1].slerp(q[1], al).normalized() if p[1].dot(q[1]) > -.99 else q[1]; r.size = q[2]; r.vary = q[3]; r.still = 0.0; r.born = q[5]; o[k] = r
+		r.up = p[1].slerp(q[1], al).normalized() if p[1].dot(q[1]) > -.99 else q[1]; r.size = q[2]; r.vary = q[3]; r.still = 0.0; r.born = q[5]; r.frame = lerpf(p[6], q[6], al) if q[6] >= p[6] else q[6]; o[k] = r
 	main.phys.rags = o
 
 # --- The hunter's side ----------------------------------------------------
 func _camera(al: float, dt: float) -> void:
 	var m := main; var cam: Camera3D = m.cam; var V := _pup.runners[who].prev.lerp(_pup.runners[who].pos, al) if _pup.runners[who].st != MatchSim.S.NEST else _l; V.y += .2
-	var vs: Vector2 = cam.get_viewport().get_visible_rect().size; var tall := vs.y > vs.x; var far := 1.35 if tall else 1.0; var fov := 72.0 if tall else 52.0; var c: Vector3; var eye := V; var look := V; var fast := 7.0; var s := (at - hit) / 30.0
+	var far := 1.0; var fov := 52.0; var c: Vector3; var eye := V; var look := V; var fast := 7.0; var s := (at - hit) / 30.0
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	var q: MatchSim.Pred = _pup.preds[by] if by >= 0 else null; var K := q.prev.lerp(q.pos, al) if q else V
 	if q and K.y < -400.0: q = null

@@ -13,6 +13,7 @@ var kicks := 0.0
 var danger := 0.0
 var dive := false          # a toggle: down until you say otherwise
 var roll := false
+var flash := 0.0           # lightning
 var look_id := -1
 var look_p := Vector2.ZERO
 var can_roll := false      # someone is close enough to pull over us
@@ -48,13 +49,17 @@ func kick() -> void: kick_t = 1.0; kicks += 1.0
 
 # Layout, in canvas units -------------------------------------------------
 func size() -> Vector2: return get_viewport().get_visible_rect().size
-func tall() -> bool: return size().y > size().x
 func safe() -> Rect2:
 	var s := size(); var w := Vector2(DisplayServer.window_get_size()); var a := DisplayServer.get_display_safe_area()
-	if main.demo.has("notch"): return Rect2(Vector2(14, 92), s - Vector2(28, 150))      # an iPhone's edges, for checking the layout
+	if main.demo.has("notch"): return Rect2(Vector2(62, 14), s - Vector2(124, 38))      # an iPhone's edges, for checking the layout
 	if not OS.has_feature("mobile") or w.x <= 0: return Rect2(Vector2(22, 18), s - Vector2(44, 36))
 	var k := s / w; var r := Rect2(Vector2(a.position) * k, Vector2(a.size) * k).intersection(Rect2(Vector2.ZERO, s))
 	return r.grow_individual(-14, -12, -14, -12)
+## Two bars in the corner while you play: everything stops, and from there you can leave.
+func hold_box() -> Array: var r := safe(); return [Vector2(r.end.x - 34, r.position.y + 34), 30.0]
+func choices() -> Array:
+	var s := size(); var w := 340.0; return range(3).map(func(k): return Rect2((s.x - w) / 2, s.y * .36 + k * 94.0, w, 78))
+func home_box() -> Rect2: var b := cta(); return Rect2(b.end.x + (106 if main.film.offer() else 12), b.position.y, 82, 82)
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
 	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0]}
@@ -73,11 +78,11 @@ func _pick_side(p: Vector2) -> bool:
 	if main.maps.size() > 1:
 		for k in places().size(): if places()[k].has_point(p): main.change_map(main.maps[k].id); return true
 	return false
-func share_box() -> Rect2: var b := cta(); return Rect2(b.end.x + 12, b.position.y, 82, 82) if not tall() else Rect2(b.end.x + 10, b.position.y, 82, 82)
+func share_box() -> Rect2: var b := cta(); return Rect2(b.end.x + 12, b.position.y, 82, 82)
 func stick_home() -> Vector2: return Vector2(safe().position.x + 118, safe().end.y - 118)
 func cta() -> Rect2:
 	var s := size(); var w := 320.0
-	return Rect2(Vector2(safe().position.x + 30 if not tall() else (s.x - w) / 2, safe().end.y - (112 if not tall() else 190)), Vector2(w, 82))
+	return Rect2(Vector2(safe().position.x + 30, safe().end.y - 112), Vector2(w, 82))
 
 func _input(e: InputEvent) -> void:
 	if main.sim == null: return
@@ -93,7 +98,9 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag: _drag(e.index, e.position)
 	elif e is InputEventMouseMotion and e.device != InputEvent.DEVICE_ID_EMULATION: _drag(99, e.position)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode in [KEY_SPACE, KEY_ENTER]:
+		if e.keycode in [KEY_ESCAPE, KEY_P]: main.hold(not main.held)
+		elif main.held: return
+		elif e.keycode in [KEY_SPACE, KEY_ENTER]:
 			if credits: credits = false
 			elif main.film.busy: return
 			elif main.g == main.G.MENU or main.g >= main.G.DEAD and main.since > READY: main.play()
@@ -108,6 +115,10 @@ func _drag(i: int, p: Vector2) -> void:
 	if stick.length() > 1.0: stick_o = p - stick.normalized() * 62.0; stick = stick.normalized()
 
 func _down(i: int, p: Vector2) -> void:
+	if main.held:
+		for k in 3: if choices()[k].has_point(p): [main.hold.bind(false), main.play, main.leave][k].call()
+		return
+	if main.g in [main.G.DIG, main.G.PLAY] and p.distance_to(hold_box()[0]) < hold_box()[1] * 1.5: main.hold(true); return
 	match main.g:
 		main.G.MENU:
 			if credits: credits = false; main.since = 0
@@ -118,7 +129,8 @@ func _down(i: int, p: Vector2) -> void:
 		main.G.DEAD, main.G.WON, main.G.FED:
 			if main.film.busy or main.since < READY: return
 			if main.film.offer() and share_box().grow(6).has_point(p): main.film.ask()
-			elif cta().grow(24).has_point(p): main.play()
+			elif home_box().grow(6).has_point(p): main.leave()
+			elif cta().grow(12).has_point(p): main.play()
 			elif main.replay.on: main.film.want = false; main.replay.stop(); main.film.heard()
 			elif _pick_side(p): return
 		main.G.DIG: taps += 1
@@ -211,7 +223,6 @@ func _process(dt: float) -> void:
 
 # Painting ----------------------------------------------------------------
 func txt(c: Control, f: Font, s: String, p: Vector2, sz: int, col := INK, al := 0) -> void:
-	if sz < 30 and tall(): sz = int(sz * 1.3)      # a phone held upright is narrow: small print has to grow
 	var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	var q := p - Vector2([0.0, w * .5, w][al], 0)
 	c.draw_string_outline(f, q + Vector2(0, sz * .035), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, maxi(3, sz / 12), Color(.04, .025, .015, (.34 if sz > 40 else .6) * col.a))
@@ -226,13 +237,14 @@ func paint(c: Control) -> void:
 	if main.sim == null or main.world == null:
 		c.draw_rect(Rect2(Vector2.ZERO, s), Color(.07, .05, .035)); txt(c, med, "Burying the eggs…", s * .5, 28, INK, 1); return
 	if main.film.busy: _filming(c, s); return
+	if main.held: _stopped(c, s); return
 	if main.replay.on: _again(c, s); return
 	match main.g:
 		main.G.MENU: _title(c, s, r)
 		main.G.DIG:
-			_finger(c, Vector2(s.x / 2, s.y * (.80 if not tall() else .76)))
-		main.G.PLAY when main.bird: _fly(c, s, r)
-		main.G.PLAY: _play(c, s, r)
+			_hold_icon(c); _finger(c, Vector2(s.x / 2, s.y * .80))
+		main.G.PLAY when main.bird: _fly(c, s, r); _hold_icon(c)
+		main.G.PLAY: _play(c, s, r); _hold_icon(c)
 		main.G.FED: _fed(c, s, r)
 		_: _end(c, s, r)
 
@@ -258,8 +270,8 @@ func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	if credits: _credits(c, s, r); return
 	txt(c, med, "GORE  " + ("FULL" if Save.gore else "LOW"), gore_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
 	txt(c, med, "CREDITS", credit_box().get_center() + Vector2(0, 8), 20, Color(INK, .75), 1)
-	var sz := 122 if not tall() else 148; var x := r.position.x + 28 if not tall() else s.x / 2; var al := 0 if not tall() else 1
-	var y := r.position.y + (128 if not tall() else 210)
+	var sz := 122; var x := r.position.x + 28; var al := 0
+	var y := r.position.y + 128
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
 	txt(c, med, main.map.line, Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
 	_sides(c); _button(c, "HUNT" if hunts() else "HATCH", cta())
@@ -277,10 +289,24 @@ func _choice(c: Control, b: Rect2, t: String, on: bool, z: int) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, .92) if on else Color(0, 0, 0, .34); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
 	var w := big.get_string_size(t, 0, -1, z).x; c.draw_string(big, b.get_center() + Vector2(-w / 2, z * .35), t, 0, -1, z, Color(.10, .05, .02) if on else Color(INK, .8))
 
+func _stopped(c: Control, s: Vector2) -> void:
+	c.draw_rect(Rect2(Vector2.ZERO, s), Color(.04, .025, .015, .66)); txt(c, big, "PAUSED", Vector2(s.x / 2, s.y * .27), 84, INK, 1)
+	_button(c, "KEEP GOING", choices()[0])
+	for k in [1, 2]: _choice(c, choices()[k], ["START AGAIN", "MAIN MENU"][k - 1], false, 36)
+
+func _hold_icon(c: Control) -> void:
+	var b := hold_box(); var p: Vector2 = b[0]; c.draw_circle(p, b[1], Color(0, 0, 0, .22)); c.draw_arc(p, b[1], 0, TAU, 48, Color(INK, .22), 1.5, true)
+	for x in [-7, 7]: c.draw_line(p + Vector2(x, -10), p + Vector2(x, 10), Color(INK, .85), 6, true)
+
+## A little house: back to the title.
+func _home(c: Control) -> void:
+	var b := home_box(); var p := b.get_center(); var sb := StyleBoxFlat.new(); sb.bg_color = Color(0, 0, 0, .45); sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
+	c.draw_polyline(PackedVector2Array([p + Vector2(-24, 0), p + Vector2(0, -22), p + Vector2(24, 0)]), INK, 4, true); c.draw_polyline(PackedVector2Array([p + Vector2(-16, -4), p + Vector2(-16, 20), p + Vector2(-5, 20), p + Vector2(-5, 6), p + Vector2(5, 6), p + Vector2(5, 20), p + Vector2(16, 20), p + Vector2(16, -4)]), INK, 4, true)
+
 ## Over a replay: black bars, and the way out.
 func _again(c: Control, s: Vector2) -> void:
-	var h := s.y * (.09 if not tall() else .12); c.draw_rect(Rect2(0, 0, s.x, h), Color.BLACK); c.draw_rect(Rect2(0, s.y - h, s.x, h), Color.BLACK)
-	_button(c, _go(), cta()); if main.film.offer(): _share(c)
+	var h := s.y * .09; c.draw_rect(Rect2(0, 0, s.x, h), Color.BLACK); c.draw_rect(Rect2(0, s.y - h, s.x, h), Color.BLACK)
+	_button(c, _go(), cta()); _home(c); if main.film.offer(): _share(c)
 
 func hunts() -> bool: return Save.hawk and main.map.hawk
 func _go() -> String: return "HUNT AGAIN" if hunts() else "HATCH AGAIN"
@@ -311,14 +337,14 @@ func _fly(c: Control, s: Vector2, r: Rect2) -> void:
 	_back_icon(c, b.back, down("back"))
 
 func _fed(c: Control, s: Vector2, r: Rect2) -> void:
-	var n: int = main.bird.body.eaten; var k := clampf(main.since * 5.0, 0, 1); var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200); var top: bool = n > main.most_was
+	var n: int = main.bird.body.eaten; var k := clampf(main.since * 5.0, 0, 1); var x := r.position.x + 30; var al := 0; var y := r.position.y + 120; var top: bool = n > main.most_was
 	txt(c, big, "%d EATEN" % n, Vector2(x, y), 104, Color(INK, k), al)
 	txt(c, med, "new best" if top else "best %d" % main.most_was, Vector2(x, y + 66), 42, Color(Color(1, .82, .48) if top else INK, k), al)
-	if main.since > READY: _sides(c); _button(c, _go(), cta()); if main.film.offer(): _share(c)
+	if main.since > READY: _sides(c); _button(c, _go(), cta()); _home(c); if main.film.offer(): _share(c)
 
 func _strip(c: Control, s: Vector2, L: Vector2, me: MatchSim.Runner, at: float) -> void:
 	# Course strip: every runner as a tick between nest and rock
-	var bw := minf(s.x * (.40 if not tall() else .86), 480.0); var bx := (s.x - bw) / 2; var by := L.y + 22.0
+	var bw := minf(s.x * .40, 480.0); var bx := (s.x - bw) / 2; var by := L.y + 22.0
 	var goal: Goal = main.sim.goal; var from := 0.0
 	for q in goal.strip: c.draw_line(Vector2(bx + bw * from, by), Vector2(bx + bw * q[0], by), q[1], 3); from = q[0]
 	for o in main.sim.runners:
@@ -330,7 +356,7 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var L := r.position
 	if main.sim.goal.strip: _strip(c, s, L, me, main.sim.goal.along(me))
 	if me.st == MatchSim.S.HELD:      # the lizard shows how the fight is going; only a first-timer gets the finger
-		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62) if not tall() else Vector2(s.x / 2, s.y * .80))
+		if me.novice and me.grabs == 1: _finger(c, Vector2(s.x * .79, s.y * .62))
 		return
 	_threats(c, s, me); _glint(c, s, me)
 	# Controls
@@ -414,11 +440,11 @@ func _back_icon(c: Control, b: Array, on: bool) -> void:
 const READY := .55         # seconds from the end of a run until you can go again
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
-	var x := r.position.x + 30 if not tall() else s.x / 2; var al := 0 if not tall() else 1; var y := r.position.y + (120 if not tall() else 200)
-	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104 if not tall() else 96, Color(INK if won else Color(1, .45, .32), k), al)
+	var x := r.position.x + 30; var al := 0; var y := r.position.y + 120
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
 	# How well, against the best yet
-	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x if not tall() else (s.x - w) / 2; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)
+	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)
 	if f >= 0:
 		var b: float = goal.share(main.sim, maxf(main.was_best, main.far)); var grow := f * smoothstep(0.0, .5, main.since)
 		c.draw_rect(Rect2(x0, by, w, 10), Color(0, 0, 0, .45 * k)); c.draw_rect(Rect2(x0, by, w * grow, 10), Color(HOT, k)); c.draw_rect(Rect2(x0 + w * b - 2, by - 8, 4, 26), Color(INK, k))

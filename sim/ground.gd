@@ -12,6 +12,11 @@ class Rock:
 	var yaw: float
 	var cover: bool    # big enough that hawks cannot dive beside it
 	var low := false   # one to leap over
+	## How far out its side is in this direction from its middle, at body height.
+	func edge(dx: float, dz: float) -> float:
+		if kind < 0: return r
+		var u := fposmod(atan2(dx * sin(yaw) + dz * cos(yaw), dx * cos(yaw) - dz * sin(yaw)) / TAU, 1.0) * RockShape.N; var i := int(u) % RockShape.N; var E: Array = RockShape.EDGE[kind]
+		return r * lerpf(E[i], E[(i + 1) % RockShape.N], u - floorf(u)) * .95
 
 ## A fallen trunk: leap it or go round.
 class Trunk:
@@ -78,6 +83,7 @@ func lumps(_x: float, _z: float) -> float: return 1.0                # how uneve
 func perch() -> Vector3: return Vector3(0, 0, 12)                    # where a hawk somebody flies starts out
 
 const NONE := []
+const STEP := .30              # a lizard walks up anything lower
 static func _cell(p: float, x: float) -> int: return int(floorf(p / 8.0) + 8.0) * 64 + clampi(int(floorf(x / 8.0)) + 32, 1, 62)
 ## Every rock within reach of here, and some that are not.
 func rocks_near(p: float, x: float) -> Array: return buckets.get(_cell(p, x), NONE)
@@ -104,13 +110,33 @@ func blocks_near(p: float, x: float) -> Array: return block_buckets.get(_cell(p,
 ## Moves a body of this radius clear of straight-sided things. Tops can be stood on.
 func shove(q: Vector3, pad: float) -> Vector3:
 	for k: Block in blocks_near(-q.z, q.x):
-		if not k.on or q.y > k.pos.y + k.h - .12 or q.y < k.pos.y - 3.0: continue
+		if not k.on or q.y > k.pos.y + k.h - STEP or q.y < k.pos.y - 3.0: continue
 		var d := Vector2(q.x - k.pos.x, k.pos.z - q.z).rotated(-k.yaw); var gap := d.abs() - k.half - Vector2(pad, pad)
 		if gap.x >= 0 or gap.y >= 0: continue
 		if gap.x > gap.y: d.x = signf(d.x if d.x else 1.0) * (k.half.x + pad)
 		else: d.y = signf(d.y if d.y else 1.0) * (k.half.y + pad)
 		d = d.rotated(k.yaw); q.x = k.pos.x + d.x; q.z = k.pos.z - d.y
 	return q
+
+## Where a round thing of this size has to go to be out of whatever it is in. For looks: it
+## lets things rest on top of rocks as well as against them.
+func push(q: Vector3, pad: float) -> Vector3:
+	var o := q
+	for k: Rock in rocks_near(-q.z, q.x):
+		var dx := o.x - k.pos.x; var dz := o.z - k.pos.z; var R := k.r * 1.25 + pad; var dd := dx * dx + dz * dz
+		if dd > R * R or o.y > k.pos.y + k.h * 1.1 + pad: continue
+		var e := k.edge(dx, dz) + pad; var H := k.h + pad; var v := Vector3(dx / e, maxf(o.y - k.pos.y, 0.0) / H, dz / e); var l := v.length()
+		if l < 1.0 and l > .001: v /= l; o = Vector3(k.pos.x + v.x * e, k.pos.y + v.y * H, k.pos.z + v.z * e)
+	if blocks:
+		for k: Block in blocks_near(-q.z, q.x):
+			if not k.on or o.y > k.pos.y + k.h + pad or o.y < k.pos.y - 3.0: continue
+			var d := Vector2(o.x - k.pos.x, k.pos.z - o.z).rotated(-k.yaw); var gap := d.abs() - k.half - Vector2(pad, pad)
+			if gap.x >= 0 or gap.y >= 0: continue
+			if o.y - (k.pos.y + k.h + pad) > maxf(gap.x, gap.y): o.y = k.pos.y + k.h + pad; continue
+			if gap.x > gap.y: d.x = signf(d.x if d.x else 1.0) * (k.half.x + pad)
+			else: d.y = signf(d.y if d.y else 1.0) * (k.half.y + pad)
+			d = d.rotated(k.yaw); o.x = k.pos.x + d.x; o.z = k.pos.z - d.y
+	return o
 
 ## The top of whatever block is under these feet, or nothing.
 func top(q: Vector3) -> float:

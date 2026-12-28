@@ -119,12 +119,12 @@ func update(al: float, dt: float) -> void:
 	var P := r.prev.lerp(r.pos, al); var since: float = main.since; var low: float = main.low; var dread: float = main.dread; var gt: float = main.gt
 	var held := r.st == MatchSim.S.HELD or r.st == MatchSim.S.DEAD
 	var air := (held and r.killer in [-1, MatchSim.K.HAWK] or r.st == MatchSim.S.RUN) and P.y - course.height(P.x, P.z) > 1.9
-	var port: Vector2 = main.get_viewport().get_visible_rect().size; var tall := port.y > port.x
+	var port: Vector2 = main.get_viewport().get_visible_rect().size
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	if g == G.DIG:
 		# Looking up out of the hole
 		main.cam_pos = P + Vector3(0, .55, .25)
-		cam.fov = 78 if not tall else 88
+		cam.fov = 78
 		cam.global_transform = Transform3D(Basis.from_euler(Vector3(lerpf(1.15, .55, me.dig), sin(gt * .9) * .05, 0)), main.cam_pos)
 		cam.translate(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * main.hud.kick_t * .03)
 		return
@@ -158,16 +158,15 @@ func update(al: float, dt: float) -> void:
 	if jaws and by == MatchSim.K.CAT: back = 5.2; up = .5
 	if air: back = 2.2; up = 1.7; ahead = -.6
 	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
-	if tall: back *= 1.12; up *= 1.15
-	var fov := 54.0 if not tall else 72.0
+	var fov := 54.0
 
 	# 2. Fit the hunter in ---------------------------------------------------
 	up += _lift * (.5 + back * .38) * (1.0 - low) * (1.0 - float(held))
-	var hh := deg_to_rad((68.0 if not tall else 80.0) * .5); _back0 = back; _up0 = up - _lift * (.5 + back * .38) * (1.0 - low) * (1.0 - float(held)); _half = Vector2(atan(tan(hh) * port.x / port.y), hh)
+	var hh := deg_to_rad(34.0); _back0 = back; _up0 = up - _lift * (.5 + back * .38) * (1.0 - low) * (1.0 - float(held)); _half = Vector2(atan(tan(hh) * port.x / port.y), hh)
 	if mine: _own(me, dt)
 	elif owner: owner = null
 	frame = move_toward(frame, float(owner != null and low < .3), dt / (Tune.CAMERA_FRAMES_IN if owner else Tune.CAMERA_FRAMES_OUT)); var fw := smoothstep(0.0, 1.0, frame) * (1.0 - fr)
-	var wide := lerpf(fov, 68.0 if not tall else 80.0, fw)
+	var wide := lerpf(fov, 68.0, fw)
 	if owner: _solve(P, owner.prev.lerp(owner.pos, al), steer, back, _up0, _half, dt)
 	if frame <= 0: _back = 0.0
 	if fw > 0: back = lerpf(back, _back, fw); up = lerpf(up, _up, fw)
@@ -239,7 +238,7 @@ var _over := 0.0      # looking straight down, because there is a boulder where 
 ## Behind a hawk somebody is flying, looking the way it is going, so that whatever
 ## a dive will hit is in the middle of the picture and not behind the bird.
 func fly(q: MatchSim.Pred, al: float, dt: float) -> void:
-	var b: HawkBody = q.body; var P := q.prev.lerp(q.pos, al); var port: Vector2 = main.get_viewport().get_visible_rect().size; var tall := port.y > port.x; var down := q.st == 8
+	var b: HawkBody = q.body; var P := q.prev.lerp(q.pos, al); var port: Vector2 = main.get_viewport().get_visible_rect().size; var down := q.st == 8
 	_hands(dt); var fr := taken(); owner = null; frame = 0.0
 	var k := 1.0 - exp(-dt * Tune.BIRD_CAMERA_TURNS)
 	steer = lerp_angle(steer, lerp_angle(q.pyaw, q.yaw, al), k); _fy = steer
@@ -248,12 +247,12 @@ func fly(q: MatchSim.Pred, al: float, dt: float) -> void:
 	if not down: _over = 0.0
 	p = lerpf(p, -1.2, _over)
 	var f := Vector3(-sin(yaw) * cos(p), sin(p), -cos(yaw) * cos(p)); var side := f.cross(Vector3.UP).normalized(); var u := side.cross(f)
-	var c := P - f * Tune.BIRD_CAMERA_BACK * (1.1 if tall else 1.0) + u * Tune.BIRD_CAMERA_UP * (1.0 if tall else .62)
+	var c := P - f * Tune.BIRD_CAMERA_BACK + u * Tune.BIRD_CAMERA_UP * .62
 	c.y = maxf(c.y, HawkBody.floor_at(main.sim, c.x, c.z) + .5); main.cam_pos = c
 	var eye := P + Vector3(0, .3, 0); var reach := open(eye, c)
 	if down and reach < .45: _over = minf(1.0, _over + dt * 5.0)
 	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * 4.0))
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT; cam.fov = lerpf(cam.fov, (56.0 if not tall else 74.0) + 14.0 * smoothstep(Tune.BIRD_GLIDE, Tune.BIRD_DIVE_SPEED, b.speed), 1.0 - exp(-dt * 5.0))
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT; cam.fov = lerpf(cam.fov, 56.0 + 14.0 * smoothstep(Tune.BIRD_GLIDE, Tune.BIRD_DIVE_SPEED, b.speed), 1.0 - exp(-dt * 5.0))
 	var gt: float = main.gt; var sh: float = main.shake * main.shake + .05 * smoothstep(15.0, 27.0, b.speed); var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
 	var lens := eye.lerp(c, _pull) + o
 	for i in 8:

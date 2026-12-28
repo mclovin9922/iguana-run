@@ -317,6 +317,13 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 				main.snd.at("scratch", p, 3, .9); for i in 5: main.fx.kick(p, main.fx.rnd(.7))
 			elif ours: main.snd.at("scratch", main._to(at, 9.0), 6, .8); main.thump(160)
 		"stolen": main.snd.at("snap", p, 0 if mine else -12, 1.2); if mine: main.thump(60); main._own("smirk", 0.0, .8)
+		"clamp":
+			var got: bool = main.me != null and e.x == main.me.id; main.snd.at("crunch", p, 4 if mine or got else -8, 1.15); main.fx.burst(p, 8, 2.0, dust(p))
+			if mine or got: main.shake = maxf(main.shake, .4); main.thump(140)
+			if got: main._own("caught", 0.0, 1.0)
+			elif mine: main._own("effort", 0.0, .8)
+		"unclamp": main.fx.burst(p, 6, 1.8, dust(p)); if mine or main.me and e.x == main.me.id: main.snd.at("thud", p, 1, 1.2); main.thump(70)
+		"bitten": main.snd.at("snap", p, 2 if d < 14.0 else -10, .8); main.fx.blood(p) if main.fx.has_method("blood") else main.fx.burst(p, 6, 1.6)
 		"grip": main.snd.at("claw_wet0", p, 2 if mine else -10, .8); if mine: main.thump(70)
 		"ungrip": main.snd.at("thud", p, -3 if mine else -14, 1.1)
 		"pickup": main.snd.at("snap", p, 0 if mine else -12, 1.5); if mine: main.thump(40); main._own("yes" if randf() < .5 else "smirk", 0.0, .5)

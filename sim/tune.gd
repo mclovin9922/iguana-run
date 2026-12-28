@@ -326,6 +326,16 @@ const BLOCK_REACH := 1.0             # from its edge
 const STEAL_SECONDS := 2.0           # digging one thing out of the pile
 const STEAL_REACH := 1.5
 const STOLEN_WORTH := .8             # what it counts for, unless the leaders had it
+# Clamping on to somebody
+const DRAG_REACH := 1.5
+const DRAG_SECONDS := 3.0            # at the very most
+const DRAG_SPEED := .55              # of a run, with somebody in your jaws
+const DRAG_TIRES := .24              # stamina a second, both of them
+const DRAG_TIRES_LOADED := 1.6       # times that for a victim with food
+const DRAG_FIGHT := .10              # more, for whoever is being pulled against, and half for pulling
+const DRAG_LOSER_DAZED := 1.0        # seconds; and the loser drops what it had
+const DRAG_REST := 6.0               # before the same lizard can clamp on again
+const DRAG_IMMUNE := 4.0             # before anybody can clamp on to the same one
 # How the bots think here
 const BOT_RAIDS_BEHIND := 6.0        # points off the lead before a raid tempts them
 const BOT_RAID_LIKES := 1.7          # against going for food

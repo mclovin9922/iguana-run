@@ -45,11 +45,36 @@ func _shut_out(r: MatchSim.Runner, d: ResortSim.Den) -> void:
 
 func plan(r: MatchSim.Runner) -> void:
 	r.input.use = false
+	if s.jaws.has(r.id): var a := s.runners[s.jaws[r.id]]; r.want = Vector2(r.pos.x - a.pos.x, a.pos.z - r.pos.z).normalized(); return
+	if s.clamps.has(r.id): _drag(r); return
 	var f := s.hauling(r); if f: _haul(r, f); return
+	if _fights(r): return
 	if r.below >= 0: _under(r); return
 	if _reflex(r): return
 	if s.carrying(r): enter(r, s._den(r)); r.bsprint = r.stamina > .5 or r.seen.get("dash", false) and r.stamina > .1; r.seen["dash"] = r.bsprint; return
 	_work(r)
+
+## Somebody to go for, or to be got off a partner.
+func _fights(r: MatchSim.Runner) -> bool:
+	if s.carrying(r): return false
+	for m in s.mates(r):
+		if not s.jaws.has(m.id) or m.pos.distance_to(r.pos) > 9.0 or m.below != r.below: continue
+		if s.mate_in_jaws(r): r.want = Vector2.ZERO; r.input.roll = true
+		else: toward(r, m.pos); r.bsprint = true
+		return true
+	var o := s.foe_for(r); if o == null or s.worry(r): return false
+	if o.below == s._den(r).id or s.carrying(o) and r.stamina > .5 and s.rng.randf() < .2 + r.skill * .4: r.input.use = true; toward(r, o.pos); return true
+	return false
+## Out of the burrow, or into the pool, or wherever hurts.
+func _drag(r: MatchSim.Runner) -> void:
+	r.input.use = r.stamina > .08
+	if r.below >= 0:
+		r.want = Vector2.ZERO
+		if s.dens[r.below].team == s.team(r): leave(r)
+	else:
+		var P := ResortGround.POOL; var c := Vector3(clampf(r.pos.x, P.x, P.z), 0, -clampf(-r.pos.z, P.y, P.w)); var to := c
+		if c.distance_to(r.pos) > 14.0: for q in s.preds: if q.kind == MatchSim.K.CAT: to = q.pos
+		toward(r, to)
 
 func _under(r: MatchSim.Runner) -> void:
 	var d := s.dens[r.below]; var x := d.hole.local(r.pos).x; var own := d.team == s.team(r); var j: Job = jobs.get(r.id)

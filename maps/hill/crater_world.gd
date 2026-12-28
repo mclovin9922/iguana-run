@@ -82,6 +82,8 @@ static func _islet(r: float, deep: float, n: int, seed_: int, cap := 0.0) -> Mes
 func _spark(p: Vector3, up := 3.0) -> void: main.fx.puff(p, Vector3(randf_range(-.6, .6), randf_range(.5, 1.4) * up, randf_range(-.6, .6)), Color(2.2, .85, .25), randf_range(.03, .07), randf_range(1.0, 2.4), -.3, .3, 0)
 func _smoke(p: Vector3, size := 1.0, col := Color(.20, .16, .16)) -> void: main.fx.puff(p, Vector3(.3, 1.3, .2), col, size, 3.2, -.1, 2.6, 0)
 
+func props(m: Node3D) -> void: super(m); if m.iguanas.crest == null: m.iguanas.wear_crests()
+
 func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	mk = super(sim, al, dt, mk); var s := sim as HillSim; _throne(s, dt); _molten(s, dt); _bodies(s, al, dt)
 	if randf() < dt * 14.0: var a := randf() * TAU; var l := sqrt(randf()) * 8.0; _spark(Vector3(cos(a) * l, CraterGround.LAVA + .1, sin(a) * l))

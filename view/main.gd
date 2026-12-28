@@ -631,6 +631,7 @@ func _draw_all(al: float, dt: float) -> void:
 		if r.st == MatchSim.S.NEST: continue
 		var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al)
 		var d := P.distance_to(c)
+		iguanas.lit = sim.pips(r)
 		if d > 130 or r.st in [MatchSim.S.RUN, MatchSim.S.SWIM, MatchSim.S.DONE] and not _seen(P, 1.6): continue
 		var spd := Vector2(r.vel.x, r.vel.z).length()
 		var up := Vector3.UP; var fr := 0.0; var wa := 0.0; var wp := 0.0; var sway := 0.0
@@ -700,6 +701,7 @@ func _draw_all(al: float, dt: float) -> void:
 				var q := world.relief.stand(P, yaw, size); P.y = q[0] + maxf(0.0, air) - SINK
 				if air < .10: up = (q[1] + Vector3(cos(yaw), 0, -sin(yaw)) * sway).normalized(); if d < 9.0 and spd > .6: _step(i, P, yaw, up, stride[i], size)
 		(iguanas if r.side == 0 else risen).put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
+	iguanas.lit = -1
 	for b in phys.laid:
 		var d: float = b[0].origin.distance_to(c)
 		if d < 80.0 and _seen(b[0].origin, 1.6): iguanas.put(b[0], Color(36.0 + b[5], b[1], b[2], b[3]), d + 2.0, 1.0 + b[4])

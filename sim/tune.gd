@@ -432,14 +432,43 @@ const SLAB_SLIPPERY := 8.0           # degrees at which feet begin to slip
 const SLAB_THROWS := 21.0            # and at which nobody can stay on
 const SLAB_SLIDE := 34.0             # pull down the slope, metres a second each second at SLAB_THROWS
 
-# Headbutts
-const BUTT_SECONDS := 0.24           # how long the charge lasts
-const BUTT_SPEED := 15.0
+# Headbutts: each pair is a tap and a full charge
+const BUTT_CHARGE := 0.85            # seconds held for a full one
+const BUTT_HOLD := 2.2               # it goes off by itself after this
+const BUTT_WIND_SPEED := 0.55        # share of speed left while charging
+const BUTT_SECONDS := [0.18, 0.34]   # how long the lunge lasts
+const BUTT_SPEED := [13.0, 17.5]
+const BUTT_THROWS := [15.0, 29.0]
+const BUTT_LIFTS := [3.0, 5.0]
+const BUTT_STUN := [0.40, 0.90]
+const BUTT_COOLDOWN := [0.9, 2.2]
 const BUTT_REACH := 1.15
-const BUTT_THROWS := 27.0
-const BUTT_LIFTS := 4.6
-const BUTT_STUN := 0.9
-const BUTT_COOLDOWN := 2.4
+const BUTT_CHARGED := 0.5            # from here up it counts as charged: it can clash, and a miss slides
+const BUTT_SLIDES := 0.55            # seconds a charged miss carries you on, out of control
+const CLASH_THROWS := 17.0           # two of them head to head
+const CLASH_STUN := 0.45
+const CLING_SECONDS := 2.0           # hanging from an edge
+const CLING_TAPS := 7                # to climb back up
+const CLING_SPEED := 14.0            # thrown faster than this, there is no catching hold
+const STOMP_REACH := 1.5             # a leap this close to where someone hangs knocks them off
+const SNEEZE_REACH := 2.7
+const SNEEZE_BLINDS := 1.0
+const SNEEZE_COOLDOWN := 11.0
+
+# Whose doing it was when somebody ends up in the lava
+const STEAL_SHOVE_COUNTS := 3.0      # seconds since the last shove
+const STEAL_TILT_COUNTS := 1.5       # seconds since feet slipped on the slab
+
+# Heat, counted in seconds on the throne
+const HEAT_FRESH := 4.0              # this long after climbing on, headbutts are stronger
+const HEAT_FRESH_BUTT := 1.20
+const HEAT_HOT := 15.0               # from here on: slower, and thrown further
+const HEAT_SPENT := 25.0             # nothing more lights up until you have cooled
+const HEAT_COOLED := 7.0             # and below this you are yourself again
+const HEAT_SPEED := 0.80
+const HEAT_THROWN := 1.35
+const HEAT_POOL_COOLS := 6.0         # seconds of heat lost a second in a pool
+const HEAT_AWAY_COOLS := 0.6         # and anywhere off the crater
 
 # --- Infection ------------------------------------------------------------------
 const INFECT_SEATS := 10

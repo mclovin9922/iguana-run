@@ -15,7 +15,7 @@ var style := {}                 # runner id: how this bot goes about it
 var tied: Array[int] = []       # who is level, once time is up
 
 func _seat(humans: int) -> void:
-	trick = "butt"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
+	trick = "butt"; spare = "sneeze"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
 	c.flood = CraterGround.FLOOD_LOW; c.slab.on = false; c.slab.r = Tune.SLAB_RADIUS; c.slab.lean = Vector2.ZERO; for i in 4: c.streams[i] = -1.0; c.stream_from[i] = 0.0
 	var S := range(c.starts.size()); for i in range(S.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: int = S[i]; S[i] = S[j]; S[j] = t
 	lay_ways(33.0); spot = rng.randi() % 3; phase = P.BUBBLES; left = Tune.SLAB_BUBBLES
@@ -32,8 +32,8 @@ func _count() -> void:
 	king = up[0] if up.size() == 1 else null; if up.size() > 1 and not crowded: ev("contest", crater.spots[spot])
 	crowded = up.size() > 1
 	if king != was: reign = 0.0; if king: ev("king", king.pos, king.id)
-	if king == null or winner: return
-	var n := lit(king); held[king.id] = minf(held.get(king.id, 0.0) + DT, Tune.HILL_TARGET); reign += DT
+	if king == null or winner or spent.has(king.id): return
+	var n := lit(king); held[king.id] = held.get(king.id, 0.0) + DT; reign += DT
 	if lit(king) > n: ev("spine", king.pos, king.id, lit(king))
 
 ## Eight groups end it there and then. When time is up, so does having the most of them; and
@@ -63,7 +63,7 @@ var left := 0.0                 # of this part of it
 var stays := false              # this one is not going down again
 
 func on_throne(r: Runner) -> bool:
-	return r.st == S.RUN and phase in [P.FLOATS, P.SINKS] and crater.slab.over(r.pos.x, r.pos.z) and r.pos.y > crater.slab.height(r.pos.x, r.pos.z) - .4
+	return r.st == S.RUN and not clings.has(r.id) and phase in [P.FLOATS, P.SINKS] and crater.slab.over(r.pos.x, r.pos.z) and r.pos.y > crater.slab.height(r.pos.x, r.pos.z) - .4
 func tilt() -> float: return rad_to_deg(atan(crater.slab.lean.length()))
 
 func _float() -> void:
@@ -85,6 +85,7 @@ func weight(r: Runner) -> Vector2: return Vector2(r.pos.x - crater.slab.at.x, r.
 func _lean(b: CraterGround.Slab) -> void:
 	var m := Vector2.ZERO; for r in runners: if r.st == S.RUN and b.over(r.pos.x, r.pos.z) and r.pos.y < b.height(r.pos.x, r.pos.z) + .3: m += weight(r)
 	var l := m.length(); var T: Array = Tune.SLAB_TILTS; var i := mini(int(l), T.size() - 2); var deg := lerpf(T[i], T[i + 1], clampf(l - i, 0, 1))
+	_blames(b, m)
 	b.lean = b.lean.lerp(-m.normalized() * tan(deg_to_rad(deg)), 1.0 - exp(-DT * Tune.SLAB_TILT_RATE))
 
 ## Feet slip once it leans enough; past a point there is no walking back up it.
@@ -93,11 +94,121 @@ func _slips(r: Runner) -> void:
 	var t := tilt(); if t < Tune.SLAB_SLIPPERY: return
 	var k := (t - Tune.SLAB_SLIPPERY) / (Tune.SLAB_THROWS - Tune.SLAB_SLIPPERY); var d := -b.lean.normalized() * Tune.SLAB_SLIDE * k * DT; r.vel.x += d.x; r.vel.z += d.y
 
+## Who, more than anyone, is putting it over: noted for everyone whose feet have gone.
+func _blames(b: CraterGround.Slab, m: Vector2) -> void:
+	if tilt() < Tune.SLAB_SLIPPERY or m.length() < .01: return
+	var by: Runner = null; var most := .05; var L := []
+	for r in runners:
+		if r.st != S.RUN or not b.over(r.pos.x, r.pos.z) or r.pos.y > b.height(r.pos.x, r.pos.z) + .3: continue
+		L.append(r); var k := weight(r).dot(m.normalized()); if k > most: most = k; by = r
+	for r in L: if by: slid[r.id] = [by.id, time]
+
+var fallen: Array[Runner] = []
+var slid := {}
+
+# --- Heat: still to come ---
+var heat := {}
+var scorched := {}
+var spent := {}
+func hot(_r: Runner) -> bool: return false
+func fresh(_r: Runner) -> bool: return false
+
 # --- Getting about --------------------------------------------------------------------
-func _move(r: Runner) -> void: super(r)
+func _move(r: Runner) -> void:
+	if clings.has(r.id): _hangs(r); return
+	if blind.has(r.id): blind[r.id] -= DT; if blind[r.id] <= 0: blind.erase(r.id)
+	r.slow = (Tune.BUTT_WIND_SPEED if wind.has(r.id) else 1.0) * (Tune.HEAT_SPEED if hot(r) else 1.0)
+	_winds(r)
+	if glide.has(r.id): r.input.move = Vector2.ZERO; r.input.sprint = false
+	if r.input.leap and _stomps(r): r.input.leap = false
+	if r.input.spit: _sneezes(r)
+	super(r)
+
+# --- Fighting -------------------------------------------------------------------------
+var wind := {}                  # runner id: seconds it has been winding up
+var butt := {}                  # runner id: [seconds of the lunge left, how hard]
+var glide := {}                 # runner id: [seconds of sliding left, which way]
+var cool := {}                  # runner id: until the next one
+var shoved := {}                # runner id: [by whom, when]
+var clings := {}                # runner id: [seconds left, the edge, outward, taps so far 0 to 1, is it the slab's]
+var blind := {}                 # runner id: seconds of it left
+var spat := {}                  # runner id: until the next sneeze
+
+func tapping(r: Runner) -> bool: return clings.has(r.id) or super(r)
+func can_trick(r: Runner) -> bool: return cool.get(r.id, 0.0) <= 0 and r.st == S.RUN and r.stun <= 0 and not clings.has(r.id) and not glide.has(r.id)
+func _trick(_r: Runner) -> void: pass
+func charge(r: Runner) -> float: return clampf(wind.get(r.id, 0.0) / Tune.BUTT_CHARGE, 0, 1)
+
+func _winds(r: Runner) -> void:
+	if r.input.roll and not wind.has(r.id) and can_trick(r): wind[r.id] = 0.0; ev("wind", r.pos, r.id)
+	if not wind.has(r.id): return
+	if r.stun > 0: wind.erase(r.id); return
+	if r.input.use and wind[r.id] < Tune.BUTT_HOLD: wind[r.id] += DT; return
+	var k := charge(r) if wind[r.id] > .15 else 0.0; wind.erase(r.id)
+	butt[r.id] = [lerpf(Tune.BUTT_SECONDS[0], Tune.BUTT_SECONDS[1], k), k]; cool[r.id] = lerpf(Tune.BUTT_COOLDOWN[0], Tune.BUTT_COOLDOWN[1], k); r.leap = 0.0; ev("butt", r.pos, r.id, int(k * 100))
+
+func _lunges(r: Runner) -> void:
+	if glide.has(r.id):
+		var g: Array = glide[r.id]; g[0] -= DT; g[1] *= exp(-DT * 2.4); r.vel.x = g[1].x; r.vel.z = g[1].z; if g[0] <= 0 or r.stun > 0: glide.erase(r.id)
+	if not butt.has(r.id): return
+	var B: Array = butt[r.id]; var k: float = B[1]; var f := Vector3(-sin(r.yaw), 0, -cos(r.yaw)); var v := lerpf(Tune.BUTT_SPEED[0], Tune.BUTT_SPEED[1], k); B[0] -= DT; r.vel.x = f.x * v; r.vel.z = f.z * v
+	for o in runners:
+		if o == r or o.st != S.RUN or o.safe > 0 or o.leap > 0 or clings.has(o.id): continue      # leap and it goes under you
+		var d := o.pos - r.pos; if absf(d.y) > 1.0: continue
+		d.y = 0; if d.length() > Tune.BUTT_REACH or d.normalized().dot(f) < .35: continue
+		butt.erase(r.id); var u := Vector3(-sin(o.yaw), 0, -cos(o.yaw))
+		if k >= Tune.BUTT_CHARGED and butt.has(o.id) and butt[o.id][1] >= Tune.BUTT_CHARGED and u.dot(f) < -.5:
+			butt.erase(o.id); _throw(r, -f, Tune.CLASH_THROWS, Tune.BUTT_LIFTS[0], Tune.CLASH_STUN, o); _throw(o, f, Tune.CLASH_THROWS, Tune.BUTT_LIFTS[0], Tune.CLASH_STUN, r); ev("clash", (r.pos + o.pos) * .5, r.id, o.id); return
+		var away := (f * .75 + d.normalized() * .25).normalized(); var hard := lerpf(Tune.BUTT_THROWS[0], Tune.BUTT_THROWS[1], k) * (Tune.HEAT_FRESH_BUTT if fresh(r) else 1.0) * (Tune.HEAT_THROWN if hot(o) else 1.0)
+		_throw(o, away, hard, lerpf(Tune.BUTT_LIFTS[0], Tune.BUTT_LIFTS[1], k), lerpf(Tune.BUTT_STUN[0], Tune.BUTT_STUN[1], k), r); r.vel = -f * 2.5; ev("butted", (r.pos + o.pos) * .5, o.id, r.id); return
+	if B[0] <= 0:
+		butt.erase(r.id); if k >= Tune.BUTT_CHARGED: glide[r.id] = [Tune.BUTT_SLIDES, Vector3(r.vel.x, 0, r.vel.z)]; ev("skids", r.pos, r.id)
+		else: r.vel.x *= .5; r.vel.z *= .5
+
+func _throw(o: Runner, way: Vector3, hard: float, lift: float, stun: float, by: Runner) -> void:
+	o.vel = way * hard + Vector3(0, lift, 0); o.stun = stun; o.pos.y += .08; o.bury = 0.0; butt.erase(o.id); wind.erase(o.id); glide.erase(o.id); shoved[o.id] = [by.id, time]
+
+## Over an edge, but not so fast that it cannot catch hold.
+func _catches(r: Runner) -> bool:
+	if not shoved.has(r.id) or time - shoved[r.id][1] > 1.5 or r.leap > 0 or r.st != S.RUN: return false
+	var was := crater.slab.over(r.prev.x, r.prev.z); var g := floor_under(r.prev); if r.prev.y > g + 1.0 or g - floor_under(r.pos) < 1.0 or crater.lava(r.prev.x, r.prev.z) > g - .1: return false
+	if Vector2(r.vel.x, r.vel.z).length() > Tune.CLING_SPEED or was and tilt() > Tune.SLAB_THROWS: return false
+	var out := Vector3(r.pos.x - r.prev.x, 0, r.pos.z - r.prev.z).normalized(); clings[r.id] = [Tune.CLING_SECONDS, Vector3(r.prev.x, g, r.prev.z), out, 0.0, was]
+	r.vel = Vector3.ZERO; r.stun = 0.0; r.peak = -99.0; r.leap = 0.0; wind.erase(r.id); ev("clings", r.pos, r.id); return true
+
+func _hangs(r: Runner) -> void:
+	var C: Array = clings[r.id]; var at: Vector3 = C[1]; var out: Vector3 = C[2]; _mends(r); C[0] -= DT
+	if C[4]: at.y = floor_under(at)
+	r.vel = Vector3.ZERO; r.pos = at + out * .42 + Vector3(0, -.62, 0); r.yaw = lerp_angle(r.yaw, dir_yaw(-out.x, -out.z), .35); r.input.roll = false
+	if r.input.mash: C[3] += 1.0 / Tune.CLING_TAPS; ev("claws", r.pos, r.id)
+	if C[3] >= 1.0:
+		clings.erase(r.id); r.pos = at - out * .55; r.pos.y = floor_under(r.pos); r.vel = -out * 3.0; r.safe = .5; shoved.erase(r.id); ev("climbs", r.pos, r.id)
+	elif C[0] <= 0 or r.pos.y < crater.lava(r.pos.x, r.pos.z) or C[4] and not crater.slab.over(at.x, at.z, .2) or not C[4] and crater.molten(at.x, at.z): _falls(r)
+
+func _falls(r: Runner) -> void: var out: Vector3 = clings[r.id][2]; clings.erase(r.id); r.pos += out * .35; r.vel = out * 2.5; r.stun = .8; r.peak = r.pos.y; ev("lets_go", r.pos, r.id)
+
+## A leap beside somebody hanging there comes down on their claws.
+func hanging_by(r: Runner) -> Runner:
+	for id in clings: if id != r.id and clings[id][1].distance_to(r.pos) < Tune.STOMP_REACH: return runners[id]
+	return null
+func _stomps(r: Runner) -> bool:
+	if r.stun > 0 or r.cool > 0: return false
+	var o := hanging_by(r); if o == null: return false
+	shoved[o.id] = [r.id, time]; ev("stomp", clings[o.id][1], o.id, r.id); _falls(o); r.cool = .6; r.vel.y = 2.4; r.pos.y += .05; return true
+
+func can_spare(r: Runner) -> bool: return spat.get(r.id, 0.0) <= 0 and r.stun <= 0
+func _sneezes(r: Runner) -> void:
+	if not can_spare(r): return
+	spat[r.id] = Tune.SNEEZE_COOLDOWN; ev("sneeze", r.pos, r.id); var f := Vector3(-sin(r.yaw), 0, -cos(r.yaw))
+	for o in runners:
+		if o == r or o.st != S.RUN: continue
+		var d := o.pos - r.pos; if d.length() > Tune.SNEEZE_REACH or d.normalized().dot(f) < .55: continue
+		blind[o.id] = Tune.SNEEZE_BLINDS; wind.erase(o.id); ev("blinded", o.pos, o.id, r.id)
 
 func _arrive(r: Runner) -> void:
-	_walls(r); if r.st != S.RUN: return
+	if r.st != S.RUN: return
+	_lunges(r); if _catches(r): return
+	_walls(r)
 	_slips(r)
 	if r.bot and r.leap > 0 and crater.slab.over(r.pos.x, r.pos.z): r.think = minf(r.think, .03)      # it looks where it lands
 	if r.pos.y < crater.lava(r.pos.x, r.pos.z) + .02 or r.pos.y < floor_under(r.pos) + .1 and crater.in_stream(r.pos.x, r.pos.z): kill(r, K.LAVA)
@@ -113,10 +224,14 @@ func _walls(r: Runner) -> void:
 	r.pos.y = maxf(r.prev.y, floor_under(r.pos)); r.vel.x *= .6; r.vel.z *= .6
 
 func kill(r: Runner, kind: int) -> void: super(r, K.LAVA if kind == K.FALL and crater.molten(r.pos.x, r.pos.z) else kind)
-func _lost(r: Runner) -> void: after[r.id] = Tune.HILL_BACK_AFTER
+func _lost(r: Runner) -> void:
+	after[r.id] = Tune.HILL_BACK_AFTER; if r.killer == K.LAVA: fallen.append(r)
+	for D in [wind, butt, glide, clings, blind]: D.erase(r.id)
+func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)      # a fall off the cone winds you, no worse
 
 func _hazards() -> void:
-	_float(); _count()
+	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
+	_float(); _count(); fallen.clear()
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))
@@ -135,24 +250,77 @@ func _way_back() -> Vector3:
 func shore(i: int, off := 0.0) -> Vector3:
 	var c := crater.spots[i]; var a := atan2(-c.z, c.x) + off; var v := CraterGround.dir(a) * (CraterGround.LAKE + 1.3); return Vector3(v.x, CraterGround.RIM, -v.y)
 
+func _brain(r: Runner) -> void:
+	if clings.has(r.id): r.input.mash = rng.randf() < DT * lerpf(Tune.BOT_TAPS_MIN, Tune.BOT_TAPS_MAX, r.skill); return
+	super(r); r.input.spit = false
+	if blind.has(r.id): r.input.move = Vector2.from_angle(r.id * 2.1 + time * 2.5) * .5; r.input.use = false; return
+	if hanging_by(r) and rng.randf() < DT * (1.0 + r.skill * 5.0): r.input.leap = true
+	_swings(r)
+
+## Winds up on whoever it has in mind, and lets go when they line up.
+func _swings(r: Runner) -> void:
+	var o := foe(r); var i := r.input
+	if o == null: i.use = false; return      # lets go of nothing in particular: a tap
+	var to := Vector2(o.pos.x + o.vel.x * .12 - r.pos.x, r.pos.z - o.pos.z - o.vel.z * .12); var d := to.length(); var face := Vector2(-sin(r.yaw), cos(r.yaw)).dot(to.normalized())
+	if d < Tune.SNEEZE_REACH * .85 and face > .75 and can_spare(r) and not blind.has(o.id) and (wind.has(o.id) or on_throne(o)) and rng.randf() < DT * 2.5 * r.skill: i.spit = true
+	var far := r.pos + Vector3(to.x, 0, -to.y).normalized() * 5.2; var safe := not course.deadly(far.x, far.z) or r.skill < .30
+	if wind.has(r.id):
+		i.move = to.normalized() * (1.0 if d > 1.6 else .3); i.sprint = false
+		var ready: bool = wind[r.id] >= (Tune.BUTT_CHARGE * (.55 + .5 * r.skill) if safe else .1); i.use = not (ready and face > .92 and d < (4.6 if safe else 1.9) or wind[r.id] > Tune.BUTT_HOLD * .9)
+	elif can_trick(r) and face > .6 and d < (4.6 if safe else 1.8) and rng.randf() < DT * (2.0 + r.skill * 7.0): i.roll = true; i.use = true
+
+## Whoever is in its way: on the throne, anyone near enough; off it, whoever is up there or beside the same jump.
+func foe(r: Runner) -> Runner:
+	if r.st != S.RUN or r.stun > 0 or r.leap > 0: return null
+	var b: Runner = null; var bd := 4.6; var on := on_throne(r)
+	for o in runners:
+		if o == r or o.st != S.RUN or o.safe > 0 or clings.has(o.id) or absf(o.pos.y - r.pos.y) > .9: continue
+		var d := o.pos.distance_to(r.pos); if d >= bd: continue
+		if on == on_throne(o) and (on or r.pos.y > CraterGround.TERRACE - .3 and (d < 3.2 or lit(o) > lit(r))): bd = d; b = o
+	return b
+
 func _plan(r: Runner) -> void:
 	var on := on_throne(r); var up := r.pos.y > CraterGround.TERRACE - .6
+	var o := foe(r); if o and wind.has(r.id): return
 	if on: _reigns(r); return
+	# Too hot to hold it: into the nearest water, and stay there until it is out of the bones
+	var h: float = heat.get(r.id, 0.0)
+	if hot(r) or h > 9.0 and king != null and king != r and style[r.id] > .35 or h > 1.5 and crater.in_pool(r.pos) and king != null:
+		var b := crater.pools[3]; var bd := 1e9
+		for i in 4: if i == 3 or crater.flood < -.4: var d := r.pos.distance_to(crater.pools[i]) + (0.0 if up == (i == 3) else 14.0); if d < bd: bd = d; b = crater.pools[i]
+		if go(r, b, .6): r.want = Vector2.ZERO
+		return
+	if o and rng.randf() < .4 + r.skill * .4 and can_trick(r): var d := Vector2(o.pos.x - r.pos.x, r.pos.z - o.pos.z); r.want = d.normalized(); return
 	_climbs(r, up)
+
+func others(r: Runner) -> int: return runners.filter(func(o): return o != r and on_throne(o)).size()
 
 func _climbs(r: Runner, _up: bool) -> void:
 	var b := crater.slab; var off: float = (style[r.id] - .5) * .7; var S := shore(spot, off); var flat := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
-	if b.on and phase != P.SINKS and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
+	if b.on and phase != P.SINKS and not (others(r) >= 2 and style[r.id] > .5) and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
 		var ready := r.cool <= 0 and r.stun <= 0 and b.y > CraterGround.LAVA + .4; var facing := Vector2(-sin(r.yaw), cos(r.yaw)).dot(flat.normalized())
 		if ready and facing > .85: r.bleap = true; r.want = flat.normalized()
 		else: r.want = flat.normalized() * (.12 if facing < .85 else .01)      # turn on the spot
 		return
+	var there := others(r)
+	if there >= 2 and style[r.id] > .5: S = shore(spot, off + .75 * signf(off + .001))      # let them sort it out first
 	if go(r, S, .7): r.want = flat.normalized() * .02
 	r.bsprint = r.stamina > .4 or r.seen.get("dash", false) and r.stamina > .08; r.seen["dash"] = r.bsprint
 
 func _reigns(r: Runner) -> void:
-	var b := crater.slab; var c := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
+	var b := crater.slab; var c := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y); var with := runners.filter(func(o): return o != r and on_throne(o))
 	if phase == P.SINKS and left < Tune.SLAB_SINKS - .4 * (2.0 - r.skill): _leaves(r); return
+	if spent.has(r.id) or hot(r) and with.size() > 0 and r.skill > .45: _leaves(r); return
+	# Two more on it already: run to the low side, let it go over, and be gone before it does
+	if with.size() >= 2 and r.skill > .45 and not wind.has(r.id):
+		if tilt() > Tune.SLAB_SLIPPERY * 1.3 and r.cool <= 0: _leaves(r); return
+		var m := Vector2.ZERO; for o in with: m += weight(o)
+		var to := b.at + m.normalized() * b.r * .72 if m.length() > .2 else b.at + Vector2.from_angle(r.id) * b.r * .72
+		if m.dot(weight(r)) >= 0 or r.pos.distance_to(Vector3(to.x, r.pos.y, to.y)) > .5:
+			r.want = Vector2(to.x - r.pos.x, r.pos.z - to.y).limit_length(1.0); if time - r.seen.get("tips", -9.0) > 5.0: r.seen["tips"] = time; ev("tips", r.pos, r.id)
+			return
+	if with.size() == 1 and can_trick(r):
+		var o: Runner = with[0]; r.want = Vector2(o.pos.x - r.pos.x, r.pos.z - o.pos.z).normalized() * (1.0 if o.pos.distance_to(r.pos) > 1.4 else .2); return
 	r.want = c * .5 - Vector2(r.vel.x, -r.vel.z) * .16; if r.want.length() < .3: r.want = Vector2.from_angle(time * 1.3 + r.id) * .3
 	r.want = r.want.limit_length(1.0); r.bwalk = r.want.length() < .6
 
@@ -163,6 +331,6 @@ func _leaves(r: Runner) -> void:
 	if ahead > b.r - 1.3 and r.cool <= 0 and Vector2(-sin(r.yaw), cos(r.yaw)).dot(r.want) > .9: r.bleap = true
 
 func stage(_kind: int, r: Runner) -> void: r.pos = crater.spots[spot]
-func film() -> Variant: return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded]
+func film() -> Variant: var b := crater.slab; return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded, scorched.duplicate(), wind.duplicate(), clings.duplicate(true), heat.duplicate(), [b.on, b.at, b.y, b.lean], crater.flood, crater.streams.duplicate(), crater.stream_from.duplicate()]
 func show_film(a: Variant) -> void:
-	if a != null: spot = a[0]; phase = a[1]; left = a[2]; held = a[3]; king = runners[a[4]] if a[4] >= 0 else null; crowded = a[5]
+	if a != null: spot = a[0]; phase = a[1]; left = a[2]; held = a[3]; king = runners[a[4]] if a[4] >= 0 else null; crowded = a[5]; scorched = a[6]; wind = a[7]; clings = a[8]; heat = a[9]; var b := crater.slab; b.on = a[10][0]; b.at = a[10][1]; b.y = a[10][2]; b.lean = a[10][3]; crater.flood = a[11]; crater.streams = a[12]; crater.stream_from = a[13]

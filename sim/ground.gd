@@ -80,6 +80,8 @@ func firm(_p: float) -> bool: return true                            # ground th
 func too_wet(_p: float) -> bool: return false                        # a snake will not follow here
 func deadly(_x: float, _z: float) -> bool: return false              # off the edge, or into the fire
 func lumps(_x: float, _z: float) -> float: return 1.0                # how uneven the ground looks, 0 for paving
+func cave(_i: int) -> Burrow: return null                            # somewhere to be under the ground
+func cave_at(_p: Vector3) -> int: return -1                          # which of them this place is in
 func perch() -> Vector3: return Vector3(0, 0, 12)                    # where a hawk somebody flies starts out
 
 const NONE := []

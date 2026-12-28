@@ -17,6 +17,7 @@ class Inp:
 	var dive := false          # held
 	var mash := false          # pressed this tick
 	var roll := false          # pressed this tick
+	var use := false           # the same button, held
 
 class Runner:
 	var id := 0
@@ -38,6 +39,7 @@ class Runner:
 	var breath := 1.0
 	var under := false
 	var noise := 0.0           # how far off we are noticed, as a share of a walker
+	var below := -1            # the burrow it is in, where a map has them
 	var bury := 0.0            # 0 on top, 1 right under
 	var bury_t := 0.0          # seconds right under
 	var scraped := false       # already told that this is rock
@@ -95,7 +97,7 @@ class Runner:
 	var mark := 0.0            # best progress so far, for noticing we are stuck
 	var mark_t := 0.0
 	func alive() -> bool: return st != S.DEAD
-	func hidden() -> bool: return bury >= 1.0
+	func hidden() -> bool: return bury >= 1.0 or below >= 0
 
 class Pred:
 	var id := 0
@@ -185,6 +187,7 @@ func _arrive(_r: Runner) -> void: pass                # after every move: has it
 func _hunter_of(_q: Pred) -> void: pass               # a hunter only this map has
 ## Where the thing that kills this way is, when it is not one of the hunters.
 func culprit(_kind: int, _r: Runner) -> Vector3: return Vector3.INF
+func show(_what: String, _r: Runner) -> void: pass        # sets a scene up, for screenshots
 func stage(_kind: int, _r: Runner) -> void: pass      # for tests: puts this one where that will get it
 func team(_r: Runner) -> int: return -1               # whose side it is on, where there are sides
 func meal(_r: Runner) -> int: return 1                # what a hawk scores for this one
@@ -263,8 +266,7 @@ func step() -> void:
 static func dir_yaw(x: float, z: float) -> float: return atan2(-x, -z)
 
 func _move(r: Runner) -> void:
-	r.cool = maxf(0, r.cool - DT); r.safe = maxf(0, r.safe - DT)
-	r.bump -= DT; r.stun = maxf(0, r.stun - DT); r.roll_cool = maxf(0, r.roll_cool - DT); r.scare = maxf(0, r.scare - DT); r.hp = minf(1, r.hp + DT * .012)
+	_mends(r)
 	var i := r.input
 	if r.st == S.NEST:
 		if i.mash: r.dig += 0.085; ev("dig", r.pos, r.id)
@@ -299,13 +301,7 @@ func _move(r: Runner) -> void:
 	var len_ := mv.length()
 
 	# Stamina. A sprint slips back toward a plain run as it empties; running is free.
-	var fast := i.sprint and len_ > 0.3 and not r.winded
-	if fast:
-		r.stamina -= DT * weather.share("tires") / (Tune.SWIM_SPRINT_SECONDS if swim else Tune.SPRINT_SECONDS)
-		if r.stamina <= 0: r.stamina = 0; r.winded = true; ev("spent", r.pos, r.id)
-	else:
-		r.stamina = minf(1, r.stamina + DT * weather.share("rests") / Tune.REFILL_SECONDS * (Tune.REFILL_DUG_IN if r.hidden() else Tune.REFILL_STILL if len_ < .1 else 1.0))
-		if r.stamina > Tune.SPRINT_AGAIN_AT: r.winded = false
+	var fast := _tires(r, len_, swim)
 	if i.leap and r.cool <= 0 and r.stun <= 0 and r.bury <= 0:
 		r.leap = Tune.LEAP_SECONDS; r.cool = Tune.LEAP_COOLDOWN; r.stamina = maxf(0, r.stamina - Tune.LEAP_STAMINA)
 		if not swim: r.vel.y = Tune.LEAP_UP
@@ -381,6 +377,22 @@ func _move(r: Runner) -> void:
 
 	_arrive(r)
 
+## What moving costs this tick. True while it can sprint.
+func _tires(r: Runner, len_: float, swim: bool) -> bool:
+	var fast := r.input.sprint and len_ > 0.3 and not r.winded
+	if fast:
+		r.stamina -= DT * weather.share("tires") / (Tune.SWIM_SPRINT_SECONDS if swim else Tune.SPRINT_SECONDS)
+		if r.stamina <= 0: r.stamina = 0; r.winded = true; ev("spent", r.pos, r.id)
+	else:
+		r.stamina = minf(1, r.stamina + DT * weather.share("rests") / Tune.REFILL_SECONDS * (Tune.REFILL_DUG_IN if r.hidden() else Tune.REFILL_STILL if len_ < .1 else 1.0))
+		if r.stamina > Tune.SPRINT_AGAIN_AT: r.winded = false
+	return fast
+
+## The recovery that goes on whatever it is doing.
+func _mends(r: Runner) -> void:
+	r.cool = maxf(0, r.cool - DT); r.safe = maxf(0, r.safe - DT)
+	r.bump -= DT; r.stun = maxf(0, r.stun - DT); r.roll_cool = maxf(0, r.roll_cool - DT); r.scare = maxf(0, r.scare - DT); r.hp = minf(1, r.hp + DT * .012)
+
 ## What is under these feet: the ground, or something standing on it.
 func floor_under(q: Vector3) -> float:
 	var g := course.height(q.x, q.z); return maxf(g, course.top(q)) if course.blocks else g
@@ -391,7 +403,7 @@ func revive(r: Runner, at: Vector3, yaw: float) -> void:
 	r.pos = at; r.prev = at; r.vel = Vector3.ZERO; r.yaw = yaw; r.pyaw = yaw; r.st = S.RUN; r.killer = -1; r.place = 0; alive += 1
 	r.stamina = 1.0; r.winded = false; r.breath = 1.0; r.under = false; r.hp = 1.0; r.grabs = 0; r.tail = true; r.leg = 0; r.drop = 0.0; r.bury = 0.0; r.bury_t = 0.0; r.leap = 0.0; r.cool = 0.0
 	r.stun = 0.0; r.struggle = 0.0; r.held_t = 0.0; r.peak = -99.0; r.roll_t = 0.0; r.roll_cool = 0.0; r.mate = null; r.rolled_by = null; r.fear = 0.0; r.slow = 1.0; r.safe = 1.0
-	r.want = Vector2.ZERO; r.think = 0.0; r.mark = 0.0; r.mark_t = time; r.back = 0.0; r.bdig = 0.0
+	r.want = Vector2.ZERO; r.think = 0.0; r.mark = 0.0; r.mark_t = time; r.back = 0.0; r.bdig = 0.0; r.below = -1
 	ev("back", at, r.id)
 
 ## Safe for good.
@@ -490,7 +502,7 @@ func _take(q: Pred, r: Runner) -> void:
 # --- Bite and roll --------------------------------------------------------
 ## Someone close enough to pull on top of us.
 func mate_for(r: Runner, reach := Tune.ROLL_REACH) -> Object:
-	if r.st != S.RUN or r.bury > 0 or r.stun > 0 or r.leap > 0 or r.rolled_by or r.roll_t > 0 or r.pos.y - course.height(r.pos.x, r.pos.z) > .25: return null
+	if r.st != S.RUN or r.below >= 0 or r.bury > 0 or r.stun > 0 or r.leap > 0 or r.rolled_by or r.roll_t > 0 or r.pos.y - course.height(r.pos.x, r.pos.z) > .25: return null
 	var b: Object = null; var bd := reach * reach
 	for o in runners:
 		if o == r or o.st != S.RUN or absf(o.pos.z - r.pos.z) > reach or o.bury > .3 or o.leap > 0 or o.rolled_by or o.roll_t > 0 or absf(o.pos.y - r.pos.y) > .7: continue
@@ -525,7 +537,7 @@ func _end_roll(r: Runner, ok: bool) -> void:
 	else: r.stun = Tune.ROLL_EXPOSED; ev("roll_miss", r.pos, r.id)
 
 func catchable(r: Runner) -> bool:
-	return (r.st == S.RUN or r.st == S.SWIM) and r.safe <= 0 and r.leap <= 0
+	return (r.st == S.RUN or r.st == S.SWIM) and r.safe <= 0 and r.leap <= 0 and r.below < 0
 
 ## Off the ground, over the top of a strike.
 func over_it(r: Runner) -> bool: return r.pos.y - floor_under(r.pos) > Tune.LEAP_CLEARS
@@ -538,12 +550,12 @@ func _separate() -> void:
 	# Bodies shoulder each other; a third of the pack is solved per tick
 	var cells := {}
 	for r in runners:
-		if r.st != S.RUN and r.st != S.SWIM and not pinned(r) or r.bury > .6: continue
+		if r.st != S.RUN and r.st != S.SWIM and not pinned(r) or r.bury > .6 or r.below >= 0: continue
 		var c := Vector2i(int(floorf(r.pos.x)), int(floorf(r.pos.z)))
 		if cells.has(c): cells[c].append(r)
 		else: cells[c] = [r]
 	for r in runners:
-		if (r.id + tick) % 3 or (r.st != S.RUN and r.st != S.SWIM) or r.bury > .6: continue
+		if (r.id + tick) % 3 or (r.st != S.RUN and r.st != S.SWIM) or r.bury > .6 or r.below >= 0: continue
 		var cx := int(floorf(r.pos.x)); var cz := int(floorf(r.pos.z))
 		for ax in [-1, 0, 1]:
 			for az in [-1, 0, 1]:
@@ -574,7 +586,7 @@ func blast(at: Vector3, kill_r: float, hurt_r: float, dmg: float, kind: int, pow
 	for r in runners:
 		if r.st != S.RUN and r.st != S.SWIM and not (r.st == S.HELD and kind == K.ARROW): continue
 		var d := Vector3(r.pos.x - at.x, 0, r.pos.z - at.z); var l := d.length()
-		if l > hurt_r or absf(r.pos.y - at.y) > 3.0 or r.under: continue
+		if l > hurt_r or absf(r.pos.y - at.y) > 3.0 or r.under or r.below >= 0: continue
 		var sky := kind >= K.HAIL; if sky and weather.sheltered(self, r): continue      # it breaks on whatever is over them
 		if kind == K.ARROW and l < kill_r: strike_dead(r, kind); continue
 		if r.st == S.HELD: continue

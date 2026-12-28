@@ -558,7 +558,7 @@ func _beds(_dt: float) -> void:
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
 	# How spent you are, and nothing else
 	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
-	snd.mood(1.0 if play_ else .75, maxf(u, low), lock); snd.hunt(_hunters())
+	snd.mood(1.0 if play_ else .75, maxf(u, maxf(low, world.muffled())), lock); snd.hunt(_hunters())
 	if bird:
 		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", (.16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())) * (1.0 - u)); snd.bed("scurry", v.scurry * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
 	snd.bed("scurry", (v.scurry * (1.0 - hushed * .75)) if g != G.DIG else .05)
@@ -633,6 +633,10 @@ func _draw_all(al: float, dt: float) -> void:
 		var spd := Vector2(r.vel.x, r.vel.z).length()
 		var up := Vector3.UP; var fr := 0.0; var wa := 0.0; var wp := 0.0; var sway := 0.0
 		var i := r.id
+		if r.below >= 0 and r.st == MatchSim.S.RUN:       # down a burrow
+			var b := course.cave(r.below); var q := b.local(P); if r == watch and rig.head: continue
+			if spd > .5: stride[i] = fposmod(stride[i] + spd * dt * STRIDE * (1.0 if r.vel.dot(Vector3(-sin(yaw), 0, -cos(yaw))) > 0 else -1.0), 1.0)
+			iguanas.put(Transform3D(along(yaw, b.up(q.x), _size(i)), P), Color(stride[i] * 24.0 if spd > .5 else 25.0 + fmod(gt * 6.0 + i, 9.9), .045 if spd > .5 else 0.0, stride[i] * TAU, _coat(i)), d, 1.0 + _hurt(r)); continue
 		if r.st == MatchSim.S.RUN and r.bury > 0:
 			if r.hidden(): continue                    # the mound marks the spot
 			var N := course.normal(P.x, P.z); var size := LEN * (.92 + fmod(i * .381, .98) * .18); if d < 22.0: P.y = world.relief.stand(P, yaw, size)[0]
@@ -986,7 +990,7 @@ func _eel(q: MatchSim.Pred, b: Serpent.Body, P: Vector3, yaw: float, v: float, d
 func _shadows(al: float) -> void:
 	var l: Array = []
 	for r in sim.runners:
-		if r.st in [MatchSim.S.NEST, MatchSim.S.DEAD, MatchSim.S.SWIM] or r.bury > .7: continue
+		if r.st in [MatchSim.S.NEST, MatchSim.S.DEAD, MatchSim.S.SWIM] or r.bury > .7 or r.below >= 0: continue
 		var P := r.prev.lerp(r.pos, al); var d := P.distance_squared_to(cam_pos)
 		if d < 900:
 			var up := maxf(0, P.y - course.height(P.x, P.z)); l.append([d, Vector4(P.x + -world.to_sun.x * up * 2.3, P.z - world.to_sun.z * up * 2.3, lerp_angle(r.pyaw, r.yaw, al), 1.0)])
@@ -1427,15 +1431,19 @@ func _demo_arena() -> void:
 		while sim.time < float(t) and not sim.over:
 			if demo.has("drop") and sim.time > 3.0: var dv := String(demo.drop).split(","); demo.erase("drop"); me.pos = Vector3(float(dv[0]), float(dv[1]), float(dv[2])); me.prev = me.pos; me.peak = -99.0
 			if demo.has("end") and sim.time > 3.0: demo.erase("end"); sim.limit = sim.time
+			if demo.has("stage"): sim.show(String(demo.stage), me)
 			sim.step(); replay.tape.add(sim, me.pos); _events(); fx.t = sim.time; since += MatchSim.DT
 			if sim.time > float(t) - 3.0: gt = sim.time; phys.step(MatchSim.DT); loose.step(MatchSim.DT); _dread(MatchSim.DT); _camera(1.0, MatchSim.DT); world.update(cam, sim.time, MatchSim.DT); gale.shade(world, MatchSim.DT); _draw_all(1.0, MatchSim.DT); hud._process(MatchSim.DT)
 		if demo.has("look"):
 			var v := String(demo.look).split(","); var o := Vector3.ZERO
 			if v.size() == 7: for q in sim.preds: if q.kind == int(v[6]): o = q.pos      # round the first of this kind of hunter
 			if v.size() == 7 and int(v[6]) == 12: o = sim.cart.pos
+			if v.size() == 7 and int(v[6]) == 14: o = sim.home(me)
 			if v.size() == 7 and int(v[6]) == 13: for r in sim.runners: if r.side == 1 and r.st == MatchSim.S.RUN: o = r.pos
 			if v.size() == 7 and int(v[6]) == 99 and sim.goal.leader(sim): o = sim.goal.leader(sim).pos
-			var A := o + Vector3(float(v[0]), float(v[1]), float(v[2])); cam_pos = A; cam.look_at_from_position(A, o + Vector3(float(v[3]), float(v[4]), float(v[5]))); world.update(cam, sim.time, 1.0); gale.shade(world, 1.0); _draw_all(1.0, MatchSim.DT)
+			var A := o + Vector3(float(v[0]), float(v[1]), float(v[2])); var B := o + Vector3(float(v[3]), float(v[4]), float(v[5]))
+			if v.size() == 7 and int(v[6]) == 15: var h: Burrow = sim._den(me).hole; A = h.at(float(v[0]), float(v[1])) + Vector3(0, float(v[2]), 0); B = h.at(float(v[3]), float(v[4])) + Vector3(0, float(v[5]), 0)      # in, across, up
+			cam_pos = A; cam.look_at_from_position(A, B); world.update(cam, sim.time, 1.0); gale.shade(world, 1.0); _draw_all(1.0, MatchSim.DT)
 		await _snap(n); n += 1
 	if demo.has("load"): RenderingServer.render_loop_enabled = true; await _load_report()
 	get_tree().quit()

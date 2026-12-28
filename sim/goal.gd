@@ -16,6 +16,8 @@ func place(sim: MatchSim, r: MatchSim.Runner) -> int: return sim.ranking(r)
 ## How many did better, where it is the score that counts and not who got there first.
 func rank(sim: MatchSim, r: MatchSim.Runner) -> int:
 	var v := score(sim, r); return 1 + sim.runners.filter(func(o): return o != r and score(sim, o) > v).size()
+## Out of how many places.
+func field(sim: MatchSim) -> int: return sim.runners.size()
 ## The one with the best score, if anybody has any and nobody shares it.
 func best(sim: MatchSim) -> MatchSim.Runner:
 	var o: MatchSim.Runner = null; var b := 0.0

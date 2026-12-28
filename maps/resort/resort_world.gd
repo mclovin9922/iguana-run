@@ -15,7 +15,7 @@ var stretch := 1.0                  # of the staff, to make their steps fit
 var cat_feet := 0.0
 var _low := 0.0
 const FOODS := [["apple", "kiwi", "lime"], ["burger"], ["cake", "cake_2"]]
-const WIDE := [.40, .80, 1.5]     # how wide each kind of food is
+const HOARD := 45                 # of one look at once: only the stash you are in is drawn
 
 func _init() -> void:
 	look = {sky = A + "sky.hdr", sky_turn = 200.0, sky_e = 1.7, sand = Color(.50, .45, .38), sun = Color(1.0, .95, .86), sun_e = 1.75, amb = Color(.70, .78, .88), amb_e = 1.0, fog = Color(.74, .82, .88), fog_d = .0022, tone = 1.0}
@@ -28,6 +28,8 @@ func beds(at: Vector3) -> Dictionary: return {surf = .05 + .10 * smoothstep(10.0
 
 func _ground(m: ShaderMaterial) -> void:
 	super(m); var P := ResortGround.POOL; m.set_shader_parameter("water", ResortGround.WATER); m.set_shader_parameter("pool", Vector4(P.x, -P.w, P.z, -P.y)); m.set_shader_parameter("rag", .22)
+	var a: Array[Vector4] = []; for b in resort.dens: a.append(Vector4(b.mouth.x, b.mouth.z, b.dir.x, b.dir.z))
+	m.set_shader_parameter("pits", a.size()); a.resize(8); m.set_shader_parameter("den_at", a); m.set_shader_parameter("pit_size", Vector2(Burrow.TRENCH, Burrow.HALF))
 
 func dress() -> void:
 	var c := resort; _rocks(false)
@@ -39,7 +41,7 @@ func dress() -> void:
 	put(A + "pot_2.glb", c.planters.map(func(a): return [a[0] + Vector3(0, 1.5, 0), a[1], Vector3(5.2, 3.4, 2.2)]), {sway = .3})
 	put(A + "sprinkler.glb", c.sprinklers.map(func(a): return [a, 0.0, Vector3(1.6, 0, 0)]))
 	_buffet(); _pool(); _edge(); _burrows()
-	for k in FOODS.size(): food.append(FOODS[k].map(func(n): return movers(A + n + ".glb", 24)))
+	for k in FOODS.size(): food.append(FOODS[k].map(func(n): return movers(A + n + ".glb", HOARD)))
 	cart = movers(A + "cart.glb", 1); home = beam(Color(1.0, .78, .38), 1.3, 46.0)
 
 ## Tables under white cloths, and more to eat on top than anyone can carry.
@@ -103,15 +105,26 @@ static func _palm() -> Array:
 			for d in [-1.0, 1.0]: var e: Vector3 = p + side * d * len_ + out * len_ * .55 - Vector3(0, len_ * .42, 0); for v in [p, q, e]: l.set_uv(Vector2.ZERO); l.set_normal((Vector3.UP + side * d * .4).normalized()); l.add_vertex(v)
 	l.index(); return [t.commit(), l.commit()]
 
+func ground_shaders() -> Array: return ["res://maps/resort/shaders/resort_terrain.gdshader", "res://maps/resort/shaders/resort_patch.gdshader"]
+var holes: Array[ShaderMaterial] = []
 func _burrows() -> void:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)       # a ring of thrown-up sand
-	var pt := func(a: int, k: int) -> Vector3: var an := a * TAU / 28; var r: float = [.55, .72, .98, 1.35, 1.9][k] * (1.0 + .07 * sin(a * 2.3)); return Vector3(cos(an) * r, [-.10, .20, .30, .15, -.12][k] * (1.0 + .3 * sin(a * 1.7 + k)), sin(an) * r)
-	for a in 28: for k in 4:
-		for v in [[a, k], [a + 1, k], [a, k + 1], [a, k + 1], [a + 1, k], [a + 1, k + 1]]: var q: Vector3 = pt.call(v[0] % 28, v[1]); st.set_uv(Vector2(q.x, q.z) * .4); st.add_vertex(q)
-	st.index(); st.generate_normals(); var X: Array[Transform3D] = []; var H: Array[Transform3D] = []
-	for b in resort.burrows: X.append(Transform3D(Basis(Vector3.UP, b.x), b)); H.append(Transform3D(Basis.IDENTITY, b + Vector3(0, .04, 0)))
-	_scatter(st.commit(), prop_mat(null, {base_tex = load(E + "sand.jpg"), tint = Vector4(1.7, 1.55, 1.35, 1), rough = 1.0}), X)
-	var d := CylinderMesh.new(); d.top_radius = .56; d.bottom_radius = .56; d.height = .02; d.radial_segments = 20; d.rings = 0; _scatter(_plain(d), prop_mat(null, {tint = Vector4(.035, .025, .02, 1), rough = 1.0}), H)
+	var sh := load("res://maps/resort/shaders/burrow.gdshader"); var lip := prop_mat(null, {base_tex = load(E + "sand.jpg"), tint = Vector4(1.75, 1.62, 1.42, 1), rough = 1.0})
+	for b in resort.dens:
+		var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("sand", load(E + "sand.jpg")); m.set_shader_parameter("sand_n", load(E + "sand_n.jpg")); holes.append(m)
+		var o := MeshInstance3D.new(); o.mesh = BurrowView.inside(b); o.material_override = m; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(o)
+		o = MeshInstance3D.new(); o.mesh = BurrowView.lip(b); o.material_override = lip; add_child(o)
+
+## How far down a burrow the camera is, and which one.
+var inside := -1
+var den_k := 0.0
+func update(cam: Camera3D, t: float, dt: float) -> void:
+	super(cam, t, dt); var c := cam.global_position; inside = resort.cave_at(c); var deep := 0.0
+	if inside >= 0: deep = smoothstep(-.2, 3.2, resort.dens[inside].local(c).x)
+	den_k = lerpf(den_k, deep, 1.0 - exp(-dt * 7.0)); var day: float = clampf(look.sun_e / 1.75, .45, 1.0)
+	for i in holes.size(): holes[i].set_shader_parameter("day", day); holes[i].set_shader_parameter("mine", 1.0 if i == inside else 0.0)
+	if den_k > .005:
+		sun.light_energy *= lerpf(1.0, .10, den_k); sun.light_color = sun.light_color.lerp(Color(1.0, .74, .48), den_k); env.ambient_light_energy *= lerpf(1.0, .55, den_k); env.ambient_light_color = env.ambient_light_color.lerp(Color(1.0, .74, .50), den_k); env.fog_density *= 1.0 - den_k
+func muffled() -> float: return den_k
 
 # --- What moves -----------------------------------------------------------------------
 func props(m: Node3D) -> void:
@@ -157,13 +170,20 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	var L := FOODS.map(func(k): return k.map(func(_n): return []))
 	for f in s.foods:
 		if not f.out: continue
-		var k: int = f.id % FOODS[f.kind].size(); var bb: AABB = parts(A + FOODS[f.kind][k] + ".glb")[1]; var w: float = WIDE[f.kind]
+		var k: int = f.id % FOODS[f.kind].size(); var bb: AABB = parts(A + FOODS[f.kind][k] + ".glb")[1]; var w: float = Tune.RESORT_FOOD_SIZE[f.kind]
+		if f.den >= 0 and f.den != inside or L[f.kind][k].size() >= HOARD: continue
 		if f.by >= 0:
 			var r := s.runners[f.by]
 			if r.st == MatchSim.S.NEST or r.st == MatchSim.S.DEAD: continue
 			var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al); var fw := Vector3(-sin(yaw), 0, -cos(yaw)); var bob: float = sin(main.stride[r.id] * TAU * 2.0) * .03
 			L[f.kind][k].append(stand(bb, P + (fw * .80 + Vector3(0, .02, 0) if f.kind == 0 else fw * .05 + Vector3(0, .30, 0)) + Vector3(0, bob, 0), yaw, Vector3(w, 0, 0)))
-		else: L[f.kind][k].append(stand(bb, f.prev.lerp(f.pos, al) + Vector3(0, .03 + (.1 if f.kind == 2 and f.plate >= 0 else 0.0), 0), f.id * 1.7, Vector3(w, 0, 0)))
+		else:
+			var P := f.prev.lerp(f.pos, al); var u := clampf((s.time - f.set_t) / .35, 0, 1); if u < 1.0: P = f.from.lerp(f.pos, u) + Vector3(0, sin(u * PI) * .35, 0)      # set down on the heap
+			L[f.kind][k].append(stand(bb, P + Vector3(0, .03 + (.1 if f.kind == 2 and f.plate >= 0 else 0.0) if f.den < 0 else 0.0, 0), f.yaw, Vector3(w, 0, 0)))
+	# Nearly full: it shows at the mouth
+	for i in s.full.size():
+		var n := int(clampf((s.full[i] - Tune.STASH_SHOWS_AT) / (1.0 - Tune.STASH_SHOWS_AT), 0, 1) * 9.0) + (2 if s.full[i] >= Tune.STASH_SHOWS_AT else 0); var b := c.dens[i]; if b.mouth.distance_to(main.cam_pos) > 60.0: continue
+		for q in n: var z := q % 2 * 2 - 1; var k := (q * 7 + i) % 3; var P := b.mouth + b.dir * (.35 + .27 * (q / 2)) + b.right * z * (.86 + .13 * (q % 3)); P.y = course.height(P.x, P.z) + .06; if L[0][k].size() < HOARD: L[0][k].append(stand(parts(A + FOODS[0][k] + ".glb")[1], P, q * 2.1, Vector3(.42, 0, 0)))
 	for i in L.size(): for k in L[i].size(): show_at(food[i][k], L[i][k])
 	var me: MatchSim.Runner = main.me
 	shine(home, s.home(me) if me else Vector3.ZERO, (.95 if s.carrying(me) else .30) if me and me.st in [MatchSim.S.RUN, MatchSim.S.SWIM] else 0.0)
@@ -177,11 +197,17 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 		if mk < 60: var u := smoothstep(.15, 1.0, t); marks_at(mk, g.to, g.tyaw, lerpf(3.6, 1.9, u), .25 + .75 * u); mk += 1
 	for e in s.preds:
 		if e.kind != MatchSim.K.CAT: continue
-		var v := Vector2(e.vel.x, e.vel.z).length(); var Q := e.prev.lerp(e.pos, al); _low = lerpf(_low, 1.0 if e.st in [2, 4] else .35 if e.st == 3 else 0.0, 1.0 - exp(-dt * 9.0))
+		var v := Vector2(e.vel.x, e.vel.z).length(); var Q := e.prev.lerp(e.pos, al); _low = lerpf(_low, 1.0 if e.st in [2, 4, 5] else .35 if e.st == 3 else 0.0, 1.0 - exp(-dt * 9.0))
 		var n := "WalkClean" if v > .4 else "SittingIdle" if e.st == 0 else "Idle"
-		if cat_play.current_animation != n: cat_play.play(n, .25)
+		if cat_play.current_animation != n or not cat_play.is_playing(): cat_play.play(n, .25)
 		cat_play.speed_scale = clampf(v / 2.6, .6, 4.2) if v > .4 else 1.0; var up: Vector3 = course.normal(Q.x, Q.z); var y := lerp_angle(e.pyaw, e.yaw, al)
 		cat.transform = Transform3D(main.along(y, (up - Vector3(sin(y), 0, cos(y)) * .10 * _low).normalized(), 1.0) * Basis.from_scale(Vector3(1.15, 1.15 * (1.0 - .24 * _low), 1.15 * (1.0 + .10 * _low))), Q); cat.transform = cat.transform.translated_local(Vector3(0, -cat_feet, 0))
+		if e.st == 5 and v < .4:
+			# one arm down the hole, feeling about
+			cat_play.pause(); cat_play.seek(fposmod(main.gt * .4, 2.0), true); var b: Burrow = c.dens[int(e.phase)]; var paw := cat_skel.find_bone("Paw.L_32"); var from := cat_skel.global_transform * cat_skel.get_bone_global_pose(paw).origin
+			var to := b.at(lerpf(-.1, Tune.CAT_PAW_IN - .3, e.face), .22 * sin(main.gt * 7.0) * e.face) + Vector3(0, .20 + .22 * sin(e.face * PI), 0); to = from.lerp(to, smoothstep(0.0, .25, e.face + .12))
+			for k in ["UpperArm.L_25", "Arm.L_24"]: aim(cat_skel, cat_skel.find_bone(k), from, to); from = to
+			place(cat_skel, paw, to)
 		if v > 7.0 and randf() < dt * 20.0: main.fx.burst(Q, 2, 1.6, dust(Q))
 	for i in c.sprinklers.size():
 		if s.spraying(i) < 0 or c.sprinklers[i].distance_to(main.cam_pos) > 60.0: continue
@@ -189,6 +215,13 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 			var a := s.jet(i) + h * PI; var d := Vector3(cos(a), 0, -sin(a))
 			for z in 2: main.fx.puff(c.sprinklers[i] + Vector3(0, .8, 0) + d * .3, d * randf_range(10.5, 13.5) + Vector3(0, randf_range(3.2, 5.0), 0), Color(.80, .90, .95), randf_range(.14, .3), .95, 9.0, 2.4, 0)
 	return mk
+
+## Turns a bone so that what was at `from` lies toward `to`. Both in the world.
+static func aim(sk: Skeleton3D, b: int, from: Vector3, to: Vector3) -> void:
+	var I := sk.global_transform.affine_inverse(); var G := sk.get_bone_global_pose(b); var u := (I * from - G.origin).normalized(); var v := (I * to - G.origin).normalized(); if u.length() < .5 or v.length() < .5: return
+	var p := sk.get_bone_parent(b); var P := sk.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY; var N := Basis(Quaternion(u, v)) * G.basis; sk.set_bone_pose_rotation(b, (P.basis.orthonormalized().inverse() * N.orthonormalized()).get_rotation_quaternion())
+static func place(sk: Skeleton3D, b: int, at: Vector3) -> void:
+	var p := sk.get_bone_parent(b); var P := sk.get_bone_global_pose(p) if p >= 0 else Transform3D.IDENTITY; sk.set_bone_pose_position(b, P.affine_inverse() * (sk.global_transform.affine_inverse() * at))
 
 func marks_at(mk: int, at: Vector3, yaw: float, size: float, k: float) -> void:
 	var B: Basis = main.along(yaw, course.normal(at.x, at.z), size); B.x *= .62; main.marks.set_instance_transform(mk, Transform3D(B, at + Vector3(0, .20, 0))); main.marks.set_instance_color(mk, Color(0, 0, 0, k * 1.3))
@@ -203,6 +236,13 @@ func blobs(al: float) -> Array:
 func event(e: Dictionary, mine: bool, d: float) -> void:
 	var p: Vector3 = e.pos
 	match e.t:
+		"paw": main.snd.at("scratch", main._to(p, 3.0) if mine else p, 5 if mine else -4, .7); main.fx.burst(p, 5, 1.5); if mine or den_k > .3 and d < 12.0: main.thump(110)
+		"inside": main.snd.at("slide", p, -4 if mine else -14, 1.4)
+		"outside": main.snd.at("claw_sand1", p, -4 if mine else -16, 1.2)
+		"stomp" when den_k > .3:              # overhead: a thump through the sand, and some of it comes down
+			if d < 45.0:
+				main.snd.at("boom", main._to(p, 6.0), 3.0 - d * .28, .55); main.shake = maxf(main.shake, clampf(1.0 - d / 30.0, 0, 1) * .8); main.thump(40)
+				for i in int(clampf(26.0 - d * .6, 2, 26)): var q: Vector3 = main.cam_pos + main.cam.global_basis.z * -randf_range(.6, 2.6) + main.fx.rnd(1.0); if resort.cave_at(q) >= 0: main.fx.puff(q + Vector3(0, .5, 0), Vector3(0, -.2, 0), Color(.36, .28, .19), randf_range(.02, .07), 1.0, 7.0, 1.2, 1)
 		"stomp": main.snd.at("boom", p, 2.0 if d < 30 else -6.0, .62); main.fx.burst(p, 12, 3.4, dust(p)); main.shake = maxf(main.shake, clampf(1.0 - d / 22.0, 0, 1) * .9); if d < 14.0: main.thump(70)
 		"looming": if mine: main.thump(90); main.snd.at("whoosh", main._to(p), 4, .5)
 		"rattle": if mine: main.thump(60)
@@ -212,6 +252,7 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 		"pickup": main.snd.at("snap", p, 0 if mine else -12, 1.5); if mine: main.thump(40); main._own("yes" if randf() < .5 else "smirk", 0.0, .5)
 		"spill": main.snd.at("thud", p, 1 if mine else -10, 1.4)
 		"bank":
-			main.snd.at("prize", p, 4 if mine else -12, 1.0 + e.x * .05); main.fx.burst(p, 10 + e.x * 3, 2.8, Color(1.0, .78, .30))
-			for i in 4: main.fx.glint(p + main.fx.rnd(.8), .7)
+			main.snd.at("prize", p, 4 if mine else -16, 1.0 + e.x * .05); main.snd.at("thud", p, -4 if mine else -20, 1.5)
+			if p.distance_to(main.cam_pos) < 8.0: for i in 6: main.fx.kick(p, main.fx.rnd(.7))
+			if mine: for i in 2: main.fx.glint(p + main.fx.rnd(.4), .35)
 			if mine: main.thump(120)

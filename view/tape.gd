@@ -2,7 +2,7 @@ class_name Tape extends RefCounted
 ## The last few seconds of the match as it was: where every animal nearby stood and
 ## what it was doing, tick by tick, and everything that happened. Playing a tape
 ## puts those numbers back; nothing is worked out again, so nothing can differ.
-const R := ["st", "pos", "prev", "vel", "yaw", "pyaw", "leap", "bury", "stamina", "noise", "tail", "leg", "under", "struggle", "held_t", "killer", "roll_t", "lunge_t", "stun"]
+const R := ["st", "pos", "prev", "vel", "yaw", "pyaw", "leap", "bury", "stamina", "noise", "tail", "leg", "under", "struggle", "held_t", "killer", "roll_t", "lunge_t", "stun", "below"]
 const E := ["st", "pos", "prev", "vel", "yaw", "t", "gait", "swim", "air", "by"]
 const Q := ["kind", "st", "t", "pos", "prev", "vel", "yaw", "pyaw", "home", "aim", "phase", "face", "energy"]
 const B := ["pos", "prev", "vel", "r", "roll", "live", "going", "on", "gpos", "t"]

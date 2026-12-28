@@ -44,6 +44,9 @@ void vertex() {
 	wp = vec3(q.x, h, q.y);
 }
 void fragment() {
+#ifdef PITS
+	if (pitted(wp.xz)) discard;
+#endif
 	vec3 a; vec3 n; vec3 e; float r; float s;
 	ground(a, r, n, e, s, VIEW_MATRIX);
 	vec2 tl = abs(wp.xz - track_box.xy);

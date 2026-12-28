@@ -9,7 +9,8 @@ const POOL := Vector4(-20, -12, 20, 14)      # x0, p0, x1, p1
 const WATER := -.35
 const ARC := 79.0                       # every burrow is this far from the food
 
-var burrows: Array[Vector3] = []
+var dens: Array[Burrow] = []
+var mouths: Array[Vector2] = []         # x and p, known before the ground is
 var plates: Array = []                  # [where, which kind of food]
 var loungers: Array = []                # [middle, yaw]
 var parasols: Array = []
@@ -24,7 +25,9 @@ var cat_spots: Array[Vector3] = []
 
 func _init() -> void:
 	bare = true; to_sun = Vector3(.52, .72, .46).normalized()
+	for i in Tune.RESORT_TEAMS: var a := lerpf(-.74, .74, i / maxf(Tune.RESORT_TEAMS - 1, 1)); mouths.append(BUFFET + Vector2(sin(a), -cos(a)) * ARC)
 	grid(-72, -72, 144, 144, .8, _shape)
+	for m in mouths: var d := (m - BUFFET).normalized(); dens.append(Burrow.new(_on(m.x, m.y), Vector3(d.x, 0, -d.y), height))
 	# Lounging about. Low enough that only a lizard gets under one
 	for x in [-31.0, -21.0, -11.0, 11.0, 21.0, 31.0]: _lounger(x, -28.0, 0.0)
 	for p in [-8.0, 1.0, 10.0]: _lounger(-34.0, p, PI / 2); _lounger(34.0, p, -PI / 2)
@@ -39,8 +42,6 @@ func _init() -> void:
 		var a := R.randf_range(-1.0, 1.0); var d := R.randf_range(70.0, 92.0); var x := sin(a) * d; var p := BUFFET.y - cos(a) * d
 		if absf(x) > 60 or p < -60 or _busy(x, p): continue
 		add_rock(x, p, R.randf_range(.5, 1.5), R.randf_range(.35, 1.3), R.randi() % 4, R.randf() * TAU)
-	for i in Tune.RESORT_TEAMS:
-		var a := lerpf(-.74, .74, i / float(Tune.RESORT_TEAMS - 1)); var x := sin(a) * ARC; var p := BUFFET.y - cos(a) * ARC; burrows.append(Vector3(x, height(x, -p), -p))
 	# Food: the big things in the open middle, the small ones along the edge
 	for k in 12: var x := lerpf(-20.5, 20.5, k / 11.0); plates.append([_on(x, 29.6 if k % 2 else 46.4), 0])
 	for x in [-18.5, -9.5, -4.5, 4.5, 9.5, 18.5]: plates.append([_on(x, 38.0 + (2.4 if int(x) % 2 else -2.4)), 1])
@@ -49,7 +50,7 @@ func _init() -> void:
 	for a in [Vector2(-28, 28), Vector2(28, 28), Vector2(0, 19), Vector2(-40, -6), Vector2(40, -6), Vector2(0, -22), Vector2(-20, 52), Vector2(20, 52)]: cat_spots.append(_on(a.x, a.y))
 
 func _on(x: float, p: float) -> Vector3: return Vector3(x, height(x, -p), -p)
-func _busy(x: float, p: float) -> bool: return in_block(_on(x, p), 2.0) or burrows.any(func(b): return b.distance_to(_on(x, p)) < 4.0) or absf(Vector2(x, p).distance_to(BUFFET) - ARC) < 4.0
+func _busy(x: float, p: float) -> bool: return in_block(_on(x, p), 2.0) or _from_mouth(x, p) < 3.0 or absf(Vector2(x, p).distance_to(BUFFET) - ARC) < 4.0
 
 ## Where something that stands on several feet has to sit so that none of them hangs in the air.
 func _down(x: float, p: float, r: float) -> Vector3:
@@ -67,9 +68,22 @@ func _parasol(x: float, p: float) -> void:
 func _planter(x: float, p: float, yaw: float) -> void: planters.append([_on(x, p), yaw, planters.size() % 2]); add_block(x, p, Vector2(3.6, 1.5), 2.7, yaw)
 func _table(x: float, p: float) -> void: tables.append(_on(x, p)); _legs(x, p, 0.0, 4.6, 2.5, 5.0, .35); add_roof(x, 5.0 + TERRACE_Y, p, 0.0, 0.0, 5.6, 3.3)
 
+func cave(i: int) -> Burrow: return dens[i]
+func cave_at(p: Vector3) -> int:
+	for i in dens.size(): if dens[i].holds(p): return i
+	return -1
+## Metres from the nearest burrow, trench and hood and all.
+func _from_mouth(x: float, p: float) -> float:
+	var o := 99.0
+	for m in mouths: var d := (m - BUFFET).normalized(); var q := Vector2(x, p) - m; var s := clampf(q.dot(d), 0.0, 4.6); o = minf(o, (q - d * s).length())
+	return o
+
 static func from_buffet(x: float, p: float) -> float: return Vector2(x, p).distance_to(BUFFET)
 func _shape(x: float, p: float) -> float:
-	var h := smoothstep(66.0, 74.0, from_buffet(x, p)) * (.35 + (.35 * sin(x * .21) * cos(p * .17) + .2 * sin(x * .5 + p * .33)) * smoothstep(1.2, 5.0, absf(from_buffet(x, p) - ARC)))
+	var h := smoothstep(66.0, 74.0, from_buffet(x, p)) * (.35 + (.35 * sin(x * .21) * cos(p * .17) + .2 * sin(x * .5 + p * .33)) * smoothstep(2.0, 6.0, absf(from_buffet(x, p) - ARC)))
+	for m in mouths:                  # sand thrown up over each burrow, a hood for its mouth
+		var c := m + (m - BUFFET).normalized() * 3.5; var q := Vector2(x, p).distance_to(c) / 2.7
+		if q < 1.0: h += 1.05 * (1.0 - smoothstep(.42, 1.0, q))
 	var t := maxf(absf(x - BUFFET.x) - TERRACE.x, absf(p - BUFFET.y) - TERRACE.y); h += TERRACE_Y * (1.0 - smoothstep(0.0, 4.5, t))
 	var d := minf(minf(x - POOL.x, POOL.z - x), minf(p - POOL.y, POOL.w - p)); h -= 3.6 * smoothstep(-.4, .9, d) * lerpf(.62, 1.0, smoothstep(POOL.y, POOL.w, p))
 	return h
@@ -83,9 +97,7 @@ func kind(x: float, p: float) -> int:
 func lumps(x: float, z: float) -> float:
 	var k := kind(x, -z)
 	if k != 1: return .55 if k == 2 else 0.0
-	if absf(from_buffet(x, -z) - ARC) > 2.6: return 1.0
-	var d := 9.0; for b in burrows: d = minf(d, Vector2(b.x - x, b.z - z).length())
-	return smoothstep(1.3, 2.5, d)
+	return smoothstep(1.2, 2.6, _from_mouth(x, -z)) if absf(from_buffet(x, -z) - ARC) < 8.0 else 1.0
 func pooled(x: float, p: float) -> bool: return x > POOL.x and x < POOL.z and p > POOL.y and p < POOL.w
 func has_sea(x: float, p: float) -> bool: return pooled(x, p)
 func sea(_x: float, _z: float, _t: float) -> float: return WATER

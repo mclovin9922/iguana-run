@@ -108,6 +108,22 @@ func _solve(P: Vector3, Q: Vector3, yaw: float, back0: float, up0: float, half: 
 	_turn = lerpf(_turn, bt, k); _back = lerpf(_back, bb, k); _up = lerpf(_up, bu, k); _aim = _aim.lerp(ba, k)
 	return short
 
+var head := false              # looking out of your own eyes
+## Down a burrow: through your own eyes in the tunnel, close behind you in the room.
+## Every step of it is measured from the walls, so the lens cannot leave.
+func _den(r: MatchSim.Runner, P: Vector3, al: float, dt: float) -> void:
+	var b: Burrow = main.course.cave(r.below); var q := b.local(P); var yaw := lerp_angle(r.pyaw, r.yaw, al); var fresh := not head and b.local(main.cam_pos).x < -1.0
+	_hands(dt); owner = null; frame = 0.0; var fr := taken(); var room := smoothstep(Burrow.LENGTH - .1, Burrow.LENGTH + .9, q.x)
+	var want := steer + clampf(wrapf(yaw - steer, -PI, PI), -1.1, 1.1) * smoothstep(PI, 2.2, absf(wrapf(yaw - steer, -PI, PI))) * .8 if q.x > Burrow.LENGTH - .2 else yaw
+	steer = lerp_angle(steer, want, 1.0 - exp(-dt * lerpf(9.0, 2.6, room))); var turn := steer + look.x + _bv * PI; main.cam_yaw = turn; var f := _dir(turn)
+	var up := b.up(q.x); var eye := P + _dir(yaw) * .42 + up * .40; var bob := sin(main.gt * 17.0) * .016 * clampf(r.vel.length() / 5.0, 0, 1)
+	var back := P - f * 1.75 + Vector3(0, .95 - look.y * .4, 0); var c := b.hold_air(eye.lerp(back, room), .17); c.y += bob
+	main.cam_pos = c if not fresh else main.cam_pos.lerp(c, 1.0 - exp(-dt * 16.0)); c = main.cam_pos if b.local(main.cam_pos).x < .1 else b.hold_air(main.cam_pos, .14); main.cam_pos = c
+	head = c.distance_to(P + _dir(yaw) * .3 + up * .2) < .80
+	var slope := f - Vector3.UP * (Burrow.sink(q.x + .6) - Burrow.sink(q.x)) / .6 * f.dot(b.dir) * (1.0 - room); var at := c + slope * 3.0 + Vector3(0, tan(clampf(look.y, -1.0, 1.0)) * 3.0, 0); at = at.lerp(P + f * 1.3 + Vector3(0, .25, 0), room * (1.0 - fr * .5))
+	_at = at if _at.distance_to(at) > 7.0 else _at.lerp(at, 1.0 - exp(-dt * 16.0)); cam.fov = lerpf(cam.fov, 72.0, 1.0 - exp(-dt * 6.0)); var sh: float = main.shake * main.shake * .05
+	cam.look_at_from_position(c, _at + Vector3(sin(main.gt * 47), sin(main.gt * 53), 0) * sh)
+
 var _perch := Vector3.ZERO      # the last firm ground you stood on
 var _above := 0.0
 func update(al: float, dt: float) -> void:
@@ -128,6 +144,8 @@ func update(al: float, dt: float) -> void:
 		cam.global_transform = Transform3D(Basis.from_euler(Vector3(lerpf(1.15, .55, me.dig), sin(gt * .9) * .05, 0)), main.cam_pos)
 		cam.translate(Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * main.hud.kick_t * .03)
 		return
+	if r.below >= 0 and r.st == MatchSim.S.RUN: _den(r, P, al, dt); return
+	head = false
 	if not gone and not course.deadly(P.x, P.z): _perch = P; _above = 0.0
 	if gone and r == me and g == G.PLAY:          # out for a moment, back soon: up and away from it
 		_above = minf(_above + dt * 1.6, 1.0); var k := smoothstep(0.0, 1.0, _above); var to := _perch - _dir(steer) * (2.2 + 4.0 * k) + Vector3(0, 1.0 + 4.2 * k, 0)

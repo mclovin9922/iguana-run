@@ -123,12 +123,28 @@ func _steals() -> void:
 		held[r.id] = held[r.id] - HillGoal.EACH; held[by] = held.get(by, 0.0) + HillGoal.EACH; ev("steals", r.pos, by, r.id)
 	fallen.clear()
 
-# --- Heat: still to come ---
-var heat := {}
-var scorched := {}
-var spent := {}
-func hot(_r: Runner) -> bool: return false
-func fresh(_r: Runner) -> bool: return false
+# --- Heat -------------------------------------------------------------------------------
+var heat := {}                  # runner id: seconds' worth
+var sat := {}                   # runner id: how long it has been up there this time
+var scorched := {}              # runner id: over the top, until it has cooled
+var spent := {}                 # and right through: nothing lights up any more
+
+func hot(r: Runner) -> bool: return scorched.has(r.id)
+func fresh(r: Runner) -> bool: return sat.get(r.id, 99.0) < Tune.HEAT_FRESH and on_throne(r)
+func _warms() -> void:
+	for r in runners:
+		var h: float = heat.get(r.id, 0.0)
+		if r.st == S.DEAD: heat[r.id] = 0.0; sat.erase(r.id); scorched.erase(r.id); spent.erase(r.id); continue
+		if on_throne(r):
+			sat[r.id] = sat.get(r.id, 0.0) + DT; h = minf(h + DT, Tune.HEAT_SPENT)
+			if h >= Tune.HEAT_HOT and not scorched.has(r.id): scorched[r.id] = true; ev("scorched", r.pos, r.id)
+			if h >= Tune.HEAT_SPENT and not spent.has(r.id): spent[r.id] = true; ev("spent_up", r.pos, r.id)
+		else:
+			if r.pos.y <= floor_under(r.pos) + .05: sat.erase(r.id)
+			if crater.in_pool(r.pos): if h > 1.0 and tick % 12 == r.id: ev("sizzles", r.pos, r.id)
+			h = maxf(0.0, h - DT * (Tune.HEAT_POOL_COOLS if crater.in_pool(r.pos) else Tune.HEAT_AWAY_COOLS if Vector2(r.pos.x, r.pos.z).length() > CraterGround.LAKE + 3.2 else 0.0))
+			if h <= Tune.HEAT_COOLED and scorched.has(r.id): scorched.erase(r.id); spent.erase(r.id); ev("cooled", r.pos, r.id)
+		heat[r.id] = h
 
 # --- Getting about --------------------------------------------------------------------
 func _move(r: Runner) -> void:
@@ -248,7 +264,7 @@ func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)
 
 func _hazards() -> void:
 	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
-	_float(); _count(); _steals()
+	_float(); _warms(); _count(); _steals()
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))

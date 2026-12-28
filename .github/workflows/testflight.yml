@@ -10,7 +10,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: testflight
+  group: testflight-${{ github.ref_name }}      # one queue a branch: a stuck run elsewhere cannot hold this one up
   cancel-in-progress: true
 jobs:
   build:

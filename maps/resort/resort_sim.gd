@@ -50,6 +50,13 @@ class Guest:
 	var fyaw := 0.0
 	var to := Vector3.ZERO
 	var tyaw := 0.0
+	var seat := -1          # a guest, and which lounger is theirs; staff have none
+	var up := 0.0           # 0 lying down, 1 on their feet
+	var broom := 0.0        # seconds until it has landed and been lifted again
+	var hit := Vector3.ZERO
+	var next := 0.0
+	func mid() -> Vector3: return (pos[0] + pos[1]) * .5
+	func pace() -> float: return Tune.STAMPEDE_STEP if seat >= 0 else Tune.RESORT_STEP_SECONDS
 class Cart:
 	var pos := Vector3.ZERO
 	var prev := Vector3.ZERO
@@ -79,6 +86,9 @@ var took := {}                  # runner id: how many it has stolen
 var nib := {}                   # runner id: seconds into a bite of cake
 var bots := ResortBots.new(self)
 var guests: Array[Guest] = []
+var alarm := 0.0
+var upset := 0                  # 0 calm, 1 wary, 2 chaos
+var feast: Food = null
 var cart := Cart.new()
 var plan := {}                  # runner id: what this bot is after
 var hide := {}                  # runner id: [where, until when]
@@ -119,6 +129,8 @@ func _spawn() -> void:
 		var g := Guest.new(); g.way = resort.walks[i % resort.walks.size()]; g.at = _length(g.way) * .37 * i; g.t = Tune.RESORT_STEP_SECONDS * (.3 + .3 * i)
 		for k in 2: var a := _along(g.way, g.at - (1 - k) * Tune.RESORT_STEP_LENGTH); g.pos[k] = _foot(a, k); g.yaw[k] = a.z
 		g.from = g.pos[0]; g.fyaw = g.yaw[0]; g.at += Tune.RESORT_STEP_LENGTH; var a := _along(g.way, g.at); g.to = _foot(a, 0); g.tyaw = a.z; guests.append(g)
+	for i in mini(Tune.RESORT_LOUNGERS, resort.seats.size()):
+		var g := Guest.new(); g.way = resort.panic; g.seat = i; g.to = resort.seat_at(i); g.pos = [g.to, g.to]; guests.append(g)
 	cart.at = 60.0; _push_cart(); cart.prev = cart.pos; cart.pyaw = cart.yaw
 
 static func _length(w: PackedVector2Array) -> float:
@@ -138,19 +150,20 @@ func _foot(a: Vector3, k: int) -> Vector3:
 	var s := 1.5 if k else -1.5; var x := a.x + cos(a.z) * s; var z := -a.y - sin(a.z) * s; return Vector3(x, course.height(x, z), z)
 
 # Everything here that a replay needs besides the animals
-func film() -> Variant: return [foods.map(func(f): return [f.out, f.by, f.pos, f.prev, f.plate, f.kind, f.yaw, f.set_t, f.pyaw, f.left, f.look]), guests.map(func(g): return [g.at, g.foot, g.t, g.to, g.tyaw]), [cart.pos, cart.prev, cart.yaw, cart.pyaw], full.duplicate()]
+func film() -> Variant: return [foods.map(func(f): return [f.out, f.by, f.pos, f.prev, f.plate, f.kind, f.yaw, f.set_t, f.pyaw, f.left, f.look]), guests.map(func(g): return [g.at, g.foot, g.t, g.to, g.tyaw, g.seat, g.up, g.broom, g.hit]), [cart.pos, cart.prev, cart.yaw, cart.pyaw], full.duplicate(), upset]
 func show_film(a: Variant) -> void:
 	if a == null: return
 	for i in range(a[0].size(), foods.size()): foods[i].out = false
 	while foods.size() < a[0].size(): var f := Food.new(); f.id = foods.size(); foods.append(f)
-	while guests.size() < a[1].size(): var g := Guest.new(); g.way = resort.walks[guests.size() % resort.walks.size()]; guests.append(g)
+	while guests.size() < a[1].size(): var g := Guest.new(); g.way = resort.walks[guests.size()] if guests.size() < resort.walks.size() else resort.panic; guests.append(g)
 	for i in foods.size(): var f := foods[i]; f.out = a[0][i][0]; f.by = a[0][i][1]; f.pos = a[0][i][2]; f.prev = a[0][i][3]; f.plate = a[0][i][4]; f.kind = a[0][i][5]; f.yaw = a[0][i][6]; f.set_t = a[0][i][7]; f.pyaw = a[0][i][8]; f.left = a[0][i][9]; f.look = a[0][i][10]
-	for i in guests.size(): var g := guests[i]; g.at = a[1][i][0]; g.foot = a[1][i][1]; g.t = a[1][i][2]; g.to = a[1][i][3]; g.tyaw = a[1][i][4]
-	cart.pos = a[2][0]; cart.prev = a[2][1]; cart.yaw = a[2][2]; cart.pyaw = a[2][3]; full = a[3]
+	for i in guests.size(): var g := guests[i]; g.at = a[1][i][0]; g.foot = a[1][i][1]; g.t = a[1][i][2]; g.to = a[1][i][3]; g.tyaw = a[1][i][4]; g.seat = a[1][i][5]; g.up = a[1][i][6]; g.broom = a[1][i][7]; g.hit = a[1][i][8]
+	cart.pos = a[2][0]; cart.prev = a[2][1]; cart.yaw = a[2][2]; cart.pyaw = a[2][3]; full = a[3]; upset = a[4]
 
 func _ring(q: Pred, _p: float) -> void: var x := rng.randf_range(-44, 44); var p := rng.randf_range(-44, 46); q.home = Vector3(x, course.height(x, -p), -p)
 func _pressure() -> float:                   # a fixed number at once, however many are left
-	return clampf((Tune.RESORT_HAWKS_AT_ONCE - .3) / maxf(alive * Tune.HAWKS_AT_ONCE, .01), 0.0, 40.0)
+	if upset == 0: return -9.0                   # they keep off until something is going on
+	return (1.0 if upset == 2 else Tune.HAWKS_WHEN_WARY) * clampf((Tune.RESORT_HAWKS_AT_ONCE - .3) / maxf(alive * Tune.HAWKS_AT_ONCE, .01), 0.0, 40.0)
 func _done() -> bool: return range(teams()).any(func(t): return stash(t) >= Tune.RESORT_STASH_FULL)
 
 # --- Food -----------------------------------------------------------------------
@@ -177,7 +190,7 @@ func _arrive(r: Runner) -> void:
 			if o.kind >= 4:                             # solid, and there is always a slice for whoever leans on it
 				var edge := o.r() + .38
 				if l < edge and r.below < 0: d = d / (l + .001) * edge; r.pos.x = o.pos.x + d.x; r.pos.z = o.pos.z + d.y; l = edge
-				if f == null and not dens.any(func(q): return q.lid == o) and not hauls.has(r.id) and l < edge + .35 and r.stun <= 0 and r.bury <= 0 and o.left > 0 and r.below < 0:
+				if f == null and not dens.any(func(q): return q.lid == o) and not hauls.has(r.id) and l < edge + .35 and r.stun <= 0 and r.bury <= 0 and o.left > 0 and r.below < 0 and (o != feast or o.set_t >= 0):
 					bit = true; nib[r.id] = nib.get(r.id, 0.0) + DT
 					if nib[r.id] >= Tune.CAKE_BITE_SECONDS: _slice(r, o); return
 			elif not o.big() and f == null and not clamps.has(r.id) and l < 1.1 and o.away <= 0 and absf(o.pos.y - r.pos.y) < 1.2 and r.st == S.RUN and r.stun <= 0 and r.bury <= 0 and not hauls.has(r.id): _picks(r, o); return
@@ -450,10 +463,10 @@ func _hazards() -> void:
 			var r := runners[f.by]; f.pos = r.pos; f.yaw = r.yaw
 			if r.st == S.HELD: had[r.id] = true; _let_go(r)
 			elif r.stun > .3 and r.vel.length() > 3.0: _let_go(r)
-	_lids(); _drags()
+	_lids(); _drags(); _alarms(); _feasts()
 	for i in empty.keys(): empty[i] -= DT; if empty[i] <= 0: _serve(i)
 	for g in guests: _walk(g)
-	cart.prev = cart.pos; cart.pyaw = cart.yaw; cart.at += Tune.RESORT_CART_SPEED * DT; _push_cart()
+	cart.prev = cart.pos; cart.pyaw = cart.yaw; if feast == null or cart.pos.distance_to(Vector3(0, 0, -19.5)) < 14.0 and cart.pos.z < -10.0: cart.at += Tune.RESORT_CART_SPEED * DT; _push_cart()      # parked to make way
 	for r in runners:
 		if not r.st in [S.RUN, S.SWIM, S.HELD] or r.safe > 1.4 or r.below >= 0: continue
 		var d := Vector2(r.pos.x - cart.pos.x, cart.pos.z - r.pos.z).rotated(-cart.yaw)
@@ -465,15 +478,89 @@ func _hazards() -> void:
 
 func _push_cart() -> void: var a := _along(resort.cart_way, cart.at); cart.pos = Vector3(a.x, course.height(a.x, -a.y), -a.y); cart.yaw = a.z
 
+# --- How upset everybody is ------------------------------------------------------------
+func startle(v: float) -> void: if upset < 2: alarm = minf(1.0, alarm + v * 8.0 / runners.size() if v < .04 else alarm + v)
+func _alarms() -> void:
+	if tick % 3 == 0 and upset < 2:
+		for r in runners:
+			if r.st != S.RUN or r.hidden() or r.bury > .5 or r.noise < Tune.NOISE_WALK or _tucked(r.pos): continue
+			for g in guests:
+				if g.mid().distance_to(r.pos) < Tune.ALARM_SEEN_WITHIN * minf(r.noise, 1.0) and course.sight(g.mid() + Vector3(0, 8.0, 0), r.pos + Vector3(0, .3, 0)): startle(Tune.ALARM_SEEN * 3.0 * DT * (Tune.ALARM_LOADED if carrying(r) or hauls.has(r.id) else 1.0)); break
+	alarm = maxf(0.0, alarm - DT * (Tune.ALARM_CHAOS_FADES if upset == 2 else Tune.ALARM_FADES)); var was := upset
+	match upset:
+		0: if alarm >= Tune.ALARM_WARY: upset = 1
+		1: upset = 2 if alarm >= Tune.ALARM_CHAOS - .01 else 0 if alarm < Tune.ALARM_WARY_ENDS else 1
+		2: if alarm < Tune.ALARM_CHAOS_ENDS: upset = 1
+	if upset != was: ev("mood", Vector3(0, 6, -10), was, upset)
+func _starts(e: Dictionary) -> void:
+	match e.t:
+		"spill": startle(Tune.ALARM_SPILL if resort.cave_at(e.pos) < 0 else 0.0)
+		"clamp": startle(Tune.ALARM_FIGHT if resort.cave_at(e.pos) < 0 else 0.0)
+		"block", "collapse", "broom": startle(Tune.ALARM_MESS)
+		"death": startle(Tune.ALARM_BODY)
+func ev(type: String, pos: Vector3, who := -1, extra := 0) -> void: super(type, pos, who, extra); _starts({t = type, pos = pos})
+
+## Guests get up when there is chaos, run about, and lie down again once it is over.
+func _panics(g: Guest) -> bool:
+	if g.up < 1.0 and upset == 2 or g.up > 0.0 and g.up < 1.0 and g.next > 0:
+		if g.up == 0.0: g.next = 1.0; g.at = _nearest(g.way, resort.seat_at(g.seat)); g.t = 0.0
+		g.up = minf(1.0, g.up + DT / 1.1)
+		if g.up >= 1.0:
+			for k in 2: var a := _along(g.way, g.at - (1 - k) * Tune.RESORT_STEP_LENGTH); g.pos[k] = _foot(a, k); g.yaw[k] = a.z
+			g.foot = 0; g.from = g.pos[0]; g.fyaw = g.yaw[0]; g.at += Tune.RESORT_STEP_LENGTH; var a := _along(g.way, g.at); g.to = _foot(a, 0); g.tyaw = a.z; g.t = 0.0
+		return true
+	if g.up >= 1.0 and upset < 2 and absf(fposmod(g.at - _nearest(g.way, resort.seat_at(g.seat)) + 20.0, _length(g.way)) - 20.0) < Tune.RESORT_STEP_LENGTH * .6: g.next = -1.0; g.up = .99
+	if g.next < 0:
+		g.up = maxf(0.0, g.up - DT / 1.4); if g.up <= 0: g.next = 0.0; g.to = resort.seat_at(g.seat); g.pos = [g.to, g.to]
+		return true
+	return g.up < 1.0
+static func _nearest(w: PackedVector2Array, p: Vector3) -> float:
+	var b := 0.0; var bd := 1e9; for i in int(_length(w) / 2.0): var d := _point(w, i * 2.0).distance_to(Vector2(p.x, -p.z)); if d < bd: bd = d; b = i * 2.0
+	return b
+
+## Staff lay about them with brooms. It stands still to do it, and the shadow comes first.
+func _sweeps(g: Guest) -> bool:
+	if g.broom > 0:
+		var was := g.broom; g.broom = maxf(0.0, g.broom - DT)
+		if was > .45 and g.broom <= .45:
+			ev("broom", g.hit)
+			for r in runners:
+				var d := Vector3(r.pos.x - g.hit.x, 0, r.pos.z - g.hit.z); if r.st != S.RUN or r.below >= 0 or r.safe > 0 or d.length() > Tune.BROOM_REACH or absf(r.pos.y - g.hit.y) > 1.6 or _tucked(r.pos): continue
+				var o := (r.pos - g.mid()); o.y = 0; _knock(r, (o.normalized() + d.normalized() * .4) * Tune.BROOM_FLINGS)
+		return true
+	if g.seat >= 0 or upset < 2 or g.next > time or g.t > 0.0: return false
+	var b: Runner = null; var bd := Tune.BROOM_FROM
+	for r in runners: var d := r.pos.distance_to(g.mid()); if r.st == S.RUN and r.below < 0 and not r.hidden() and not _tucked(r.pos) and d < bd: bd = d; b = r
+	if b == null: return false
+	g.hit = b.pos + b.vel * .35; g.hit.y = course.height(g.hit.x, g.hit.z); g.broom = Tune.BROOM_WARN + .45; g.next = time + Tune.BROOM_EVERY; ev("raise", g.hit, b.id); return true
+func _knock(r: Runner, v: Vector3) -> void:
+	if clamps.has(r.id): _unclamp(r)
+	_drops(r); _let_go(r); r.vel = v + Vector3(0, 3.2, 0); r.pos.y += .1; r.stun = .8; r.drop = maxf(r.drop, .1); ev("flung", r.pos, r.id)
+
+# --- The last minute --------------------------------------------------------------------
+const FEAST_WAY := [Vector2(-60, 27), Vector2(-4, 27), Vector2(0, 19.5)]
+func _feasts() -> void:
+	if feast == null and limit - time <= Tune.FEAST_AT and limit > Tune.FEAST_AT:
+		feast = _make(5, resort._on(FEAST_WAY[0].x, FEAST_WAY[0].y)); feast.left = Tune.FEAST_SLICES; feast.yaw = -PI / 2; ev("feast", feast.pos); alarm = maxf(alarm, Tune.FEAST_ALARM)
+	if feast == null or not feast.out: return
+	var k := 1 if feast.pos.x < FEAST_WAY[1].x - .2 and -feast.pos.z > 26.0 else 2; var d := Vector2(feast.pos.x, -feast.pos.z).move_toward(FEAST_WAY[k], Tune.FEAST_ROLLS * DT)
+	feast.vel = Vector3.ZERO if Vector2(feast.pos.x, -feast.pos.z) == FEAST_WAY[2] else Vector3.ONE
+	if feast.vel == Vector3.ZERO:
+		if feast.set_t < 0: feast.set_t = 0.0; ev("served", feast.pos)
+	else: feast.pos = Vector3(d.x, course.height(d.x, -d.y), -d.y)
+
 ## A step: the boot swings over, its shadow waiting where it will land.
 func _walk(g: Guest) -> void:
-	g.t += DT; var u := clampf(g.t / Tune.RESORT_STEP_SECONDS, 0, 1); var k := g.foot; var e := u * u * (3 - 2 * u)
+	if g.seat >= 0 and _panics(g) or _sweeps(g): return
+	g.t += DT; var u := clampf(g.t / g.pace(), 0, 1); var k := g.foot; var e := u * u * (3 - 2 * u)
 	g.pos[k] = g.from.lerp(g.to, e) + Vector3(0, sin(u * PI) * 3.4, 0); g.yaw[k] = lerp_angle(g.fyaw, g.tyaw, e)
 	for r in runners:
 		if not r.st in [S.RUN, S.SWIM, S.HELD] or r.below >= 0: continue
 		var d := Vector2(r.pos.x - g.to.x, g.to.z - r.pos.z).rotated(-g.tyaw)
 		if d.length() < 7.0 and time - r.warn[K.FOOT] > 2.0: r.warn[K.FOOT] = time; ev("looming", g.to, r.id)
-		if u >= .88 and absf(d.x) < Tune.RESORT_FOOT.x + .2 and absf(d.y) < Tune.RESORT_FOOT.y + .2 and r.safe <= 0 and r.pos.y < g.pos[k].y + .6 and g.pos[k].y - r.pos.y < .9 and not _tucked(r.pos): strike_dead(r, K.FOOT)
+		if u >= .88 and absf(d.x) < Tune.RESORT_FOOT.x + .2 and absf(d.y) < Tune.RESORT_FOOT.y + .2 and r.safe <= 0 and r.pos.y < g.pos[k].y + .6 and g.pos[k].y - r.pos.y < .9 and not _tucked(r.pos):
+			if g.seat < 0: strike_dead(r, K.FOOT)
+			else: _knock(r, Vector3(-sin(g.tyaw) + d.x * .5 * cos(g.tyaw), 0, -cos(g.tyaw) - d.x * .5 * sin(g.tyaw)).normalized() * Tune.STAMPEDE_FLINGS)
 	if u >= 1.0:
 		ev("stomp", g.to, -1, k); g.pos[k] = g.to; g.yaw[k] = g.tyaw; g.foot = 1 - k; g.t = 0.0; g.from = g.pos[1 - k]; g.fyaw = g.yaw[1 - k]
 		g.at += Tune.RESORT_STEP_LENGTH; var a := _along(g.way, g.at); g.to = _foot(a, 1 - k); g.tyaw = a.z
@@ -494,12 +581,13 @@ func _spray(i: int) -> void:
 
 # --- The cat ----------------------------------------------------------------------
 ## q.st: 5 feeling about in a burrow with one paw (phase: which burrow, face: how far in),
-## 0 strolling, 1 has noticed someone, 2 crouched and staring, 3 after them, 4 has one, 9 let go
+## 6 asleep, 0 strolling, 1 has noticed someone, 2 crouched and staring, 3 after them, 4 has one, 9 let go
 func _hunter_of(q: Pred) -> void:
 	var r := q.target
 	if q.st in [2, 3] and r and r.below >= 0 and dens[r.below].hole.mouth.distance_to(q.pos) < 24.0 and dens[r.below].lid == null: q.st = 5; q.phase = r.below; q.face = 0.0; q.t = Tune.CAT_PAWS_FOR + 6.0; q.vel = Vector3.ZERO
 	match q.st:
 		0:
+			if upset == 0 and q.t < 0 and q.vel.length() < .3 and q.pos.distance_to(q.aim) < 2.2 and q.energy < time: q.st = 6; q.vel = Vector3.ZERO; return
 			var to := q.aim - q.pos; to.y = 0
 			if to.length() < 2.0:
 				q.vel = Vector3.ZERO; if q.t <= 0: q.aim = resort.cat_spots[rng.randi() % resort.cat_spots.size()]; q.t = rng.randf_range(4.0, 9.0)
@@ -537,6 +625,9 @@ func _hunter_of(q: Pred) -> void:
 						if o.below != int(q.phase) or o.st != S.RUN or o.safe > 0 or b.local(o.pos).x > Tune.CAT_PAW_IN or dens[int(q.phase)].lid: continue
 						o.below = -1; o.pos = b.at(-.2); q.target = o; _take(q, o); if o.st == S.HELD: q.t = 9.0; return
 				if q.t <= 0: _cat_quits(q)
+		6:                                       # asleep, until the place wakes it or somebody tears past
+			q.vel = Vector3.ZERO
+			if upset > 0 or runners.any(func(o): return o.st == S.RUN and not o.hidden() and o.noise > Tune.NOISE_RUN and o.pos.distance_to(q.pos) < Tune.CAT_WOKEN_WITHIN): q.st = 0; q.t = 1.2; q.energy = time + 1.2; q.aim = q.pos; ev("wakes", q.pos)
 		_: _cat_quits(q)
 ## A hunter with its paw down this one's hole, or sitting over it.
 func _watched(d: Den) -> bool: return preds.any(func(q): return q.kind == K.CAT and (q.st == 5 and int(q.phase) == d.id or q.st != 0 and q.pos.distance_to(d.hole.mouth) < 6.0))
@@ -562,6 +653,9 @@ func show(what: String, r: Runner) -> void:
 		"haul": if time < .1: var f: Food = foods.filter(func(o): return o.kind == int(a[1]))[0]; for o in [r, mates(r)[0]]: o.below = -1; o.pos = f.pos + Vector3(o.id * 2.0 - 1.0, 0, 1.6); _grips(o, f)
 		"lid": if time < .1: var f: Food = foods.filter(func(o): return o.kind == 4)[0]; _block(d, f); r.pos = d.hole.at(3.4)
 		"clamp": if time < .1: _show_clamp(r)
+		"finale": if time < .1: limit = Tune.FEAST_AT + 1.0; r.below = -1; r.pos = Vector3(3.0, 0, -11.0); r.safe = 99.0
+		"chaos": alarm = maxf(alarm, .95); upset = 2; if a.size() > 1: r.below = -1; r.pos = Vector3(float(a[1]), 0, -float(a[2])); r.vel = Vector3.ZERO; r.safe = 0.0
+		"at": if time < .1: r.below = -1; r.pos = Vector3(float(a[1]), 0, -float(a[2])); r.yaw = float(a[3])
 		"loot": if time < .1: var v: Den = dens.filter(func(o): return o != d)[0]; for i in 14: var m := runners[v.team * 2]; load_[m.id] = _make([0, 1, 2][i % 3], m.pos); _place(m, v)
 		"fill": if d.stash.is_empty(): for i in int(a[1]): load_[r.id] = _make([0, 2, 1, 0, 3 if i == 4 else 2][i % 5], r.pos); _place(r, d)
 		"paw": if r.below < 0 or time > 1.0 and preds.all(func(q): return q.kind != K.CAT or q.st != 5): r.pos = d.hole.at(2.6); r.below = d.id; for q in preds: if q.kind == K.CAT: q.pos = d.hole.at(-1.55); q.st = 5; q.phase = d.id; q.t = Tune.CAT_PAWS_FOR; q.face = 0.0; q.yaw = dir_yaw(d.hole.dir.x, d.hole.dir.z)

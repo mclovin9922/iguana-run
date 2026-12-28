@@ -545,9 +545,11 @@ func _nearest() -> Object:
 	elif me == null: for r in sim.runners: var l: float = r.pos.distance_squared_to(cam_pos); if l < bd and r.st == MatchSim.S.RUN: bd = l; b = r
 	return b
 
+var heard := {}
 func _beds(_dt: float) -> void:
-	var u := world.under_k; var v := {surf = 0.0, wind = .22, gulls = 0.0, scurry = .3}; v.merge(world.beds(cam_pos), true)
+	var u := world.under_k; var v := {crowd = 0.0, riot = 0.0, surf = 0.0, wind = .22, gulls = 0.0, scurry = .3}; v.merge(world.beds(cam_pos), true)
 	var play_ := g == G.PLAY
+	for n in ["crowd", "riot"]: heard[n] = lerpf(heard.get(n, 0.0), v[n], .03); snd.bed(n, heard[n] * (1.0 - u))
 	snd.bed("surf", v.surf * (1.0 - u * .8)); snd.bed("under", maxf(u * .9, low * .35)); var sky: Array = gale.beds(sim.weather); snd.bed("rain", sky[0] * (1.0 - u * .85)); snd.bed("wind", (v.wind + hushed * .25 + sky[1]) * (1.0 - u)); snd.bed("gulls", v.gulls * (1.0 - u) * (1.0 - hushed) if g != G.DIG else .03)
 	var lock := 0.0
 	if me and play_:
@@ -558,7 +560,7 @@ func _beds(_dt: float) -> void:
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
 	# How spent you are, and nothing else
 	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
-	snd.mood(1.0 if play_ else .75, maxf(u, maxf(low, world.muffled())), lock); snd.hunt(_hunters())
+	snd.mood(1.0 if play_ else .75, maxf(u, maxf(low, world.muffled())), maxf(lock, world.mood() if play_ else 0.0)); snd.hunt(_hunters())
 	if bird:
 		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", (.16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())) * (1.0 - u)); snd.bed("scurry", v.scurry * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
 	snd.bed("scurry", (v.scurry * (1.0 - hushed * .75)) if g != G.DIG else .05)

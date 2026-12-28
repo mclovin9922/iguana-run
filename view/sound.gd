@@ -29,7 +29,7 @@ var deaf := 0.0               # ears ringing after a close blast
 
 const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scratch", "whoosh", "win", "lose", "snap", "boom", "pump", "shot", "draw", "loose", "vent", "crack", "menace", "whistle",
 	"kill_hawk", "kill_snake", "kill_shark", "kill_sealion", "kill_eel", "kill_boulder", "kill_arrow",
-	"yowl", "butt", "prize", "toll", "turn", "beam"]
+	"yowl", "butt", "prize", "toll", "turn", "beam", "gasp_all", "panic_all", "cheer_all", "fanfare"]
 const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart", "risen"]      # by MatchSim.K
 # Real people, recorded screaming (see README)
 const LINES := {taken = 9, caught = 10, grief = 7, panic = 4, hurt = 9, warn = 6, go = 4, shock = 13, doom = 3, effort = 7, yes = 9, gasp = 3, smirk = 4, curse = 3}
@@ -48,7 +48,7 @@ func _ready() -> void:
 		for i in LINES[n]:
 			var f := "res://assets/audio/vo/%s%d.ogg" % [n, i]
 			if ResourceLoader.exists(f): lines[n].append(load(f))
-	for n in ["surf", "wind", "gulls", "scurry", "rain"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Ambience")
+	for n in ["surf", "wind", "gulls", "scurry", "rain", "crowd", "riot"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Ambience")
 	for n in ["under", "pulse"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Master")
 	for i in Tune.HUNTER_VOICES: hunters.append(_p3(Tune.HUNTER_CARRIES, Tune.HUNTER_HEARD + 8.0, web)); hunters[i].max_db = 6.0; hunted.append(-1)
 	for n in HUNTS:

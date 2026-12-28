@@ -106,6 +106,8 @@ func _guards(r: MatchSim.Runner, j: Job) -> void:
 func _reflex(r: MatchSim.Runner) -> bool:
 	if r.st == MatchSim.S.SWIM: r.bsprint = true
 	for g in s.guests:
+		if g.broom > .4 and g.hit.distance_to(r.pos) < 3.4 * (.5 + r.skill): s.flee(r, g.hit); return true
+		if g.seat >= 0 and g.up < 1.0: continue
 		var d := r.pos - g.to; d.y = 0
 		if g.t > Tune.RESORT_STEP_SECONDS * (1.0 - r.skill) * .8 and d.length() < 4.2 and not s._tucked(r.pos): s.flee(r, g.to); return true
 	var c := r.pos - s.cart.pos; c.y = 0; var cf := Vector3(-sin(s.cart.yaw), 0, -cos(s.cart.yaw))
@@ -183,6 +185,7 @@ func _choose(r: MatchSim.Runner) -> Job:
 			if p.st != MatchSim.S.RUN or s.carrying(p) or s.time - r.seen.get("alone", -99.0) < 20.0 or not p.bot and p.pos.distance_to(f.pos) > 14.0: continue
 			away = maxf(away, p.pos.distance_to(f.pos)); worth *= .5; kind = "haul"
 		elif f.kind >= 4: worth = Tune.FEAST_SLICE if f.kind == 5 else float(Tune.RESORT_FOOD[2][1]); slow = Tune.RESORT_FOOD[2][2]; away += 6.0
+		if f.kind == 5: worth *= 2.0; away -= 6.0
 		var trip: float = (away + 1.0) / 7.5 + f.pos.distance_to(s.home(r)) / (7.5 * slow)
 		if rush and trip > s.limit - s.time: continue
 		var v: float = worth / (trip + 4.0) * (.6 + .8 * fmod(r.id * .37 + f.id * .61, 1.0)); if v > bs: bs = v; b = f; bk = kind

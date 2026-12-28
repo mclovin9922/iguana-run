@@ -11,6 +11,10 @@ var cat: Node3D
 var cat_play: AnimationPlayer
 var cat_skel: Skeleton3D
 var cat_head := -1
+var brooms := []
+var tray: MeshInstance3D
+var tiers: Array[MeshInstance3D] = []
+var cheer := 0.0                     # seconds of clapping left
 var staff: Array = []               # [node, player]
 var stretch := 1.0                  # of the staff, to make their steps fit
 var cat_feet := 0.0
@@ -25,7 +29,8 @@ func floors() -> Array: return [[A + "tiles", .10, Color(1.25, 1.18, 1.06), true
 func kinds(x: float, p: float) -> int: return resort.kind(x, p)
 func dust(P: Vector3) -> Color: return [Color(.55, .52, .47), Fx.SAND, Color(.22, .27, .12), Color(.40, .33, .26)][resort.kind(P.x, -P.z)]
 func underfoot(P: Vector3) -> String: return "sand" if resort.kind(P.x, -P.z) in [1, 2] else "rock"
-func beds(at: Vector3) -> Dictionary: return {surf = .05 + .10 * smoothstep(10.0, 50.0, at.z), wind = .12, gulls = .12, scurry = .12}
+func mood() -> float: return [0.0, .22, .85][(main.sim as ResortSim).upset]
+func beds(at: Vector3) -> Dictionary: return {crowd = [.10, .16, .05][(main.sim as ResortSim).upset], riot = [0.0, 0.0, .45][(main.sim as ResortSim).upset], surf = .05 + .10 * smoothstep(10.0, 50.0, at.z), wind = .12, gulls = .12, scurry = .12}
 
 func _ground(m: ShaderMaterial) -> void:
 	super(m); var P := ResortGround.POOL; m.set_shader_parameter("water", ResortGround.WATER); m.set_shader_parameter("pool", Vector4(P.x, -P.w, P.z, -P.y)); m.set_shader_parameter("rag", .22)
@@ -142,7 +147,10 @@ func props(m: Node3D) -> void:
 	cat_skel.set_bone_pose_scale(tail, Vector3.ONE * .62); cat_play.play("WalkClean"); cat_play.seek(.1, true); var y := 9.0
 	for b in ["Paw.L_32", "Foot.L_33", "Foot.R_34", "Paw.R_35", "Heel.L_2", "Heel.R_5"]: y = minf(y, (cat_skel.global_transform * cat_skel.get_bone_global_pose(cat_skel.find_bone(b))).origin.y / 1.15)
 	cat_feet = y - .10
-	for i in Tune.RESORT_GUESTS: _hire(i)
+	for i in Tune.RESORT_GUESTS + mini(Tune.RESORT_LOUNGERS, resort.seats.size()): _hire(i)
+	brooms = movers(A + "broom.glb", Tune.RESORT_GUESTS); var w := CylinderMesh.new(); w.top_radius = 3.5; w.bottom_radius = 3.5; w.height = .22; w.radial_segments = 48
+	tray = solid(w, Transform3D.IDENTITY, {tint = Vector4(.86, .86, .88, 1), rough = .25, metal = .8}); tray.hide()
+	for t in 3: var c := CylinderMesh.new(); c.top_radius = [2.95, 2.0, 1.18][t]; c.bottom_radius = c.top_radius * 1.02; c.height = .56; c.radial_segments = 40; tiers.append(solid(c, Transform3D.IDENTITY, {tint = Vector4(.95, .88, .80, 1), rough = .7})); tiers[t].hide()
 
 ## One of the staff: the model has two people in it, so one of them stays in.
 func _hire(i: int) -> void:
@@ -203,15 +211,29 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	# The cart
 	var P := s.cart.prev.lerp(s.cart.pos, al); var yaw := lerp_angle(s.cart.pyaw, s.cart.yaw, al); show_at(cart, [stand(parts(A + "cart.glb")[1], P + Vector3(0, absf(sin(main.gt * 23.0)) * .03, 0), yaw + PI / 2, Vector3(5.3, 0, 3.5))])
 	# Staff, placed so that the foot in the air comes down where the match says it will
-	for i in s.guests.size():
-		var g := s.guests[i]; var t := clampf((g.t - MatchSim.DT * (1.0 - al)) / Tune.RESORT_STEP_SECONDS, 0, 1); var q: Dictionary = staff[i]; var L0 := Tune.RESORT_STEP_LENGTH
-		var a := ResortSim._along(g.way, g.at - L0 * (1.5 - t)); q.node.transform = Transform3D(Basis(Vector3.UP, a.z + PI).scaled(Vector3.ONE * q.size), Vector3(a.x, course.height(a.x, -a.y), -a.y))
+	cheer = maxf(0.0, cheer - dt); var B := []
+	for i in mini(s.guests.size(), staff.size()):
+		var g := s.guests[i]; var ln := g.pace(); var t := clampf((g.t - MatchSim.DT * (1.0 - al)) / ln, 0, 1); var q: Dictionary = staff[i]; var L0 := Tune.RESORT_STEP_LENGTH
+		var a := ResortSim._along(g.way, g.at - L0 * (1.5 - t)); var P1 := Vector3(a.x, course.height(a.x, -a.y), -a.y); var walk := Transform3D(Basis(Vector3.UP, a.z + PI).scaled(Vector3.ONE * q.size), P1)
 		q.play.seek(fposmod(q.when + (.0 if g.foot == (0 if q.lat > 0 else 1) else .5) - .5 * (1.0 - t), 1.0) * q.len, true)
-		if mk < 60: var u := smoothstep(.15, 1.0, t); marks_at(mk, g.to, g.tyaw, lerpf(3.6, 1.9, u), .25 + .75 * u); mk += 1
+		if g.seat >= 0 and g.up < 1.0: _lounge(q, g, walk); continue
+		q.node.transform = walk; q.node.scale.y *= 1.0
+		if g.broom > 0.0:
+			var to := g.hit - P1; q.node.transform = Transform3D(Basis(Vector3.UP, atan2(to.x, to.z)).scaled(Vector3.ONE * q.size), P1); B.append(_swing(q, g, P1))
+			if mk < 60: main.marks.set_instance_transform(mk, Transform3D(main.along(0.0, course.normal(g.hit.x, g.hit.z), Tune.BROOM_REACH), g.hit + Vector3(0, .2, 0))); main.marks.set_instance_color(mk, Color(0, 0, 0, clampf(1.5 - g.broom, 0, 1) * 1.1)); mk += 1
+		else:
+			if s.upset > 0: _turns(q, a.z, P1)
+			if mk < 60: var u := smoothstep(.15, 1.0, t); marks_at(mk, g.to, g.tyaw, lerpf(3.6, 1.9, u), .25 + .75 * u); mk += 1
+	show_at(brooms, B)
+	tray.visible = s.feast != null and s.feast.out
+	for k in 3: tiers[k].visible = tray.visible and s.feast.left > k * 6
+	if tray.visible:
+		tray.position = s.feast.prev.lerp(s.feast.pos, al) + Vector3(0, .34, 0)
+		for k in 3: tiers[k].position = tray.position + Vector3(0, .37 + k * .95, 0)
 	for e in s.preds:
 		if e.kind != MatchSim.K.CAT: continue
-		var v := Vector2(e.vel.x, e.vel.z).length(); var Q := e.prev.lerp(e.pos, al); _low = lerpf(_low, 1.0 if e.st in [2, 4, 5] else .35 if e.st == 3 else 0.0, 1.0 - exp(-dt * 9.0))
-		var n := "WalkClean" if v > .4 else "SittingIdle" if e.st == 0 else "Idle"
+		var v := Vector2(e.vel.x, e.vel.z).length(); var Q := e.prev.lerp(e.pos, al); _low = lerpf(_low, 1.0 if e.st in [2, 4, 5] else 1.45 if e.st == 6 else .35 if e.st == 3 else 0.0, 1.0 - exp(-dt * 9.0))
+		var n := "WalkClean" if v > .4 else "SittingIdle" if e.st in [0, 6] else "Idle"
 		if cat_play.current_animation != n or not cat_play.is_playing(): cat_play.play(n, .25)
 		cat_play.speed_scale = clampf(v / 2.6, .6, 4.2) if v > .4 else 1.0; var up: Vector3 = course.normal(Q.x, Q.z); var y := lerp_angle(e.pyaw, e.yaw, al)
 		cat.transform = Transform3D(main.along(y, (up - Vector3(sin(y), 0, cos(y)) * .10 * _low).normalized(), 1.0) * Basis.from_scale(Vector3(1.15, 1.15 * (1.0 - .24 * _low), 1.15 * (1.0 + .10 * _low))), Q); cat.transform = cat.transform.translated_local(Vector3(0, -cat_feet, 0))
@@ -228,6 +250,43 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 			var a := s.jet(i) + h * PI; var d := Vector3(cos(a), 0, -sin(a))
 			for z in 2: main.fx.puff(c.sprinklers[i] + Vector3(0, .8, 0) + d * .3, d * randf_range(10.5, 13.5) + Vector3(0, randf_range(3.2, 5.0), 0), Color(.80, .90, .95), randf_range(.14, .3), .95, 9.0, 2.4, 0)
 	return mk
+
+# --- People -------------------------------------------------------------------------
+static func bone(sk: Skeleton3D, s: String) -> int:
+	for b in sk.get_bone_count(): if s in sk.get_bone_name(b).replace("mixamorig", ""): return b
+	return -1
+static func joint(sk: Skeleton3D, s: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(bone(sk, s)).origin
+## Both bones of an arm or a leg: the middle joint toward one place, the end toward another.
+static func bend(sk: Skeleton3D, limb: Array, mid: Vector3, end: Vector3) -> void:
+	aim(sk, bone(sk, limb[0]), joint(sk, limb[1]), mid); aim(sk, bone(sk, limb[1]), joint(sk, limb[2]), end)
+func _nose(P: Vector3) -> Vector3:            # what everybody is staring at
+	var b := Vector3.INF; for r in main.sim.runners: if r.st == MatchSim.S.RUN and r.below < 0 and (b == Vector3.INF or r.pos.distance_to(P) < b.distance_to(P)): b = r.pos
+	return b
+func _turns(q: Dictionary, yaw: float, P: Vector3) -> void:
+	var to := _nose(P); if to == Vector3.INF or to.distance_to(P) > 34.0: q.look = lerpf(q.get("look", 0.0), 0.0, .1)
+	else: q.look = lerpf(q.get("look", 0.0), clampf(wrapf(MatchSim.dir_yaw(to.x - P.x, to.z - P.z) - yaw, -PI, PI), -1.25, 1.25), .1)
+	var sk: Skeleton3D = q.skel; var h := bone(sk, "Head"); sk.set_bone_pose_rotation(h, sk.get_bone_pose_rotation(h) * Quaternion(Vector3.UP, q.look) * Quaternion(Vector3.RIGHT, .35 * absf(signf(q.look))))
+## Flat out on a lounger, feet to the pool; on the way up or down it is somewhere in between.
+func _lounge(q: Dictionary, g: ResortSim.Guest, walk: Transform3D) -> void:
+	var l: Array = resort.loungers[resort.seats[g.seat]]; var B := Basis(Vector3.UP, l[1] + PI); var k := smoothstep(0.0, 1.0, g.up); var sk: Skeleton3D = q.skel; var s := main.sim as ResortSim
+	var stand_ := Transform3D(B.scaled(Vector3.ONE * q.size), l[0]); q.node.transform = stand_; var hip: Vector3 = joint(sk, "Hips") - q.node.position; var at: Vector3 = l[0] + B * Vector3(0, 3.0, LIE.x)
+	var lie := Basis(B.x, -LIE.y); var T := Transform3D(lie * stand_.basis, at - lie * hip); q.node.transform = T.interpolate_with(walk, k) if k > 0 else T
+	if k > .5: return
+	var up := Vector3.UP; var fw := B * Vector3(0, 0, 1); var side := B.x
+	for z in [1.0, -1.0]:
+		var n := "Left" if z > 0 else "Right"; var H := joint(sk, n + "UpLeg"); var len1 := H.distance_to(joint(sk, n + "Leg")); var len2 := joint(sk, n + "Leg").distance_to(joint(sk, n + "Foot"))
+		bend(sk, [n + "UpLeg", n + "Leg", n + "Foot"], H + (fw + up * (.55 if z > 0 else .12)).normalized() * len1, H + (fw * (len1 * .87 + len2 * (.83 if z > 0 else 1.1)) - up * (.25 if z > 0 else .1)))
+		var S := joint(sk, n + "Arm"); var out: Vector3 = side * (signf((S - H).dot(side)) if absf((S - H).dot(side)) > .1 else signf((S - at).dot(side))); var clap := cheer > 0.0
+		if clap: bend(sk, [n + "Arm", n + "ForeArm", n + "Hand"], S + out * 1.5 + up * 1.5, S + out * (.3 + .9 * absf(sin(main.gt * 11.0 + g.seat))) + up * 4.0 + fw * 1.5)
+		else: bend(sk, [n + "Arm", n + "ForeArm", n + "Hand"], S + out * 1.0 - up * 1.6 + fw * 1.4, S + out * .9 - up * 1.9 + fw * 4.0)
+	if s.upset > 0: _turns(q, l[1], at)
+const LIE := Vector2(.6, .95)          # where on it the hips go, and how far back they lean
+## Broom up, then down on it.
+func _swing(q: Dictionary, g: ResortSim.Guest, P: Vector3) -> Transform3D:
+	var fw := (g.hit - P).normalized(); var u := clampf((Tune.BROOM_WARN + .45 - g.broom) / Tune.BROOM_WARN, 0, 1); var h := smoothstep(0.0, .5, u) * (1.0 - smoothstep(.86, 1.0, u)) * 12.0 if g.broom > .45 else .5 * smoothstep(.2, 0.0, g.broom)
+	var hold := P + Vector3(0, 10.2 + h * .12, 0) + fw * 2.4; var end := g.hit + Vector3(0, .3 + h, 0); var ax := (hold - end).normalized(); var sk: Skeleton3D = q.skel
+	for n in ["Right", "Left"]: var to := hold + ax * (1.0 if n == "Left" else -.8); bend(sk, [n + "Arm", n + "ForeArm", n + "Hand"], to, to)
+	var bb: AABB = parts(A + "broom.glb")[1]; var side := ax.cross(Vector3.UP).normalized(); return Transform3D(Basis(ax, side.cross(ax).normalized(), side).scaled(Vector3.ONE * 14.0 / bb.size.x), end) * Transform3D(Basis.IDENTITY, -Vector3(bb.position.x, bb.get_center().y, bb.get_center().z))
 
 # --- Cake ---------------------------------------------------------------------------
 ## A cake in six wedges, with sponge and cream where the knife went.
@@ -270,7 +329,7 @@ func _cake(W: Array, f: ResortSim.Food, P: Vector3, yaw: float, bb: AABB) -> voi
 		for k in f.left: _slab(W, k, P + Vector3(0, y, 0), yaw, z, z * 1.15)
 		return
 	for k in f.left:
-		var t: int = k / 6; var q: float = z * [1.0, .68, .40][t]; _slab(W, k % 6, P + Vector3(0, .45 + t * .72, 0), yaw + t * .5, q, .78 / bb.size.y)
+		var t: int = k / 6; var q: float = z * [1.0, .68, .40][t]; _slab(W, k % 6, P + Vector3(0, .98 + t * .95, 0), yaw + t * .5, q, .50 / bb.size.y)
 func _slab(W: Array, k: int, P: Vector3, yaw: float, z: float, y: float) -> void: W[k].append(Transform3D(Basis(Vector3.UP, yaw).scaled_local(Vector3(z, y, z)), P))
 
 ## Turns a bone so that what was at `from` lies toward `to`. Both in the world.
@@ -317,6 +376,14 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 				main.snd.at("scratch", p, 3, .9); for i in 5: main.fx.kick(p, main.fx.rnd(.7))
 			elif ours: main.snd.at("scratch", main._to(at, 9.0), 6, .8); main.thump(160)
 		"stolen": main.snd.at("snap", p, 0 if mine else -12, 1.2); if mine: main.thump(60); main._own("smirk", 0.0, .8)
+		"mood":
+			if e.x > int(e.who): main.snd.at("gasp_all", main._to(p, 12.0), 2 if e.x == 1 else 6); if e.x == 2: main.snd.at("panic_all", main._to(p, 16.0), 6); main.thump(200)
+		"raise": if mine: main.snd.at("whoosh", main._to(p), 5, .7); main.thump(90)
+		"broom": main.snd.at("thud", p, 6 if d < 20.0 else -4, .7); main.fx.burst(p, 16, 4.0, dust(p)); main.shake = maxf(main.shake, clampf(1.0 - d / 16.0, 0, 1) * .8)
+		"flung": main.fx.burst(p, 9, 2.8, dust(p)); if mine: main.snd.at("thud", p, 3); main.shake = .7; main.thump(170); main._own("hurt", 0.0, 1.0)
+		"wakes": main.snd.at("yowl", p, 0, 1.15)
+		"feast": cheer = 7.0; main.snd.at("fanfare", main._to(p, 8.0), 5); main.snd.at("cheer_all", main._to(p, 14.0), 5); main.thump(260)
+		"served" when p.y > -.5 and p.distance_to(Vector3(0, 0, -19.5)) < 1.0: cheer = 5.0; main.snd.at("cheer_all", main._to(p, 14.0), 3, 1.05); for i in 20: main.fx.glint(p + Vector3(0, 2.5, 0) + main.fx.rnd(3.0), .5)
 		"clamp":
 			var got: bool = main.me != null and e.x == main.me.id; main.snd.at("crunch", p, 4 if mine or got else -8, 1.15); main.fx.burst(p, 8, 2.0, dust(p))
 			if mine or got: main.shake = maxf(main.shake, .4); main.thump(140)

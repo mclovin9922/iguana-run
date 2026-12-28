@@ -21,6 +21,8 @@ var chairs: Array = []
 var pots: Array = []
 var walks: Array = []                   # loops the staff take
 var cart_way := PackedVector2Array([Vector2(-24, -18), Vector2(24, -18), Vector2(24, 20.6), Vector2(-24, 20.6)])
+var seats: Array = []                   # loungers with somebody on them
+var panic := PackedVector2Array([Vector2(-43, -35.8), Vector2(43, -35.8), Vector2(43, -41.5), Vector2(-43, -41.5)])      # where they run
 var cat_spots: Array[Vector3] = []
 
 func _init() -> void:
@@ -37,6 +39,7 @@ func _init() -> void:
 	for a in [Vector3(-38, 46, .7), Vector3(38, 47, -.6), Vector3(-39, 34, 2.4), Vector3(39, 35, 1.9)]: chairs.append([Vector3(a.x, height(a.x, -a.y), -a.y), a.z]); _legs(a.x, a.y, a.z, 1.55, 1.55, 3.0, .22); add_roof(a.x, 3.05 + height(a.x, -a.y), a.y, a.z, 0.0, 1.9, 1.9)
 	for a in [Vector2(-28.5, -15), Vector2(28.5, -15), Vector2(-29, 17), Vector2(29, 17), Vector2(-8, 58), Vector2(8, 58), Vector2(-60, -32), Vector2(60, -32)]: pots.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(1.35, 1.35), 2.6)
 	for a in [Vector2(-47, -2), Vector2(-48, 30), Vector2(47, -2), Vector2(48, 30)]: sprinklers.append(Vector3(a.x, height(a.x, -a.y), -a.y)); add_block(a.x, a.y, Vector2(.55, .35), .8)
+	for k in [0, 2, 3, 5]: seats.append(k)
 	var R := RandomNumberGenerator.new(); R.seed = 4
 	for i in 26:                          # stones and shells on the sand
 		var a := R.randf_range(-1.0, 1.0); var d := R.randf_range(70.0, 92.0); var x := sin(a) * d; var p := BUFFET.y - cos(a) * d
@@ -50,6 +53,7 @@ func _init() -> void:
 	walks = [PackedVector2Array([Vector2(-43.4, -37.8), Vector2(43.4, -37.8), Vector2(43.4, 25), Vector2(-43.4, 25)]), PackedVector2Array([Vector2(-31.5, 27), Vector2(31.5, 27), Vector2(31.5, 52.6), Vector2(-31.5, 52.6)]), PackedVector2Array([Vector2(58.8, -14), Vector2(58.8, 34), Vector2(50.8, 36), Vector2(50.8, -18)])]
 	for a in [Vector2(-28, 28), Vector2(28, 28), Vector2(0, 19), Vector2(-40, -6), Vector2(40, -6), Vector2(0, -22), Vector2(-20, 52), Vector2(20, 52)]: cat_spots.append(_on(a.x, a.y))
 
+func seat_at(i: int) -> Vector3: return loungers[seats[i]][0]
 func _on(x: float, p: float) -> Vector3: return Vector3(x, height(x, -p), -p)
 func _busy(x: float, p: float) -> bool: return in_block(_on(x, p), 2.0) or _from_mouth(x, p) < 3.0 or absf(Vector2(x, p).distance_to(BUFFET) - ARC) < 4.0
 

@@ -68,7 +68,7 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 	if not down and h < Tune.BIRD_SKIMS + 1.5: want = maxf(want, (Tune.BIRD_SKIMS - h) * .5)
 	pitch = lerpf(pitch, want, 1.0 - exp(-DT * (Tune.BIRD_TIPS_OVER if down else Tune.BIRD_PULLS_UP)))
 	q.vel = Vector3(-sin(q.yaw) * cos(pitch), sin(pitch), -cos(q.yaw) * cos(pitch)) * speed
-	var was := q.pos; q.pos += q.vel * DT
+	var was := q.pos; q.pos += (q.vel + sim.weather.gust * Tune.WIND_ON_A_BIRD) * DT
 
 	if q.st == 2 or speed > Tune.BIRD_STRIKES_AT and pitch < -.1:
 		var r := _hit(sim, was, q.pos)

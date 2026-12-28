@@ -56,5 +56,6 @@ void fragment() {
 		float under = smoothstep(0.002, 0.032, -h); a *= mix(vec3(1.0), vec3(0.42, 0.40, 0.385), under); a *= 1.0 + 0.16 * smoothstep(0.002, 0.012, h);   // damper and darker below the crust
 	}
 	a *= 1.0 - 0.62 * pit;   // scorched
+	a *= 1.0 - 0.38 * rained; r = mix(r, min(r, 0.42), rained);
 	ALBEDO = to_light(a); ROUGHNESS = r; NORMAL = n; EMISSION = to_light(e); SPECULAR = s;
 }

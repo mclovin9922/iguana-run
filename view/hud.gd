@@ -441,7 +441,7 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30; var al := 0; var y := r.position.y + 120
-	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
 	# How well, against the best yet
 	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)

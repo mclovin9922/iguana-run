@@ -35,7 +35,7 @@ func add(sim: MatchSim, at: Vector3) -> void:
 		for s in sim.herd.strikes: f.s.append([s.t, s.aim, s.pos, s.prev])
 		f.fall = sim.herd.shells.map(func(s): return [s.t, s.at])
 	for b in sim.boulders: f.b.append([grab(b, B), b.path.duplicate() if b.on and b.gpos.distance_squared_to(at) < far * 2.0 else []])
-	var h := sim.hunter; f.h = [h.st, h.t, h.pos, h.yaw, h.aim, h.stand]; f.more = sim.film()
+	var h := sim.hunter; f.h = [h.st, h.t, h.pos, h.yaw, h.aim, h.stand]; f.more = sim.film(); f.sky = sim.weather.film()
 	frames.append(f)
 	while frames.size() > keep * 30.0: frames.pop_front()
 
@@ -56,7 +56,7 @@ static func copy(b: Serpent.Body) -> Serpent.Body:
 
 ## A stand-in match that only ever holds what was recorded.
 static func puppet(sim: MatchSim) -> MatchSim:
-	var s: MatchSim = sim.get_script().new(-1, 0, sim.course)
+	var s: MatchSim = sim.get_script().new(-1, 0, sim.course); s.weather = Weather.new(sim.weather.kind)
 	for i in sim.runners.size(): var r := MatchSim.Runner.new(); r.id = i; r.name = sim.runners[i].name; s.runners.append(r)
 	for i in sim.preds.size(): var q := MatchSim.Pred.new(); q.id = i; q.kind = sim.preds[i].kind; q.body = HawkBody.new() if sim.preds[i].body else null; s.preds.append(q)
 	for i in sim.boulders.size(): s.boulders.append(MatchSim.Boulder.new())
@@ -88,4 +88,4 @@ static func pose(s: MatchSim, f: Dictionary, al: float) -> void:
 		for i in f.fall.size(): s.herd.shells[i].t = f.fall[i][0]; s.herd.shells[i].at = f.fall[i][1]
 	for i in f.b.size(): put(s.boulders[i], B, f.b[i][0]); s.boulders[i].path.assign(f.b[i][1])
 	var h := s.hunter; h.st = f.h[0]; h.t = f.h[1]; h.pos = f.h[2]; h.yaw = f.h[3]; h.aim = f.h[4]; h.stand = f.h[5]
-	s.show_film(f.more)
+	s.show_film(f.more); s.weather.show_film(f.sky)

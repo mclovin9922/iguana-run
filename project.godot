@@ -46,3 +46,7 @@ sun_dir={
 "type": "vec3",
 "value": Vector3(0.4, 0.35, -0.85)
 }
+rained={
+"type": "float",
+"value": 0.0
+}

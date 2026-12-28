@@ -1,6 +1,7 @@
 // Ground of the smaller arenas: four materials laid out by a map of them, with
 // the shadows of everything that stands still painted in beforehand.
 global uniform float sim_time;
+global uniform float rained;      // how wet everything is
 global uniform vec3 sun_dir;
 uniform sampler2D m0 : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D m0_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;

@@ -48,7 +48,7 @@ func _ready() -> void:
 		for i in LINES[n]:
 			var f := "res://assets/audio/vo/%s%d.ogg" % [n, i]
 			if ResourceLoader.exists(f): lines[n].append(load(f))
-	for n in ["surf", "wind", "gulls", "scurry"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Ambience")
+	for n in ["surf", "wind", "gulls", "scurry", "rain"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Ambience")
 	for n in ["under", "pulse"]: beds[n] = _p2("res://assets/audio/%s.ogg" % n, "Master")
 	for i in Tune.HUNTER_VOICES: hunters.append(_p3(Tune.HUNTER_CARRIES, Tune.HUNTER_HEARD + 8.0, web)); hunters[i].max_db = 6.0; hunted.append(-1)
 	for n in HUNTS:

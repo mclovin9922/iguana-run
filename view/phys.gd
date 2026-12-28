@@ -24,6 +24,7 @@ const BACK := .46
 const CAP := 130
 var rags := {}                        # key -> Rag
 var h: Callable
+var loose: Loose                      # and the odds and ends lying about
 var solid: Ground                     # what else is in the way
 var acc := 0.0
 var stones: MultiMesh
@@ -88,6 +89,7 @@ func rag(key: Variant, at_: Vector3, yaw: float, v: Vector3, size: float, vary: 
 ## Everything near a blast gets thrown again, dead or not.
 func shove(p: Vector3, radius: float, power: float) -> void:
 	if hold: return
+	if loose: loose.shove(p, radius * 1.3, power)
 	for r: Rag in rags.values():
 		var d := r.p[1] - p; var l := d.length()
 		if l < radius: r.still = 0; for i in 3: r.q[i] -= (d / (l + .2) * 7.0 + Vector3(0, 6, 0)) * power * (1.0 - l / radius) * STEP * randf_range(.6, 1.4)

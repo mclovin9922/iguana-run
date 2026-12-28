@@ -6,5 +6,6 @@ void vertex() {
 void fragment() {
 	vec3 a; vec3 n; vec3 e; float r; float s;
 	ground(a, r, n, e, s, VIEW_MATRIX);
+	a *= 1.0 - 0.38 * rained; r = mix(r, min(r, 0.42), rained);
 	ALBEDO = to_light(a); ROUGHNESS = r; NORMAL = n; EMISSION = to_light(e); SPECULAR = s;
 }

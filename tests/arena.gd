@@ -6,6 +6,7 @@ func _init() -> void:
 	var t0 := Time.get_ticks_msec(); var c := m.ground(); print("ground ", Time.get_ticks_msec() - t0, " ms"); var cost := 0; var ticks := 0; var bad := 0; var stuck := 0; var idle := 0.0; var by := {}; var evs := {}
 	for n in many:
 		t0 = Time.get_ticks_msec(); var s: MatchSim = m.rules(s0 + n, 0, c); if n == 0: print("rules ", Time.get_ticks_msec() - t0, " ms")
+		if OS.get_environment("WX"): s.weather = Weather.new(OS.get_environment("WX"), s0 + n)
 		if hunt: s.fly_hawk(HawkBot.new(1 + n % 2, s0 + n))
 		var still := {}
 		while not s.over and s.time < 400:

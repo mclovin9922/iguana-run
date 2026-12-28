@@ -26,16 +26,16 @@ func dress() -> void:
 		var a: Vector2 = w[0]; var b: Vector2 = w[1]; var l := a.distance_to(b); var u := (b - a) / l; var side := u.orthogonal(); var yaw := atan2(u.x, u.y); var outer := maxf(absf(a.x), absf(a.y)) > 30.2 and maxf(absf(b.x), absf(b.y)) > 30.2 and (absf(a.x - b.x) < .1 and absf(a.x) > 30 or absf(a.y - b.y) < .1 and absf(a.y) > 30)
 		for row in (5 if outer else 4):
 			var n := maxi(1, roundi(l / R.randf_range(3.4, 4.6))); var step := l / n
-			for i in n: for s in ([-1, 1] if row < 3 else [0]):
+			for i in n: for s in ([-1, 1] if row < (4 if outer else 3) else [0]):
 				var c: Vector2 = a + u * step * (i + .5) + side * s * (.42 - row * .07); var y := .40 + row * .60
 				var B := Basis(Vector3.UP, -yaw + PI + R.randf_range(-.05, .05)) * Basis(Vector3.RIGHT, R.randf_range(-.03, .03)) * Basis(Vector3.BACK, R.randf() * TAU); var t := R.randf_range(.88, 1.12)
 				logs.append(Transform3D(B * Basis.from_scale(Vector3(t, t, (step + .25) / 4.0)), Vector3(c.x, course.height(c.x, -c.y) + y, -c.y)))
-		cores.append(Transform3D(Basis(Vector3.UP, -yaw + PI) * Basis.from_scale(Vector3(.85, 1.9 if not outer else 2.5, l)), Vector3((a.x + b.x) * .5, course.height((a.x + b.x) * .5, -(a.y + b.y) * .5) + (.8 if not outer else 1.1), -(a.y + b.y) * .5)))
+		cores.append(Transform3D(Basis(Vector3.UP, -yaw + PI) * Basis.from_scale(Vector3(.60, 1.9 if not outer else 2.4, l)), Vector3((a.x + b.x) * .5, course.height((a.x + b.x) * .5, -(a.y + b.y) * .5) + (.8 if not outer else 1.1), -(a.y + b.y) * .5)))
 		if l > 3.0:
 			var n := int(l / (6.0 if outer else 5.0))
 			for i in n: var c: Vector2 = a + u * l * (i + .5) / n; var k := R.randf_range(.8, 1.25) * (1.5 if outer else 1.0); var turn := yaw + (PI if (i % 2 == 0) != outer or false else 0.0); ribs.append(Transform3D(Basis(Vector3.UP, -turn).scaled(Vector3.ONE * k), Vector3(c.x, course.height(c.x, -c.y) - .2, -c.y)))
 	for x in [-10, 10]: for p in [-10, 10]: knobs.append(Transform3D(Basis(Vector3.UP, R.randf() * TAU), Vector3(x, course.height(x, -p) - .1, -p)))
-	_scatter(BoxMesh.new(), prop_mat(null, {base_tex = load(A + "soil.jpg"), tint = Vector4(.30, .27, .28, 1), rough = 1.0}), cores); _scatter(_long_bone(4.0, .50), prop_mat(null, bone), logs); _scatter(_rib(), prop_mat(null, bone), ribs); _scatter(_spine(), prop_mat(null, bone), knobs)
+	_scatter(BoxMesh.new(), prop_mat(null, {base_tex = load(A + "bone.jpg"), tint = Vector4(.50, .44, .34, 1), rough = 1.0}), cores); _scatter(_long_bone(4.0, .50), prop_mat(null, bone), logs); _scatter(_rib(), prop_mat(null, bone), ribs); _scatter(_spine(), prop_mat(null, bone), knobs)
 	put(A + "skull.glb", [[yard.skull.pos + Vector3(0, -.7, 0), yard.skull.yaw, Vector3(0, 0, 7.6)]], {tint = Vector4(1.25, 1.2, 1.1, 1), rough = .7})
 	put(A + "tomb.glb", yard.tombs.map(func(t): return [Vector3(t[0], course.height(t[0], -t[1]) - .1, -t[1]), t[2] + PI / 2, Vector3(0, t[3] + .1, 0)]), {rough = .9, tint = Vector4(1.1, 1.1, 1.12, 1)})
 	put(A + "statue.glb", BonesGround.STATUES.map(func(t): return [Vector3(t.x, course.height(t.x, -t.y), -t.y), t.z, Vector3(0, 3.6, 0)]))
@@ -66,20 +66,23 @@ static func _tube(st: SurfaceTool, P: PackedVector3Array, r: PackedFloat32Array,
 		for k in n: for v in [[i, k], [i + 1, k], [i, k + 1], [i, k + 1], [i + 1, k], [i + 1, k + 1]]: st.set_uv(Vector2(v[1] / float(n) * 1.0, (l if v[0] == i else l2) * .30)); st.add_vertex(ring[v[0]][v[1]])
 		l = l2
 static func _done_mesh(st: SurfaceTool) -> Mesh: st.index(); st.generate_normals(); return st.commit()
+## A smooth lump: rings from pole to pole, close together where it curves most.
 static func _ball(st: SurfaceTool, c: Vector3, r: Vector3) -> void:
-	var P := PackedVector3Array(); var R := PackedFloat32Array()
-	for i in 6: var a := i * PI / 5; P.append(c + Vector3(0, -cos(a) * r.y, 0)); R.append(maxf(.001, sin(a) * r.x))
-	_tube(st, P, R, 8)
+	var at := func(i: int, k: int) -> Vector3: var a := i * PI / 9; var b := k * TAU / 14; return Vector3(sin(a) * cos(b) * r.x, -cos(a) * r.y, sin(a) * sin(b) * r.z)
+	for i in 9: for k in 14: for v in [[i, k], [i + 1, k], [i, k + 1], [i, k + 1], [i + 1, k], [i + 1, k + 1]]:
+		var q: Vector3 = at.call(v[0], v[1]); st.set_uv(Vector2(v[1] / 14.0, v[0] / 9.0 * .5)); st.add_vertex(c + q)
 static func _long_bone(l: float, r: float) -> Mesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var P := PackedVector3Array(); var W := PackedFloat32Array()
-	for i in 11: var u := i / 10.0; P.append(Vector3(.05 * sin(u * PI), 0, (u - .5) * l)); W.append(r * (.60 + .36 * pow(absf(u - .5) * 2.0, 4.0)) if i > 0 and i < 10 else r * .5)
-	_tube(st, P, W, 9)
-	for e in [-1, 1]: for s in [-1, 1]: _ball(st, Vector3(s * r * .48, .0, e * l * .485), Vector3(r * .66, r * .72, 0))
+	for i in 15: var u := i / 14.0; P.append(Vector3(.05 * sin(u * PI), 0, (u - .5) * l * .97)); W.append(r * (.74 + .20 * pow(absf(u - .5) * 2.0, 5.0)))
+	_tube(st, P, W, 14)
+	for e in [-1, 1]:          # two knuckles and the hollow between them
+		_ball(st, Vector3(0, 0, e * l * .478), Vector3(r * .92, r * .80, r * .46))
+		for s in [-1, 1]: _ball(st, Vector3(s * r * .46, .0, e * l * .492), Vector3(r * .60, r * .74, r * .62))
 	return _done_mesh(st)
 static func _rib() -> Mesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var P := PackedVector3Array(); var W := PackedFloat32Array()
 	for i in 13: var u := i / 12.0; var a := u * 2.25; P.append(Vector3(2.5 * (1.0 - cos(a)) - .1, 4.4 * sin(a), .3 * sin(u * 2.6))); W.append(lerpf(.30, .05, u * u))
-	_tube(st, P, W, 8); return _done_mesh(st)
+	_tube(st, P, W, 12); return _done_mesh(st)
 static func _hoop() -> Mesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var P := PackedVector3Array(); var W := PackedFloat32Array()
 	for i in 17: var a := lerpf(-.35, PI + .35, i / 16.0); P.append(Vector3(cos(a) * 1.12, .22 + sin(a) * 1.25, 0)); W.append(.13 - .03 * absf(i - 8) / 8.0)

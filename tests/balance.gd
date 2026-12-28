@@ -7,7 +7,7 @@ func _initialize() -> void:
 	var base := int(a[1]) if a.size() > 1 else 1
 	var tot := 0; var k := []; k.resize(MatchSim.K.size()); k.fill(0); var us := 0; var ticks := 0; var esc := 0; var grabs := 0
 	for m in n:
-		var s := BeachSim.new(base + m, 0, Course.new(11))
+		var s := BeachSim.new(base + m, 0, Course.new(11)); if OS.get_environment("WX"): s.weather = Weather.new(OS.get_environment("WX"), base + m)
 		var t0 := Time.get_ticks_usec()
 		var marks := {}
 		if "herd" in a: s.herd = Herd.new(s.runners[0], s)
@@ -26,4 +26,4 @@ func _initialize() -> void:
 		print("match ", m, " survivors ", s.finished, " first ", snappedf(ft.min(), .1) if ft else -1, " last ", snappedf(ft.max(), .1) if ft else -1, " alive@t ", marks)
 		assert(best.size() == 6)
 	print("avg survivors %.1f | snake %d hawk %d shark %d eel %d sealion %d fall %d arrow %d boulder %d drown %d shell %d | grabs %d escapes %d | %.2f ms/tick" % [tot / float(n), k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7], k[8], k[9], grabs, esc, us / 1000.0 / ticks])
-	quit()
+	print("weather ", OS.get_environment("WX"), " took ", k.slice(MatchSim.K.HAIL)); quit()

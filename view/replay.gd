@@ -107,7 +107,7 @@ func step(dt: float) -> bool:
 	var c: Array = L.cine; m.cine.on = c[0]; m.cine.ta = c[1] + al / 30.0; m.cine.tb = c[2] + al / 30.0; m.cine.bird = c[3]; m.cine.o = c[4]; m.cine.hit_a = c[5]; m.cine.hit_b = c[6]
 	m.fx.t = _pup.time; m.phys.step(sd); m.shake = maxf(0, m.shake - sd * 2.2); m.shock = 0.0; m.hushed = 0.0; m.shade = 0.0; m.low = 0.0; m.gasp = 0.0; m.dread = 0.0
 	m.flashl.light_energy = move_toward(m.flashl.light_energy, 0.0, sd * 60.0)
-	_camera(al, dt); m.world.update(m.cam, _pup.time, dt); m._draw_all(al, sd)
+	_camera(al, dt); m.world.update(m.cam, _pup.time, dt); m.gale.shade(m.world, dt); m._draw_all(al, sd)
 	if not quiet: m._beds(dt); m.snd.follow(dt, m.cam)
 	_out(); return true
 

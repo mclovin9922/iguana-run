@@ -222,6 +222,7 @@ func update(cam: Camera3D, t: float, dt: float) -> void:
 	env.fog_sky_affect = under_k
 	env.ambient_light_energy = lerpf(amb_e, amb_e * 1.5, under_k)
 	env.ambient_light_color = look.amb.lerp(Color(.45, 1.0, .92), under_k)
+	env.background_energy_multiplier = look.sky_e
 	sun.light_color = look.sun.lerp(Color(.35, .95, .85), under_k); sun.light_energy = lerpf(sun_e, sun_e * .6, under_k)
 
 static func mm_set(mm: MultiMesh, i: int, x: Transform3D) -> void: mm.set_instance_transform(i, x)

@@ -6,8 +6,8 @@ class_name MatchSim extends RefCounted
 const DT := 1.0 / 30.0
 
 enum S { NEST, RUN, SWIM, HELD, DEAD, DONE }
-enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG }
-const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog"]
+enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG, HAIL, BOLT, EMBER }
+const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog", "a hailstone", "lightning", "a falling ember"]
 
 class Inp:
 	var move := Vector2.ZERO   # x right, y toward the sea; length 0..1, short means walk
@@ -55,7 +55,7 @@ class Runner:
 	var leg := 0               # the broken one: -1 left, 1 right
 	var drop := 0.0            # height a bird let go from, until we land
 	var novice := false        # never been caught before, in any run
-	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
+	var warn := PackedFloat32Array([-99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99, -99])   # when each kind last gave itself away
 	# bite and roll
 	var mate: Object = null    # the Runner or Herd.Ex we are rolling onto us
 	var roll_t := 0.0
@@ -91,7 +91,7 @@ class Runner:
 	var fear_do := 0           # what it is doing about it: 0 undecided, 1 digging in, 2 making for cover, 3 bolting
 	var fear_at := Vector3.ZERO
 	var seen: Dictionary = {}
-	var hunted := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # predators of each kind on us
+	var hunted := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # predators of each kind on us
 	var mark := 0.0            # best progress so far, for noticing we are stuck
 	var mark_t := 0.0
 	func alive() -> bool: return st != S.DEAD
@@ -152,6 +152,7 @@ var boulders: Array[Boulder] = []
 var herd: Herd                   # unnamed hatchlings round one player; not part of the 100
 var course: Ground
 var mortal := true                    # dead is dead: no coming back in this kind of match
+var weather := Weather.new()
 var goal := Goal.new()               # what everyone is here to do
 var rng := RandomNumberGenerator.new()
 var runners: Array[Runner] = []
@@ -244,7 +245,7 @@ func step() -> void:
 			K.EEL: _eel(q)
 			K.SEALION: _sealion(q)
 			_: _hunter_of(q)
-	_hazards()
+	_hazards(); weather.step(self)
 	if herd: herd.step(self)
 	if not over and _done():
 		over = true; ev("over", Vector3.ZERO)
@@ -292,10 +293,10 @@ func _move(r: Runner) -> void:
 	# Stamina. A sprint slips back toward a plain run as it empties; running is free.
 	var fast := i.sprint and len_ > 0.3 and not r.winded
 	if fast:
-		r.stamina -= DT / (Tune.SWIM_SPRINT_SECONDS if swim else Tune.SPRINT_SECONDS)
+		r.stamina -= DT * weather.share("tires") / (Tune.SWIM_SPRINT_SECONDS if swim else Tune.SPRINT_SECONDS)
 		if r.stamina <= 0: r.stamina = 0; r.winded = true; ev("spent", r.pos, r.id)
 	else:
-		r.stamina = minf(1, r.stamina + DT / Tune.REFILL_SECONDS * (Tune.REFILL_DUG_IN if r.hidden() else Tune.REFILL_STILL if len_ < .1 else 1.0))
+		r.stamina = minf(1, r.stamina + DT * weather.share("rests") / Tune.REFILL_SECONDS * (Tune.REFILL_DUG_IN if r.hidden() else Tune.REFILL_STILL if len_ < .1 else 1.0))
 		if r.stamina > Tune.SPRINT_AGAIN_AT: r.winded = false
 	if i.leap and r.cool <= 0 and r.stun <= 0 and r.bury <= 0:
 		r.leap = Tune.LEAP_SECONDS; r.cool = Tune.LEAP_COOLDOWN; r.stamina = maxf(0, r.stamina - Tune.LEAP_STAMINA)
@@ -306,6 +307,7 @@ func _move(r: Runner) -> void:
 	var top := lerpf(Tune.SWIM_SPEED, Tune.SWIM_SPRINT_SPEED, puff if fast else 0.0) if swim else Tune.WALK_SPEED if walk else lerpf(Tune.RUN_SPEED, Tune.SPRINT_SPEED, puff if fast else 0.0)
 	if len_ > .05 and not swim: mv = mv / len_ * (minf(len_ / .45, 1.0) if walk else 1.0)
 	var loud: float = 0.0 if r.hidden() else Tune.NOISE_SPRINT if fast else Tune.NOISE_STILL if len_ < .1 else Tune.NOISE_WALK if walk else Tune.NOISE_RUN
+	loud *= weather.share("heard")
 	r.noise = maxf(loud, r.noise - Tune.NOISE_FADES * DT) if loud > 0 else 0.0
 	if r.leap > 0:
 		r.leap -= DT; top = Tune.LEAP_SPEED if not swim else 10.5
@@ -343,7 +345,7 @@ func _move(r: Runner) -> void:
 			if r.seen.get("surge", -9.0) < time - 2.5:
 				r.seen["surge"] = time; r.stamina = maxf(0, r.stamina - .18); ev("surge", r.pos, r.id)
 	else:
-		r.breath = minf(1, r.breath + DT / 2.0)
+		r.breath = minf(1, r.breath + DT / 2.0); r.vel += weather.lean(self, r) * DT
 		r.vel.y -= 16.0 * DT
 	r.pos += r.vel * DT
 	r.pos = course.fence(r.pos)
@@ -565,9 +567,10 @@ func blast(at: Vector3, kill_r: float, hurt_r: float, dmg: float, kind: int, pow
 		if r.st != S.RUN and r.st != S.SWIM and not (r.st == S.HELD and kind == K.ARROW): continue
 		var d := Vector3(r.pos.x - at.x, 0, r.pos.z - at.z); var l := d.length()
 		if l > hurt_r or absf(r.pos.y - at.y) > 3.0 or r.under: continue
+		var sky := kind >= K.HAIL; if sky and weather.sheltered(self, r): continue      # it breaks on whatever is over them
 		if kind == K.ARROW and l < kill_r: strike_dead(r, kind); continue
 		if r.st == S.HELD: continue
-		if l < kill_r and r.safe <= 0: kill(r, kind); continue
+		if l < kill_r and r.safe <= 0 and not (sky and r.hidden()): kill(r, kind); continue
 		var k := 1.0 - l / hurt_r
 		if r.safe <= 0:
 			r.hp -= dmg * k * (Tune.BURIED_BLAST if r.hidden() else 1.0)
@@ -596,6 +599,7 @@ func _brain(r: Runner) -> void:
 		_think(r)
 	i.move = r.want * (.55 if r.bwalk and not r.bsprint else 1.0); i.sprint = r.bsprint; i.dig = r.bdig > 0 and r.st == S.RUN
 	i.dive = r.bdive
+	weather.dodge(r)
 	if r.scare > 0 and r.st == S.SWIM:
 		var a := Vector2(r.pos.x - r.scare_from.x, r.scare_from.z - r.pos.z).normalized(); i.move = (a + Vector2(0, .5)).normalized(); i.sprint = true
 	if r.lunge_t > 0:      # coming at someone, in plain sight
@@ -659,7 +663,7 @@ func _face(q: Pred, d: Vector3, k: float) -> void:
 func _snake_sees(q: Pred, r: Runner, cone := true) -> bool:
 	if r.hidden(): return false
 	var dx := r.pos.x - q.pos.x; var dz := r.pos.z - q.pos.z; var l := sqrt(dx * dx + dz * dz)
-	if l > Tune.SNAKE_SIGHT * r.noise and cone: return false
+	if l > Tune.SNAKE_SIGHT * weather.share("snakes") * r.noise and cone: return false
 	if cone and absf(wrapf(dir_yaw(dx, dz) - q.yaw, -PI, PI)) > Tune.SNAKE_CONE and (l > Tune.SNAKE_FEELS or r.noise < Tune.NOISE_WALK): return false
 	return l < 1.5 or course.sight(q.pos + Vector3(0, .45, 0), r.pos + Vector3(0, .25, 0))
 
@@ -804,7 +808,7 @@ func _hawk(q: Pred) -> void:
 			# Pressure follows the size of the pack: a frenzy early, picking off stragglers late
 			var busy := 0
 			for o in preds: if o.kind == K.HAWK and o.st in [1, 2, 4, 5]: busy += 1
-			if busy > 0.2 + alive * Tune.HAWKS_AT_ONCE * _pressure(): return
+			if busy > 0.2 + alive * Tune.HAWKS_AT_ONCE * _pressure() * weather.share("hawks"): return
 			var r := _hawk_pick(q)
 			if r: q.target = r; q.st = 1; q.t = Tune.HAWK_NOTICE; q.lost = 0.0; r.calm = 0.0; ev("notice", q.pos, r.id)
 		1, 5:

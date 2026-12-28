@@ -1,6 +1,7 @@
 // Shared by the terrain and the close-up sand patch.
 #include "res://shaders/waves.gdshaderinc"
 global uniform float sim_time;
+global uniform float rained;      // how wet everything is
 global uniform vec3 sun_dir;
 uniform sampler2D sand : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -23,7 +24,8 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 	vec3 N = normalize(wn);
 	float big = texture(foam, wp.xz * 0.011).b;
 	float mid = texture(foam, wp.xz * 0.05 + 0.3).b;
-	float side = smoothstep(0.80, 0.62, N.y);
+	float ny = N.y + (mid - 0.5) * 0.22 + 0.20 * (1.0 - smoothstep(LAVA - 60.0, LAVA - 10.0, p));      // dunes stay sand, however steep
+	float side = smoothstep(0.80, 0.62, ny);
 	// The first part of the beach has no lava, reef, water or caustics to work out
 	bool shore = p > LAVA - 30.0; vec3 gx = dFdx(wp); vec3 gy = dFdy(wp);
 	float is_lava = clamp(smoothstep(LAVA - 16.0, LAVA + 7.0, p + (mid - 0.5) * 26.0) + side * 1.2, 0.0, 1.0);

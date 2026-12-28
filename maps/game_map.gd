@@ -7,6 +7,8 @@ var line := ""                  # one line under the title: what you are here to
 var order := 100                # where it comes in the picker
 var hawk := true                # can you play the hawk here?
 var roams := false              # you go every way here, so the camera follows every way
+var skies := {CLEAR = 1.0}      # weather it can have, and how often (see Tune.WEATHER)
+var litter := {}                 # loose things to kick about: how many of each kind (see view/loose.gd)
 var opening := false            # the two staged kills as you come up
 
 func ground() -> Ground: return Ground.new()                       # what is where

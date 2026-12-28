@@ -361,12 +361,12 @@ func _events() -> void:
 			"blast":
 				var ice: bool = e.x == MatchSim.K.HAIL; var bomb: bool = e.x in [MatchSim.K.SHELL, MatchSim.K.EMBER, MatchSim.K.BOLT]; var big: bool = e.x == MatchSim.K.ARROW or bomb or ice; var wet := p.y < .5 and course.has_sea(p.x, -p.z)
 				if wet: fx.splash(p, 40, 7.0)
-				else: fx.mortar(p, 1.0 if ice else 1.45 if big else .85, world.dust(p))
+				else: fx.mortar(p, .45 if gale.kind == "ERUPTION" else 1.0 if ice else 1.45 if big else .85, world.dust(p))      # one after another up there: you must still see
 				if ice: fx.burst(p + Vector3(0, .2, 0), 16, 6.0, Color(1.0, 1.08, 1.15))
 				if e.x == MatchSim.K.BOLT: gale.bolt(p)
 				phys.shove(p, 7.0 if big else 3.0, 1.2 if big else .7)
 				if not wet and d < 60: phys.debris(p, 24 if big else 9, 1.0 if big else .65, world.grit(p) if not ice else Color(1.8, 2.0, 2.2))
-				if bomb and not wet: fx.shell(p, 1.15, world.dust(p) * .8); flashl.position = p + Vector3(0, 1.6, 0); flashl.light_energy = 7.0
+				if bomb and not wet: fx.shell(p, 1.15 if gale.kind != "ERUPTION" else .5, world.dust(p) * .8); flashl.position = p + Vector3(0, 1.6, 0); flashl.light_energy = 7.0
 				if big and not wet: world.crater(p, 1.5 if bomb else .9 if ice else 1.2, .42 if not ice else .25)
 				else:
 					fx.feathers(p)

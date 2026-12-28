@@ -485,7 +485,7 @@ func _salt(c: Control, s: Vector2, k: float) -> void:
 
 ## A snout, and what comes out of it.
 func _sneeze_icon(c: Control, b: Array, ready: bool) -> void:
-	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95 if ready else .35); c.draw_circle(p, R, Color(1, .97, .9, .22) if ready else Color(0, 0, 0, .16)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .22 if not ready else .6), 1.5, true)
+	var p: Vector2 = b[0]; var R: float = b[1]; var col := Color(INK, .95 if ready else .35); c.draw_circle(p, R, Color(0, 0, 0, .34 if ready else .20)); c.draw_arc(p, R, 0, TAU, 64, Color(INK, .22 if not ready else .8), 2.0, true)
 	c.draw_colored_polygon(PackedVector2Array([p + Vector2(34, -12), p + Vector2(2, -14), p + Vector2(-12, -2), p + Vector2(-10, 8), p + Vector2(4, 13), p + Vector2(34, 13)]), col); c.draw_circle(p + Vector2(10, -5), 3, Color(.1, .05, .03, .9))
 	for i in 9: var a := PI + (i % 3 - 1) * .42; c.draw_circle(p + Vector2(-12, 3) + Vector2.from_angle(a) * (9 + (i / 3) * 9), 3.4 - (i / 3) * .7, col)
 

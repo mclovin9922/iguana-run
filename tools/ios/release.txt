@@ -1,1 +1,1 @@
-0.10.0 beach resort for teams of two: burrows, stashes, stealing, blocking, dragging, a shared alarm and a giant cake
+0.11.0 king of the hill on a volcano: a tilting throne, spines that light up, stealing, heat, lava streams and an eruption

@@ -66,7 +66,7 @@ Each map is a folder in `maps/` with a `map.gd` that extends `GameMap`. The pick
 
 - `maps/beach`: the gauntlet, as a lizard or as the hawk.
 - `maps/resort`: teams of two fill a stash in their own burrow, and rob the others (`Tune.RESORT_TEAMS`, 2 to 8). As a lizard, or as the hawk. `resort_sim.gd` is the rules, `resort_bots.gd` the bots, `resort_world.gd` what is drawn. Test: `tests/resort.gd`.
-- `maps/hill`: king of the hill. The trick button is a headbutt.
+- `maps/hill`: king of the hill, on a volcano. Hold a tilting slab of rock on the lava, alone, for 40 seconds in all. `crater_ground.gd` is the shape and where the lava is, `hill_sim.gd` the rules and the bots, `crater_world.gd` what is drawn. The score is worn as burning spines (`assets/creatures/crest.res`, made by `tools/pipeline/crest.gd`). `tests/hill.gd` checks every rule; `tests/hill.gd -- play <matches> <seed>` plays whole matches and prints how long each took, how long the winner held on, and what settled it. The game writes the same line to `user://king_of_the_hill.jsonl` after every match.
 - `maps/bones`: infection. Once you are caught you get up again and hunt, and the trick button is a lunge.
 
 The last three share `sim/arena_sim.gd` (bots that find their way round anything) and `view/arena_world.gd` (props, ground, the crown, the light going). `tests/arena.gd -- <map> <matches> <seed> [hunt]` plays whole matches with nobody at the controls; `tests/hill.gd` and `tests/bones.gd` check the rules of those two. `tools/else_trap.py` finds an `else` that hangs on the wrong `if`.

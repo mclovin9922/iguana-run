@@ -66,7 +66,7 @@ void vertex() {
 #ifdef CREST
 	// w: how many groups are lit, and how big to draw them from here
 	float many = floor(INSTANCE_CUSTOM.w); float far_ = 1.0 + fract(INSTANCE_CUSTOM.w) * 5.0; lit_ = step(UV2.y + 0.5, many); face_ = vec2(CUSTOM1.z, UV2.x);
-	float flick = 1.0 + 0.10 * lit_ * sin(sim_time * 9.0 + UV2.y * 1.7); float tall = mix(0.026, 0.105 * flick, lit_) * mix(1.0, far_, lit_); float fat = mix(0.55, 1.15, lit_) * mix(1.0, min(far_, 1.7), lit_);
+	float flick = 1.0 + 0.10 * lit_ * sin(sim_time * 9.0 + UV2.y * 1.7); float tall = mix(0.017, 0.105 * flick, lit_) * mix(1.0, far_, lit_); float fat = mix(0.55, 1.15, lit_) * mix(1.0, min(far_, 1.7), lit_);
 	v += normalize(n * 0.18 + vec3(0.0, 1.0, 0.0)) * (UV2.x * tall - 0.006) + vec3(UV.y * 0.0125, 0.0, UV.x * 0.0125 + UV2.x * 0.018) * fat;
 #endif
 	if (nfix > 0.5) {
@@ -128,7 +128,7 @@ void fragment() {
 #ifdef CREST
 	float edge = 1.0 - abs(face_.x); float w = fwidth(face_.x); float from_ = 0.18 * (1.0 - smoothstep(0.25, 0.9, w)); float rim_ = smoothstep(from_, from_ + clamp(w, 0.05, 0.22), edge * (1.0 - face_.y * 0.45) + 0.12 * smoothstep(0.4, 1.0, w));
 	vec3 fire = mix(vec3(1.0, 0.34, 0.03), vec3(1.0, 0.86, 0.36), smoothstep(0.25, 0.95, edge * (1.0 - face_.y * 0.55)));
-	ALBEDO = to_light(mix(vec3(0.085, 0.07, 0.065) * (0.6 + 0.6 * edge), mix(vec3(0.03, 0.008, 0.006), fire, rim_), lit_));
+	ALBEDO = to_light(mix(vec3(0.15, 0.125, 0.11) * (0.5 + 0.7 * edge), mix(vec3(0.03, 0.008, 0.006), fire, rim_), lit_));
 #else
 	if (lost > 0.5) { float edge = 0.165 + 0.006 * sin(vpos.x * 90.0) ; if (lost < 1.5 ? along_ > edge : along_ < edge) discard; }
 	vec3 a = texture(albedo_tex, UV).rgb;

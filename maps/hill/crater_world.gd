@@ -14,7 +14,7 @@ var fire: OmniLight3D
 func _init() -> void:
 	look = {sky = A + "sky.hdr", sky_turn = 84.0, sky_e = .85, sand = Color(.30, .27, .26), sun = Color(1.0, .80, .60), sun_e = 1.75, amb = Color(.70, .66, .78), amb_e = 1.25, fog = Color(.50, .42, .46), fog_d = .0035, tone = 1.1}
 	last_look = {sun = Color(1.0, .46, .26), sun_e = 1.05, amb = Color(.52, .44, .62), amb_e = 1.0, fog = Color(.40, .18, .20), fog_d = .007, sky_e = .45}
-func floors() -> Array: return [[A + "burnt", .16, Color(1.12, .98, .94), true], [E + "sand", .30, Color(.98, .92, .92), false], [A + "rock", .20, Color(.62, .40, .34), true], [A + "rock", .17, Color(1.35, 1.22, 1.08), true]]
+func floors() -> Array: return [[A + "burnt", .16, Color(1.12, .98, .94), false], [E + "sand", .30, Color(.98, .92, .92), false], [A + "rock", .20, Color(.62, .40, .34), false], [A + "rock", .17, Color(1.35, 1.22, 1.08), false]]
 func kinds(x: float, p: float) -> int: return rim.kind(x, p)
 func dust(P: Vector3) -> Color: return [Color(.30, .26, .25), Fx.SAND, Color(.24, .16, .13), Color(.42, .37, .33)][rim.kind(P.x, -P.z)]
 func soft(P: Vector3) -> bool: return rim.kind(P.x, -P.z) == 1
@@ -52,7 +52,7 @@ func _run(i: int) -> Mesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var W := CraterGround.WAY_HALF + .2; var rows := 38; var cols := 8; var from := CraterGround.BROW - 1.0; var long := CraterGround.FOOT + 1.6 - from
 	for j in rows + 1: for k in cols + 1:
 		var d := from + long * j / rows; var a := CraterGround.way(i, d) + (k / float(cols) * 2.0 - 1.0) * W / (d * .71); var v := CraterGround.dir(a) * d
-		st.set_uv(Vector2((k / float(cols) * 2.0 - 1.0) * W, d - from)); st.add_vertex(Vector3(v.x, rim.height(v.x, -v.y) + .17, -v.y))
+		st.set_uv(Vector2((k / float(cols) * 2.0 - 1.0) * W, d - from)); st.add_vertex(Vector3(v.x, rim.height(v.x, -v.y) + .30, -v.y))
 	for j in rows: for k in cols: var q := j * (cols + 1) + k; for z in [q, q + 1, q + cols + 1, q + 1, q + cols + 2, q + cols + 1]: st.add_index(z)
 	st.generate_normals(); return st.commit()
 

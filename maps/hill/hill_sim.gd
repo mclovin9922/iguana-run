@@ -103,8 +103,25 @@ func _blames(b: CraterGround.Slab, m: Vector2) -> void:
 		L.append(r); var k := weight(r).dot(m.normalized()); if k > most: most = k; by = r
 	for r in L: if by: slid[r.id] = [by.id, time]
 
-var fallen: Array[Runner] = []
-var slid := {}
+# --- Stealing spines --------------------------------------------------------------------
+var fallen: Array[Runner] = []  # into the lava, this tick
+var slid := {}                  # runner id: [who tipped it, when]
+
+## The last to shove it, if that was just now; else whoever tipped the slab most. -1, nobody.
+func culprit_of(r: Runner) -> int:
+	var a: Array = shoved.get(r.id, [-1, -99.0]); if time - a[1] <= Tune.STEAL_SHOVE_COUNTS: return a[0]
+	a = slid.get(r.id, [-1, -99.0]); return a[0] if time - a[1] <= Tune.STEAL_TILT_COUNTS and a[0] != r.id else -1
+
+## Everyone who fell this tick is settled at once, by what they had before any of it: the
+## order they are looked at in changes nothing, and no group is lost or made on the way.
+func _steals() -> void:
+	if fallen.is_empty(): return
+	var had := {}; for r in fallen: had[r.id] = lit(r)
+	for r in fallen:
+		var by := culprit_of(r); shoved.erase(r.id); slid.erase(r.id)
+		if by < 0 or had[r.id] <= 0 or winner: continue
+		held[r.id] = held[r.id] - HillGoal.EACH; held[by] = held.get(by, 0.0) + HillGoal.EACH; ev("steals", r.pos, by, r.id)
+	fallen.clear()
 
 # --- Heat: still to come ---
 var heat := {}
@@ -231,7 +248,7 @@ func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)
 
 func _hazards() -> void:
 	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
-	_float(); _count(); fallen.clear()
+	_float(); _count(); _steals()
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))

@@ -321,7 +321,7 @@ func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)
 
 func _hazards() -> void:
 	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
-	_float(); _warms(); _count(); _steals(); _flows()
+	_float(); _warms(); _count(); _steals(); _flows(); _erupts()
 	for k in after.keys():
 		after[k] -= DT
 		if after[k] <= 0: after.erase(k); var at := _way_back(); revive(runners[k], at, dir_yaw(-at.x, -at.z))

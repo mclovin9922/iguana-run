@@ -84,13 +84,16 @@ Loose things to kick about are `litter` in a map's `map.gd` and are only for sho
 `view/tape.gd` keeps the last seconds as numbers. `view/replay.gd` puts them into an empty match and films that from the hunter's side; the real match is never touched. `tests/replay.gd` compares the two tick by tick. `view/film.gd` draws the replay again off screen for sharing and `tools/ios/share/share.mm` turns it into a video on the phone. Everything to tune starts with `REPLAY_` or `CLIP_`.
 
 ## Flying the hawk
-Pick HAWK on the title screen. The stick turns; hold the lower button to dive and let go to pull up; hold the upper one to flap; drag on the right to look, or hold the U-turn to look behind. Keyboard: A/D, Space, Shift, Q. Grab a lizard in a dive, then climb until it is finished. Diving into the sand costs two seconds on the ground.
+On the beach birds and lizards are in the same match: 100 lizards, 6 birds flown by players (bots for now) and a few wild hawks. ANY on the title screen puts you in as whatever comes up, never more than three lizards in a row; LIZARD and HAWK are for testing. On the other maps pick HAWK. The stick turns; hold the lower button to dive and let go to pull up; hold the upper one to flap; drag on the right to look, or hold the U-turn to look behind. Keyboard: A/D, Space, Shift, Q. Grab a lizard in a dive, then climb until it is finished. Diving into the sand costs two seconds on the ground.
 
 - `sim/driver.gd` is who controls an animal: it only fills in an `input`. No driver means a person does.
 - `sim/pred_body.gd` is what a driven predator can do; `sim/hawk_body.gd` is the first. A predator without a body runs its old routine in `match_sim.gd`, so lizard mode is untouched.
 - `sim/hawk_bot.gd` flies a hawk with the same controls a person has.
 - `tests/hawk.gd` flies whole rounds three ways (blind, clumsy, careful). `tests/same.gd` prints fingerprints of lizard matches: they must not change unless lizard mode is meant to.
-- Everything to tune starts with `BIRD_` or `FEAR_` in `sim/tune.gd`.
+- `sim/gunner.gd` is the men on the cliffs who shoot at birds: two shotguns and a bow. They aim ahead of you, so holding your course gets you hit and swerving or dropping gets you clear. `tests/guns.gd` measures that.
+- Hold a dive over deep water and the bird goes under. Sharks and sea lions near the splash come for it: `_after_bird` in `sim/match_sim.gd`.
+- `tests/lobby.gd` plays whole matches with everybody in them. When the birds eat too well, snakes and sea hunters get short-sighted (`KEEN_LEAST`), so 5 to 10 lizards still make it.
+- Everything to tune starts with `GUN_`, `LOBBY_`, `BIRD_` or `FEAR_` in `sim/tune.gd`.
 
 ## Credits
 

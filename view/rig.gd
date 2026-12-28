@@ -238,18 +238,23 @@ var _over := 0.0      # looking straight down, because there is a boulder where 
 ## Behind a hawk somebody is flying, looking the way it is going, so that whatever
 ## a dive will hit is in the middle of the picture and not behind the bird.
 func fly(q: MatchSim.Pred, al: float, dt: float) -> void:
-	var b: HawkBody = q.body; var P := q.prev.lerp(q.pos, al); var port: Vector2 = main.get_viewport().get_visible_rect().size; var down := q.st == 8
+	var b: HawkBody = q.body; var P := q.prev.lerp(q.pos, al); var port: Vector2 = main.get_viewport().get_visible_rect().size; var down := q.st == 8; var under: bool = q.st == 6 or main.sim.course.has_sea(P.x, -P.z) and P.y < main.sim.course.sea(P.x, P.z, main.sim.time) - .7; var dead := q.st == 10
 	_hands(dt); var fr := taken(); owner = null; frame = 0.0
 	var k := 1.0 - exp(-dt * Tune.BIRD_CAMERA_TURNS)
 	steer = lerp_angle(steer, lerp_angle(q.pyaw, q.yaw, al), k); _fy = steer
-	_fp = lerpf(_fp, -.22 if down else b.pitch * (.95 if q.st == 2 else .22 if b.pitch > 0 else .55) - (.03 if q.st == 2 else Tune.BIRD_CAMERA_TIPS), 1.0 - exp(-dt * 5.5))
+	_fp = lerpf(_fp, -.22 if down else -.9 if dead else b.pitch * .5 - .05 if under else -.1 if q.st == 7 else b.pitch * (.95 if q.st == 2 else .22 if b.pitch > 0 else .55) - (.03 if q.st == 2 else Tune.BIRD_CAMERA_TIPS), 1.0 - exp(-dt * 5.5))
 	var yaw := _fy + look.x + _bv * PI * (1.0 if look.x >= 0 else -1.0); var p := clampf(lerpf(_fp, _fp * .4 + look.y, fr), -1.3, .9); main.cam_yaw = yaw
 	if not down: _over = 0.0
 	p = lerpf(p, -1.2, _over)
 	var f := Vector3(-sin(yaw) * cos(p), sin(p), -cos(yaw) * cos(p)); var side := f.cross(Vector3.UP).normalized(); var u := side.cross(f)
 	var c := P - f * Tune.BIRD_CAMERA_BACK + u * Tune.BIRD_CAMERA_UP * .62
-	c.y = maxf(c.y, HawkBody.floor_at(main.sim, c.x, c.z) + .5); main.cam_pos = c
+	if dead: c = P + Vector3(-f.x, 0, -f.z).normalized() * 4.5 + Vector3(0, 5.0, 0)
+	if under:                              # down there with it, never half in and half out
+		c = P - f * 3.6 + u * .8; c.y = clampf(c.y, main.ground_h.call(c.x, c.z) + .35, main.sim.course.sea(c.x, c.z, main.sim.time) - .4)
+	else: c.y = maxf(c.y, HawkBody.floor_at(main.sim, c.x, c.z) + .5)
+	main.cam_pos = c
 	var eye := P + Vector3(0, .3, 0); var reach := open(eye, c)
+	if dead: f = (P - c).normalized()
 	if down and reach < .45: _over = minf(1.0, _over + dt * 5.0)
 	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * 4.0))
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT; cam.fov = lerpf(cam.fov, 56.0 + 14.0 * smoothstep(Tune.BIRD_GLIDE, Tune.BIRD_DIVE_SPEED, b.speed), 1.0 - exp(-dt * 5.0))

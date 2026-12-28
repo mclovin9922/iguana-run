@@ -19,9 +19,50 @@ func build(m: Node3D) -> void:
 		for i in mi.mesh.get_surface_count():
 			var t: StandardMaterial3D = mi.mesh.surface_get_material(i).duplicate(); t.cull_mode = BaseMaterial3D.CULL_DISABLED
 			t.rim_enabled = not m.world.gl; t.rim = .35; mi.set_surface_override_material(i, t)
-	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 14)
+	arrows = _mm(_arrow(), _plain(Color(.20, .13, .08), .7), 15)      # the last is for birds
+	for i in Tune.GUNS + 1: _gunner(i == Tune.GUNS)
 	var rs := World.first_mesh("res://assets/rocks/namaqualand_boulder_04.glb"); stones = _mm(Scatter.levels(rs.mesh, 1 << 30)[1], m.world.rock_mat(rs, Color(.34, .32, .30), 0.0, 0.0), Tune.N_BOULDER); stones_node = get_child(-1); _bb = rs.mesh.get_aabb()
 	_arch(c, Scatter.levels(rs.mesh, 1 << 30)[0], m.world.rock_mat(rs, Color(.40, .37, .34), 0.0, .35)); _grass(c); _vent_rims(c)
+
+## The others up there: the same build of man, two of them with shotguns.
+var gunners: Array[Node3D] = []
+var turned: PackedFloat32Array = []
+func _gunner(bow_: bool) -> void:
+	var o := man.duplicate(); add_child(o); gunners.append(o); turned.append(0.0)
+	if bow_: return
+	var gone := StandardMaterial3D.new(); gone.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; gone.albedo_color = Color(0, 0, 0, 0)
+	for mi: MeshInstance3D in o.find_children("*", "MeshInstance3D", true, false):
+		for i in [4, 5]: if i < mi.mesh.get_surface_count(): mi.set_surface_override_material(i, gone)      # no quiver, no bow
+	var iron := _plain(Color(.07, .07, .08), .35); iron.metallic = .8; var wood := _plain(Color(.23, .11, .05), .5); var g := Node3D.new(); o.add_child(g); g.position = Vector3(-.030, .850, .05)
+	for q in [[Vector3(0, .012, .36), .0085, .46, iron], [Vector3(0, -.008, .33), .0075, .38, iron], [Vector3(0, -.010, .31), .0135, .13, wood]]:      # barrel, tube, the grip that slides
+		var c := CylinderMesh.new(); c.top_radius = q[1]; c.bottom_radius = q[1]; c.height = q[2]; c.radial_segments = 14; c.rings = 0; _part(g, c, q[3], q[0], Vector3(PI / 2, 0, 0))
+	for q in [[Vector3(0, .0, .10), Vector3(.022, .040, .11), iron, 0.0], [Vector3(0, -.022, -.01), Vector3(.020, .036, .14), wood, -.16], [Vector3(0, -.036, -.09), Vector3(.022, .062, .06), wood, -.1], [Vector3(0, .026, .575), Vector3(.004, .008, .006), iron, 0.0]]:
+		var c := BoxMesh.new(); c.size = q[1]; _part(g, c, q[2], q[0], Vector3(q[3], 0, 0))
+func _part(g: Node3D, m: Mesh, mat: Material, p: Vector3, r: Vector3) -> void:
+	var o := MeshInstance3D.new(); o.mesh = m; o.material_override = mat; o.position = p; o.rotation = r; g.add_child(o)
+
+func barrel(i: int) -> Vector3: return gunners[i].global_transform * Vector3(-.030, .862, .65)
+
+## Flame, smoke, and the shot itself going by.
+func fire(i: int) -> void:
+	var B := barrel(i); var m: Gunner = main.sim.guns[i]; var d := (m.aim - B).normalized(); var fx: Fx = main.fx; var far := B.distance_to(m.aim)
+	fx.glint(B, 2.4); for k in 5: fx.puff(B + d * k * .5, d * 9.0, Color(1.0, .62, .2), .9, .12, 0, 1.4, 0)
+	for k in 18: fx.puff(B + d, d * randf_range(3.0, 16.0) + fx.rnd(1.2), Color(.62, .60, .57) * randf_range(.8, 1.2), randf_range(.6, 1.3), randf_range(1.0, 2.4), -.3, 2.0, 0)
+	for k in 26: var to := (m.aim + fx.rnd(Tune.GUN_SHOT_WIDTH * .8) - Vector3(0, 1, 0) - B).normalized(); fx.puff(B + to * 2.0, to * far / Tune.GUN_SHOT_FLIGHT, Color(1.0, .84, .5), .16, Tune.GUN_SHOT_FLIGHT * 1.15, 0, 0.0, 1)
+
+func _gunners(sim: MatchSim, al: float, dt: float) -> void:
+	var flies := false
+	for i in gunners.size():
+		var o := gunners[i]; if i >= sim.guns.size(): o.visible = false; continue
+		var m := sim.guns[i]; o.visible = main.cam_pos.distance_to(m.pos) < 230.0 and (m.stand >= 0 or m.st > 0) and sim.hunter.pos.distance_to(m.pos) > 2.0
+		if o.position.distance_to(m.pos) > .5: o.position = m.pos; turned[i] = m.yaw
+		turned[i] = lerp_angle(turned[i], m.yaw if m.st > 0 else m.yaw + sin(main.gt * .4 + i) * .3, 1.0 - exp(-dt * 6.0)); var up := atan2(m.aim.y - m.pos.y - 10.5, Vector2(m.aim.x - m.pos.x, m.aim.z - m.pos.z).length()) if m.st > 0 else -.15
+		o.rotation = Vector3(0, turned[i] + PI, 0); o.rotate_object_local(Vector3.RIGHT, -up * .75)
+		if m.st == 1 and randf() < dt * 7.0: main.fx.glint(barrel(i), clampf(barrel(i).distance_to(main.cam_pos) / 45.0, .5, 2.2) * (1.6 if m.bird == main.bird and main.bird else 1.0))
+		if m.bow and m.st == 2:
+			flies = true; var a := m.pos + Gunner.UP; var u := clampf(1.0 - (m.t - al * MatchSim.DT) / m.flight(), 0, 1); var d := (m.aim - a).normalized(); var p := a.lerp(m.aim, u)
+			arrows.set_instance_transform(14, Transform3D(Basis.looking_at(d), p)); main.fx.puff(p, Vector3.ZERO, Color(.8, .76, .7), .22, .5, 0, 1.5, 0)
+	if not flies: arrows.set_instance_transform(14, Transform3D(Basis().scaled(Vector3.ONE * .0001), Vector3(0, -90, 0)))
 
 var _bb: AABB
 func _plain(c: Color, r: float) -> StandardMaterial3D:
@@ -119,7 +160,7 @@ func land(aim: Vector3) -> void:
 	arrows.set_instance_transform(stuck, Transform3D(Basis.looking_at((d + Vector3(0, -.25, 0)).normalized()), aim + d * .8))
 
 func draw(sim: MatchSim, al: float, dt: float) -> void:
-	var h := sim.hunter; var on: bool = main.cam_pos.distance_to(h.pos) < 230.0; man.visible = on
+	_gunners(sim, al, dt); var h := sim.hunter; var on: bool = main.cam_pos.distance_to(h.pos) < 230.0; man.visible = on
 	if on:
 		if man.position.distance_to(h.pos) > .5: man.position = h.pos; mans_yaw = MatchSim.dir_yaw(main.cam_pos.x - h.pos.x, main.cam_pos.z - h.pos.z)
 		var want := h.yaw if h.st > 0 else MatchSim.dir_yaw(main.cam_pos.x - h.pos.x, main.cam_pos.z - h.pos.z) + sin(main.gt * .4) * .3

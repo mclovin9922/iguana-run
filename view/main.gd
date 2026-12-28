@@ -59,7 +59,8 @@ var demo := {}                # test hooks: see _demo()
 
 func _ready() -> void:
 	get_window().size_changed.connect(_fit); _fit()
-	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo.has("lowgore"): Save.gore = false; Save.apply()
+	_demo_args(); Save.keep = demo.is_empty(); Save.open(); if demo: Save.role = int(demo.get("role", "1")); Save.map = "beach" if not demo.has("map") else Save.map
+	if demo.has("lowgore"): Save.gore = false; Save.apply()
 	hud = Hud.new(); hud.main = self; add_child(hud); rig.main = self; rig.cam = cam; inset.main = self; replay.main = self; film.main = self; add_child(film); hud.add_child(inset)
 	await get_tree().process_frame
 	maps = Maps.all(); _put_up(demo.get("map", Save.map))
@@ -163,7 +164,7 @@ func _notification(what: int) -> void:
 func play() -> void:
 	hold(false)
 	replay.reset(); film.forget(); snd.start(); thump(20); bird = null
-	if Save.hawk and map.hawk: _hunt(); return
+	if _drawn(): _hunt(); return
 	sim = map.rules(randi(), 1, course); _sky(randi() % 9999); me = sim.runners[0]; watch = me; sim.herd = map.herd(me, sim, _herd_n()); rig.reset(); inset.stop(); _bodies(); snd.score(""); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; world.relief.holes.clear(); world.tracks.wipe(); shade = 0; hushed = 0
 	far = 0; was_best = Save.top(map.id); me.novice = not Save.caught; locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); flail.clear()
 	if again: me.dig = .5
@@ -171,11 +172,18 @@ func play() -> void:
 	stride.fill(0); g = G.DIG; since = 0; cam_yaw = 0; acc = 0; hud.reset()
 	cam_pos = me.pos + Vector3(0, .7, 1.8)
 
+## Which animal this match makes you. On a map everybody shares it is the luck of
+## the draw, but never a lizard too many times running. A server will decide later.
+func _drawn() -> bool:
+	if not map.lobby: return Save.hawk and map.hawk
+	var up: bool = Save.role == 2 or Save.role == 0 and (Save.run_ >= Tune.LOBBY_LIZARDS_IN_A_ROW or randf() < Tune.LOBBY_BIRD_CHANCE)
+	Save.run_ = 0 if up else Save.run_ + 1; Save.store(); return up
+
 ## The same beach, from above.
 func _hunt(driver: Driver = null) -> void:
 	sim = map.rules(randi(), 0, course); _sky(randi() % 9999); bird = sim.fly_hawk(driver); me = null; watch = null; rig.reset(); inset.stop(); _bodies(); snd.score("chase"); cine.stop(); low = 0; gasp = 0; talk = 1.0; phys.clear(); shock = 0; shade = 0; hushed = 0; dread = 0
 	world.relief.holes.clear(); world.tracks.wipe(); locked.clear(); jolt.clear(); grip_was.clear(); tails.clear(); flail.clear(); stride.fill(0); fresh = false; lean = 0; beat = 0; most_was = int(Save.top(map.id, true))
-	g = G.PLAY; since = 0; acc = 0; hud.reset(); cam_pos = bird.pos + Vector3(0, 2, 5)
+	g = G.PLAY; since = 0; acc = 0; downed = -1.0; hud.reset(); cam_pos = bird.pos + Vector3(0, 2, 5).rotated(Vector3.UP, bird.yaw); rig.steer = bird.yaw
 
 func _process(dt: float) -> void:
 	if sim == null: return
@@ -197,6 +205,9 @@ func _process(dt: float) -> void:
 		if me: _locks()
 	if n == 4: acc = 0
 	if g == G.MENU and (sim.over or since > 48): _menu()
+	if downed >= 0.0 and g == G.PLAY:
+		downed += dt
+		if downed > Tune.BIRD_DOWN_FOR: _fed(false)
 	if g == G.DIG and me.st != MatchSim.S.NEST:
 		g = G.PLAY; since = 0; me.safe = 4.0; cam_yaw = 0
 		if map.opening: fresh = true; cine.start()
@@ -222,6 +233,11 @@ func _cue() -> void:
 	if replay.ran or since < Tune.REPLAY_AFTER + .1: return
 	if g == G.DEAD and replay.ready_for(me.id) or g == G.FED and replay.ready_best(): film.listen(); replay.start()
 	elif g >= G.DEAD: replay.ran = true
+
+var downed := -1.0            # seconds since you were shot down
+## The hunt is over, one way or the other.
+func _fed(well: bool) -> void:
+	g = G.FED; since = 0; hud.ended(); snd.at("win" if well else "lose", cam_pos, 0); bird.input = MatchSim.Inp.new(); Save.beat(map.id, bird.body.eaten, true)
 
 ## Marks in the sand, one diagonal pair per half stride.
 func _step(i: int, P: Vector3, yaw: float, up: Vector3, phase: float, size: float) -> void:
@@ -304,7 +320,7 @@ func _auto(dt: float) -> void:
 func _events() -> void:
 	for e in sim.events:
 		var p: Vector3 = e.pos; var mine: bool = me != null and e.who == me.id; var d := p.distance_to(cam_pos)
-		if d > 75 and not mine and not replay.on and not e.t in ["death", "over"]: continue
+		if d > 75 and not mine and not replay.on and not e.t in ["death", "over", "gun_aim", "gun_shot", "gun_bow", "gun_lands", "bird_dead"]: continue
 		match e.t:
 			"dig":
 				if mine: hud.kick(); snd.at("scratch", cam_pos, 2); thump(12)
@@ -338,7 +354,7 @@ func _events() -> void:
 				snd.at("crunch", p, 4 if mine else -6); fx.burst(p + Vector3(0, .2, 0), 8, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
 				var by: MatchSim.Pred = sim.runners[e.who].held_by; var hawk: bool = e.x == MatchSim.K.HAWK
 				if not mine and d < 20 and shock <= 0: _later(1.0, "shock", p)
-				if hawk and bird: thump(150); shake = maxf(shake, .7)
+				if hawk and bird and by == bird: thump(150); shake = maxf(shake, .7)
 				if hawk and d < 45 and talk < 1.5: snd.say("taken", by if by else sim.runners[e.who], e.who, 4.0); talk = 3.5
 				elif mine or d < 16 and talk < 1.5: snd.say("caught", sim.runners[e.who], e.who, 3.0); talk = 3.0
 				if mine: side_yaw = cam_yaw + (1.25 if randf() < .5 else -1.25); shake = 1.0; thump(200); if not Save.caught: Save.caught = true; Save.store()
@@ -386,7 +402,7 @@ func _events() -> void:
 			"charge":
 				if mine: snd.at("menace", _to(p), 6, 1.3); thump(150)
 			"escape":
-				if bird and e.x == MatchSim.K.HAWK: buzz(MatchSim.K.HAWK)
+				if bird and e.x == MatchSim.K.HAWK and d < 9.0: buzz(MatchSim.K.HAWK)
 				fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5; _own("yes" if randf() < .6 else "shock", 1.0, .7)
 				elif d < 14: _word("yes", p, 1.0, 3.0)
 			"bite": snd.at("crunch", p, 5 if mine else -4); fx.splash(p, 14, 3.6); fx.blood(p, 7, 1.6); if d < 9: shake = maxf(shake, .7)
@@ -432,14 +448,44 @@ func _events() -> void:
 			"grab_extra": snd.at("crunch", p, 5); fx.burst(p, 14, 2.6); shake = maxf(shake, .8); snd.say("caught" if sim.runners[e.who].pos.y < p.y - 3.0 else "taken", sim.herd.all[e.x], e.x, 4.0); thump(120)
 			"fold": snd.at("whoosh", p, 0, .8)
 			"crash":
-				fx.mortar(p, 1.0, world.dust(p)); fx.feathers(p); snd.at("thud", p, 6); snd.at("crunch", p, -4); shake = 1.2; thump(260)
+				fx.mortar(p, 1.0, world.dust(p)); fx.feathers(p); snd.at("thud", p, 6); snd.at("crunch", p, -4); if e.x == _bid(): shake = 1.2; thump(260)
 			"eaten":
-				snd.at("screech", p, 2); thump(120)
-				if bird and not replay.on: replay.ate(e.who, bird.id)
+				snd.at("screech", p, 2 if e.x == _bid() else -8)
+				if e.x == _bid() and not replay.on: thump(120); replay.ate(e.who, bird.id)
+			"gun_aim":
+				var you: bool = e.x == _bid(); var gb := Vector3(p.x, p.y + 9.0, p.z); snd.at("draw" if sim.guns.any(func(m): return m.st == 1 and m.bow and m.pos == p) else "pump", _to(gb, 10.0) if you else gb, 9 if you else -4)
+				if you: glint_t = 1.0; buzz(MatchSim.K.ARROW)
+			"gun_shot": world.muzzle(e.x); snd.at("shot", cam_pos + (p - cam_pos).limit_length(16.0), 7)
+			"gun_bow": snd.at("loose", cam_pos + (p - cam_pos).limit_length(12.0), 4)
+			"gun_lands":
+				if not sim.guns[e.x].bow: for k in 14: fx.puff(p + fx.rnd(1.6) - Vector3(0, .8, 0), fx.rnd(1.4), Color(.33, .31, .29) * randf_range(.7, 1.3), randf_range(.5, 1.1), randf_range(.8, 1.7), -.3, 1.7, 0)
+				if d < 14: snd.at("whoosh", p, 6, 1.7); shake = maxf(shake, .5)
+			"winged":
+				for k in 4: fx.feathers(p)
+				fx.blood(p, 10, 2.4); snd.at("thud", p, 6 if e.x == _bid() else -2, 1.3); snd.at("screech", p, 4 if e.x == _bid() else -4, 1.35)
+				if e.x == _bid(): shake = 1.3; thump(300)
+			"bird_dead":
+				for k in 6: fx.feathers(p)
+				if e.x == _bid(): downed = 0.0; thump(420); snd.score("")
+			"bird_lands":
+				if sunk(p): fx.splash(p, 30, 5.0); snd.at("splash", p, 3)
+				else: fx.burst(p, 16, 3.0, world.dust(p)); snd.at("thud", p, 5); world.tracks.stamp("body", p, 1.6, 1.9, randf() * TAU)
+				fx.feathers(p); if e.x == _bid(): shake = 1.0; thump(200)
+			"bird_in":
+				fx.splash(p, 46 if d < 40 else 16, 7.0); snd.at("splash", p, 7 if e.x == _bid() else -2); fx.bubbles(p - Vector3(0, 1, 0), 22)
+				if e.x == _bid(): shake = .8; thump(120)
+			"bird_up": fx.splash(p, 20, 3.6); snd.at("splash", p, 2 if e.x == _bid() else -6, 1.2)
+			"bird_off": fx.splash(p, 22, 4.0); snd.at("whoosh", p, 3 if e.x == _bid() else -8, .9)
+			"sea_bird":
+				var it: MatchSim.Pred = null
+				for q in sim.preds: if q.fowl and q.fowl.id == e.x: it = q
+				if it and it.kind == MatchSim.K.SEALION: fx.splash(p, 26, 5.0); snd.at("bark", _to(p) if e.x == _bid() else p, 5 if e.x == _bid() else -8)
+				elif e.x == _bid(): snd.at("menace", _to(p), 6)
+				if it and e.x == _bid(): buzz(it.kind)
+			"sea_rush": if e.x == _bid(): snd.at("menace", _to(p), 7, 1.3); thump(200)
 			"over":
 				if bird and g == G.PLAY:
-					g = G.FED; since = 0; hud.ended(); snd.at("win", cam_pos, 0); var n: int = bird.body.eaten; bird.input = MatchSim.Inp.new()
-					Save.beat(map.id, n, true)
+					_fed(bird.st != 10)
 				elif me and (g == G.PLAY or g == G.DEAD): _over()
 			"finish":
 				if mine:
@@ -454,6 +500,7 @@ func _events() -> void:
 	sim.events.clear()
 
 var glint_t := 0.0
+func _bid() -> int: return bird.id if bird else -9      # which of the hunters is you
 func _ended() -> void: Save.beat(map.id, far)
 
 ## The match ran out with you still in it.
@@ -466,7 +513,7 @@ func tapped() -> void: jolt[me.id] = 1.0; shake = maxf(shake, .42); thump(18); s
 
 const KILLS := {MatchSim.K.HAIL: "boulder", MatchSim.K.BOLT: "arrow", MatchSim.K.EMBER: "arrow", MatchSim.K.HAWK: "hawk", MatchSim.K.SNAKE: "snake", MatchSim.K.SHARK: "shark", MatchSim.K.EEL: "eel", MatchSim.K.SEALION: "sealion", MatchSim.K.ARROW: "arrow", MatchSim.K.BOULDER: "boulder", MatchSim.K.CAT: "snake", MatchSim.K.FOOT: "boulder", MatchSim.K.CART: "boulder"}
 ## Each hunter knocks in its own pattern: buzz, gap, buzz... in milliseconds.
-const KNOCKS := {MatchSim.K.HAWK: [45, 70, 45, 70, 45], MatchSim.K.SNAKE: [320], MatchSim.K.SHARK: [140, 260, 140], MatchSim.K.EEL: [60, 50, 60], MatchSim.K.SEALION: [220, 90, 90], MatchSim.K.CAT: [90, 60, 200]}
+const KNOCKS := {MatchSim.K.ARROW: [40, 60, 90], MatchSim.K.HAWK: [45, 70, 45, 70, 45], MatchSim.K.SNAKE: [320], MatchSim.K.SHARK: [140, 260, 140], MatchSim.K.EEL: [60, 50, 60], MatchSim.K.SEALION: [220, 90, 90], MatchSim.K.CAT: [90, 60, 200]}
 func buzz(kind: int) -> void:
 	var a: Array = KNOCKS[kind]; var at := 0.0
 	for i in range(0, a.size(), 2):
@@ -507,13 +554,13 @@ func _beds(_dt: float) -> void:
 		for q in sim.threats(me): if sim.hunting(q) >= 2: lock = 1.0
 		for q in sim.stalkers(me): if q.pos.distance_to(me.pos) < 11.0: lock = 1.0
 		if sim.hunter.st == 1 and sim.hunter.aim.distance_to(me.pos) < 12.0 or me.st == MatchSim.S.HELD: lock = 1.0
-	if bird and play_ and bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD: lock = 1.0      # will it hold?
+	if bird and play_ and (bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD or sim.bird_foes(bird)): lock = 1.0      # will it hold? Will it miss?
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
 	# How spent you are, and nothing else
 	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
 	snd.mood(1.0 if play_ else .75, maxf(u, low), lock); snd.hunt(_hunters())
 	if bird:
-		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", .16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())); snd.bed("scurry", v.scurry * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
+		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", (.16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())) * (1.0 - u)); snd.bed("scurry", v.scurry * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
 	snd.bed("scurry", (v.scurry * (1.0 - hushed * .75)) if g != G.DIG else .05)
 
 ## The hunters worth hearing: any that want you first, then the nearest.
@@ -523,7 +570,7 @@ func _hunters() -> Array:
 	for q in sim.preds:
 		var d := q.pos.distance_to(cam_pos)
 		if d > Tune.HUNTER_HEARD or q.kind == MatchSim.K.EEL and q.st == 0: continue
-		if q.body:                             # your own wings, when they are working
+		if q == bird:                          # your own wings, when they are working
 			if q.body.flapping: o.append([q.id, q.kind, 1, q.pos, false, -99.0])
 			continue
 		var s := sim.hunting(q); var you: bool = me != null and q.target == me and s > 0
@@ -680,7 +727,7 @@ func _draw_all(al: float, dt: float) -> void:
 					var n := course.normal(A.x, A.z); var b := along(yaw, n, s)
 					marks.set_instance_transform(mk, Transform3D(b, A)); marks.set_instance_color(mk, Color(1.0 if q.target == me and me else 0.0, 0, 0, .35 + u * .65)); mk += 1
 			MatchSim.K.SHARK:
-				sharks.put(Transform3D(along(yaw, Vector3(0, 1, 0), 5.0), P), Color(0, [.055, .06, .085, .085, .12, .075][q.st], sim.time * [5.0, 7.0, 13.0, 13.0, 17.0, 10.0][q.st] + q.id * 3, v), d)
+				sharks.put(Transform3D(along(yaw, Vector3(0, 1, 0), 5.0), P), Color(0, [.055, .06, .085, .085, .12, .075][SEA[q.st]], sim.time * [5.0, 7.0, 13.0, 13.0, 17.0, 10.0][SEA[q.st]] + q.id * 3, v), d)
 				if q.st == 5 and q.target and mk < 40 and cam_pos.y > course.sea(cam_pos.x, cam_pos.z, sim.time) + .15:      # the shape beneath you
 					var u := sin(PI * clampf(1.0 - q.t / Tune.SHARK_UNDER, 0, 1)); var fw := Vector3(-sin(yaw), 0, -cos(yaw))
 					for w in [[1.5, .9, 1.3], [.6, 1.5, 1.5], [.5, 3.0, .7], [-.5, 1.3, 1.5], [-1.5, .8, 1.3], [-2.4, 1.3, .6]]:      # snout, body, fins, body, stem, tail: laid over the waves
@@ -690,7 +737,7 @@ func _draw_all(al: float, dt: float) -> void:
 				if d < 16 and randf() < dt * (3.0 if q.st == 0 else 24.0): fx.bubbles(P, 1 if q.st == 0 else 3)      # its breath gives the hole away
 				if d < 60 and _seen(P, 6.0): _eel(q, bodies[q.id], P, yaw, v, d, sd)
 			MatchSim.K.SEALION:
-				if q.st == 5 and d < 45 and randf() < dt * 14.0:      # thrashing the surface white before it comes
+				if q.st in [5, 7] and d < 45 and randf() < dt * 14.0:      # thrashing the surface white before it comes
 					var W := Vector3(P.x, course.sea(P.x, P.z, sim.time) + .1, P.z) + fx.rnd(.7) * Vector3(1, 0, 1); fx.splash(W, 10, 6.5)
 					for k in 2: fx.puff(W, Vector3(randf_range(-1.5, 1.5), 4.5, randf_range(-1.5, 1.5)), Fx.FOAM, .9, .9, 5.0, 2.2, 0)
 				var pz := clampf(q.vel.y * .10, -.6, .6)
@@ -721,12 +768,17 @@ func _draw_all(al: float, dt: float) -> void:
 	if risen: risen.end()
 	if world.gl: _shadows(al)
 
-## The hawk you fly, its shadow, where a dive is headed, and sand somebody has gone under.
+const SEA := [0, 1, 2, 3, 4, 5, 0, 1, 2, 4]      # after a bird it moves as it does after a lizard
+## A hawk somebody flies, its shadow, where a dive is headed and, if it is yours, sand somebody has gone under.
 func _draw_bird(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, dt: float, mk: int) -> int:
 	var b: HawkBody = q.body; var hs := 2.25; var fr := 17.0; var tired := smoothstep(.45, 0.0, b.stamina)
+	var own := q == bird or replay.on and replay.by == q.id and replay.kind == MatchSim.K.HAWK
+	if b.gone: return mk
+	if not own: return _draw_rival(q, P, yaw, v, d, mk)
 	lean = lerpf(lean, clampf(q.input.move.x, -1, 1) if q.st in [0, 2] and (g == G.PLAY or replay.on) else 0.0, 1.0 - exp(-dt * 5.0))
 	beat += dt * (0.0 if not b.flapping else lerpf(2.7, 1.5, tired)); var pitch := clampf(-q.vel.y * .055, -.7, 1.0); var bank := Vector3(cos(yaw), 0, -sin(yaw)) * lean * .75
-	if q.st == 8: fr = 20.0 + fmod(gt * 11.0, 16.0) if fmod(gt, 1.1) < .55 else 17.0; pitch = .25 * sin(gt * 9.0); yaw += sin(gt * 5.0) * .25      # picking itself up
+	if q.st in [6, 7, 10]: var w := _wet_or_dead(q, yaw); fr = w[0]; hawks.put(Transform3D(w[1].scaled_local(Vector3.ONE * hs), P), Color(fr, 0, 0, v), d); return mk
+	elif q.st == 8: fr = 20.0 + fmod(gt * 11.0, 16.0) if fmod(gt, 1.1) < .55 else 17.0; pitch = .25 * sin(gt * 9.0); yaw += sin(gt * 5.0) * .25      # picking itself up
 	elif q.st == 4 and q.target:
 		hs = Grip.HAWK * _size(q.target.id); bank *= .3; fr = 19.0 + q.target.held_t / .12 if q.target.held_t < .12 else 20.0 + fmod((gt * lerpf(26.0, 15.0, tired)) if b.flapping else gt * 7.0, 16.0)
 	elif q.st == 2:
@@ -746,6 +798,36 @@ func _draw_bird(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, dt
 		if not r.hidden() or mk > 40 or r.pos.distance_to(cam_pos) > Tune.BURIED_SHOWS_WITHIN: continue
 		var A := r.pos; A.y = course.height(A.x, A.z) + .2; marks.set_instance_transform(mk, Transform3D(along(r.yaw, course.normal(A.x, A.z), .62), A)); marks.set_instance_color(mk, Color(0, 0, 0, .42)); mk += 1
 		if randf() < dt * 1.6: fx.puff(A, Vector3(randf_range(-.5, .5), 1.1, randf_range(-.5, .5)), Fx.SAND, .35, .9, 1.0, 2.0, 0)
+	return mk
+
+## Under water, afloat, or tumbling out of the sky: wing frame, and which way it lies.
+func _wet_or_dead(q: MatchSim.Pred, yaw: float) -> Array:
+	if q.st == 10:
+		var low_ := q.vel.length() < .5; var u := Vector3.UP if low_ else Vector3.UP.rotated(Vector3(sin(q.id * 2.1), .3, cos(q.id * 2.1)).normalized(), q.phase * 9.0)
+		if not low_ and randf() < .35: fx.feathers(q.pos)
+		return [17.0 if low_ else 18.0 + .6 * absf(sin(gt * 9.0 + q.id)), Basis.looking_at(Vector3(-sin(yaw + q.phase * 4.0), 0, -cos(yaw + q.phase * 4.0)).normalized(), Vector3.RIGHT if low_ and q.id % 2 else Vector3.BACK if low_ and absf(cos(yaw + q.phase * 4.0)) < .7 else Vector3.UP).orthonormalized() if low_ else along(yaw + q.phase * 4.0, u, 1.0)]
+	if q.st == 7: return [fmod(gt * 3.4 + q.id * .3, 1.0) * 16.0, along(yaw, Vector3(sin(gt * 2.0) * .1, 1, cos(gt * 2.3) * .1).normalized(), 1.0)]
+	if randf() < .5: fx.bubbles(q.pos, 2)
+	var f := q.vel.normalized() if q.vel.length() > .5 else Vector3(-sin(yaw), 0, -cos(yaw)); var up := (Vector3.UP - f * f.y); up = up.normalized() if up.length() > .1 else Vector3(sin(yaw), 0, cos(yaw))
+	return [18.0 if f.y < -.1 else fmod(gt * 2.2 + q.id * .3, 1.0) * 16.0, along(yaw, up, 1.0)]
+
+## Everyone else's: the same bird, without what only its flyer should see.
+func _draw_rival(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, mk: int) -> int:
+	var b: HawkBody = q.body; var hs := 2.25; var fr := 17.0; var up := Vector3.UP; var fast := fmod(gt * 26.0 + q.id * 5, 16.0)
+	if q.st in [6, 7, 10]: var w := _wet_or_dead(q, yaw); hawks.put(Transform3D(w[1].scaled_local(Vector3.ONE * hs), P), Color(w[0], 0, 0, v), d); return mk
+	var pitch := clampf(-q.vel.y * .055, -.7, 1.0); var turn := clampf(-wrapf(q.yaw - q.pyaw, -PI, PI) / (Tune.BIRD_TURN * MatchSim.DT), -1, 1); up = (Vector3(-sin(yaw) * pitch, 1, -cos(yaw) * pitch) + Vector3(cos(yaw), 0, -sin(yaw)) * turn * .7).normalized()
+	if q.st == 8: fr = 20.0 + fast; up = Vector3(sin(gt * 9.0) * .2, 1, 0).normalized()
+	elif q.st == 4 and (q.target or q.extra): hs = Grip.HAWK * (_size(q.target.id) if q.target else LEN); fr = 20.0 + fast
+	elif q.st == 2: fr = 18.0 + .98 * smoothstep(6.5, 1.5, P.y - HawkBody.floor_at(sim, P.x, P.z))
+	elif b.flapping: fr = fmod(gt * 2.7 + q.id * .31, 1.0) * 16.0
+	hawks.put(Transform3D(along(yaw, up, hs), P), Color(fr, 0, 0, v), d)
+	if mk > 38 or d > 70.0: return mk
+	if q.st != 8:
+		var A := HawkBody.shadow(sim, P); A.y += .24; var h := P.y - A.y; var n := course.normal(A.x, A.z) if not course.has_sea(A.x, -A.z) else Vector3.UP
+		marks.set_instance_transform(mk, Transform3D(along(yaw, n, 2.6 + h * .03), A)); marks.set_instance_color(mk, Color(0, 0, 0, .85)); mk += 1
+	if q.st == 2 and q.target:
+		var A := q.target.pos; A.y = HawkBody.floor_at(sim, A.x, A.z) + .24
+		marks.set_instance_transform(mk, Transform3D(along(yaw, course.normal(A.x, A.z), lerpf(1.0, 2.4, clampf(q.t, 0, 1))), A)); marks.set_instance_color(mk, Color(1.0 if q.target == me and me else 0.0, 0, 0, .75)); mk += 1
 	return mk
 
 ## Wingbeats, with glides in between that always start and end on a level wing.
@@ -941,6 +1023,7 @@ func _demo() -> void:
 	if demo.shot == "hear": _demo_hear(); return
 	Save.hawk = false
 	if demo.shot == "arena": _demo_arena(); return
+	if demo.shot == "wings": _demo_wings(); return
 	if demo.shot == "hunt": _demo_hunt(); return
 	if demo.shot == "sides":
 		Save.hawk = demo.has("hawk"); _menu()
@@ -1100,6 +1183,28 @@ func _demo_hunt() -> void:
 	print("frames %d  bird in view %d  dive target near the middle %d of %d  lens in scenery %d  top speed %.1f  eaten %d  over %s g %d" % [frames, seen, aimed, dives, stuck, fast, bird.body.eaten, sim.over, g])
 	if demo.has("again"):
 		var t0 := Time.get_ticks_usec(); play(); print("restart %.1f ms  eaten %d  g %d" % [(Time.get_ticks_usec() - t0) / 1000.0, bird.body.eaten, g]); Save.hawk = false; play(); print("lizard again  bird %s  me %s  g %d" % [bird, me != null, g])
+	get_tree().quit()
+
+## What a bird has to worry about, staged: --shot=wings --act=start|gun|bow|sea|shark|seal|end [--t=.5,1,2]
+func _demo_wings() -> void:
+	_hunt(); var act := String(demo.get("act", "start")); var n := 0; var t := 0.0; since = 9; var D := MatchSim.DT; var i := bird.input
+	for q in sim.birds: if q != bird and act != "start" and act != "end": q.pos += Vector3(0, 0, 60)
+	for m in sim.guns: m.t = 99.0
+	if act in ["gun", "bow"]: sim.time = 20.0; bird.pos = Vector3(-20, 16, -190); bird.yaw = PI * .55; for m in sim.guns: m.t = 0.0 if m.bow == (act == "bow") and m.id != 1 else 99.0
+	if act in ["sea", "shark", "seal"]:
+		bird.pos = Vector3(4, 13, -436); bird.yaw = 0.0; rig.steer = 0.0
+		if act != "sea": for q in sim.preds: if q.kind == (MatchSim.K.SHARK if act == "shark" else MatchSim.K.SEALION): q.pos = Vector3(10, -1.5, -458); q.prev = q.pos; q.home = q.pos; q.t = 0.0; break
+	bird.prev = bird.pos; bird.pyaw = bird.yaw
+	if act == "end":
+		for k in 30 * int(demo.get("secs", "60")): sim.step(); sim.events.clear()
+		bird.body.eaten = 4; if demo.has("dead"): bird.body.die(sim, bird, MatchSim.K.ARROW)
+	for w in String(demo.get("t", ".5,1,2")).split(","):
+		while t < float(w):
+			t += D; i.dive = act in ["sea", "shark", "seal"] and t < float(demo.get("hold", "2.4")); i.sprint = false
+			sim.step(); if act == "end" and t > .3 and g == G.PLAY: _fed(true)
+			_events(); since += D; gt = sim.time; fx.t = sim.time; phys.step(D); loose.step(D); shake = maxf(0, shake - D * 2.2); _camera(1.0, D); world.update(cam, sim.time, D); gale.shade(world, D); if t < float(w): _draw_all(1.0, D)
+		if demo.has("man"): var G0: Vector3 = sim.guns[int(demo.man)].pos; var W := G0 + Vector3(-9, 11.5, 9) if G0.x > 0 else G0 + Vector3(9, 11.5, 9); cam_pos = W; cam.fov = 60; cam.look_at_from_position(W, G0 + Vector3(0, 8.5, 0))
+		print("t %.1f st %d hp %.2f h %.1f sea foes %d" % [t, bird.st, bird.body.hp, bird.pos.y, sim.bird_foes(bird).size()]); _draw_all(1.0, D); hud._process(D); await _snap(n); n += 1
 	get_tree().quit()
 
 ## The end of a run, and how long the next one takes to start: --shot=over

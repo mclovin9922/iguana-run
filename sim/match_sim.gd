@@ -119,6 +119,7 @@ class Pred:
 	var face := 0.0            # the way a watching snake looks
 	var sure := 0.0            # has your scent: hiding does not help
 	func phase_x() -> float: return 3.0 if id % 2 else -3.0      # which side of straight ahead
+	var fowl: Pred = null      # a bird in the water it has gone for
 	var extra: Herd.Ex = null  # one of the crowd, taken in someone's place
 
 ## The hunter on the cliffs. One arrow at a time, one every ten seconds.
@@ -157,6 +158,9 @@ var goal := Goal.new()               # what everyone is here to do
 var rng := RandomNumberGenerator.new()
 var runners: Array[Runner] = []
 var preds: Array[Pred] = []
+var birds: Array[Pred] = []           # those of them that somebody flies
+var guns: Array[Gunner] = []
+var keen := 1.0                      # how sharp snakes and sea hunters are: less when too few are left
 var time := 0.0
 var tick := 0
 var finished := 0
@@ -204,7 +208,7 @@ func fly_hawk(driver: Driver = null) -> Pred:
 			h = q
 		q.id = keep.size(); keep.append(q)
 	preds = keep; limit = Tune.BIRD_ROUND
-	h.body = HawkBody.new(); h.driver = driver; h.st = 0; h.t = 0.0; h.yaw = 0.0; h.pyaw = 0.0
+	h.body = HawkBody.new(); h.driver = driver; birds = [h] as Array[Pred]; h.st = 0; h.t = 0.0; h.yaw = 0.0; h.pyaw = 0.0
 	var at := course.perch(); h.pos = Vector3(at.x, HawkBody.floor_at(self, at.x, at.z) + Tune.BIRD_STARTS_AT, at.z); h.prev = h.pos; h.home = h.pos
 	return h
 
@@ -230,7 +234,9 @@ func step() -> void:
 	for r in runners:
 		if r.st == S.RUN or r.st == S.SWIM: sum += r.pos.z; n += 1
 	if n: _pack = lerpf(_pack, -sum / n, .05)
-	for r in runners: r.hunted.fill(0)
+	for r in runners:
+		r.hunted.fill(0)
+		if r.fear > 0: r.fear -= DT
 	for q in preds:
 		if q.target and q.st in [1, 2, 3, 5, 6]: q.target.hunted[q.kind] += 1
 	for q in preds:
@@ -238,6 +244,7 @@ func step() -> void:
 		if q.body:
 			if q.driver: q.driver.think(self, q)
 			q.body.move(self, q); continue
+		if birds and (q.kind == K.SHARK or q.kind == K.SEALION) and _after_bird(q): continue
 		match q.kind:
 			K.SNAKE: _snake(q)
 			K.HAWK: _hawk(q)
@@ -613,7 +620,7 @@ func _brain(r: Runner) -> void:
 ## It has seen a hawk that somebody is flying: get under, get to a rock, or bolt.
 func _hides(r: Runner) -> void:
 	var q: Pred = null
-	for o in preds: if o.kind == K.HAWK and o.body: q = o
+	for o in birds: if o.st != 10 and (q == null or o.pos.distance_squared_to(r.pos) < q.pos.distance_squared_to(r.pos)): q = o
 	if q == null: return
 	var near := q.pos.distance_to(r.pos); var sandy := course.sandy(r.pos.x, r.pos.z)
 	if r.fear_do == 0:
@@ -663,7 +670,7 @@ func _face(q: Pred, d: Vector3, k: float) -> void:
 func _snake_sees(q: Pred, r: Runner, cone := true) -> bool:
 	if r.hidden(): return false
 	var dx := r.pos.x - q.pos.x; var dz := r.pos.z - q.pos.z; var l := sqrt(dx * dx + dz * dz)
-	if l > Tune.SNAKE_SIGHT * weather.share("snakes") * r.noise and cone: return false
+	if l > Tune.SNAKE_SIGHT * weather.share("snakes") * keen * r.noise and cone: return false
 	if cone and absf(wrapf(dir_yaw(dx, dz) - q.yaw, -PI, PI)) > Tune.SNAKE_CONE and (l > Tune.SNAKE_FEELS or r.noise < Tune.NOISE_WALK): return false
 	return l < 1.5 or course.sight(q.pos + Vector3(0, .45, 0), r.pos + Vector3(0, .25, 0))
 
@@ -888,7 +895,7 @@ func _swim_to(q: Pred, goal: Vector3, spd: float, turn: float, crest := .22) -> 
 	if g > -.5: q.pos += (q.home - q.pos).normalized() * 9.0 * DT
 
 func _prey(q: Pred, reach: float) -> Runner:
-	var best := reach * reach; var b: Runner = null
+	reach *= keen; var best := reach * reach; var b: Runner = null
 	for r in runners:
 		if r.st != S.SWIM or r.safe > 0 or r.hunted[q.kind] > 0: continue
 		if q.kind != K.EEL and q.pos.z > r.pos.z + Tune.SEA_FROM_BEHIND: continue      # it lets those already past it go
@@ -936,6 +943,51 @@ func _shark(q: Pred) -> void:
 			if l < 1.35: strike_dead(r, K.SHARK, q)
 			elif r.leap > 0 and l < 2.4 and q.vel.dot(r.pos - q.pos) < 0: ev("near", r.pos, r.id, q.kind); q.st = 0; q.t = 2.8; q.target = null
 		4: _thrash(q)
+
+## The same two, when it is a bird that has come into their water. 7: a fin, or a
+## great splash, close by. 8: it comes. 9: it has it. A bird that is off and up in
+## time gets away.
+func _after_bird(q: Pred) -> bool:
+	if q.fowl == null:
+		if q.st != 0 or q.t > 0 or (tick + q.id) % 3: return false
+		var near := Tune.BIRD_SEA_SMELLS
+		for o in birds:
+			var d := o.pos.distance_to(q.pos)
+			if d < near and o.st in [6, 7] and not preds.any(func(p): return p.fowl == o): near = d; q.fowl = o
+		if q.fowl == null: return false
+		q.st = 7; q.t = Tune.BIRD_SEA_WARNS; q.phase = -1.0 if q.pos.x < q.fowl.pos.x else 1.0; ev("sea_bird", q.pos, -1, q.fowl.id); return true
+	var o := q.fowl; var b: HawkBody = o.body
+	if q.st == 9:
+		q.yaw += sin(time * 15.0) * .16; q.pos.y = lerpf(q.pos.y, course.sea(q.pos.x, q.pos.z, time) - .75, .1)
+		if q.t <= 0: q.st = 0; q.t = 5.0; q.fowl = null
+		return true
+	if not b.wet(self, o) or q.st == 8 and q.t <= 0: q.st = 0; q.t = 2.5; q.fowl = null; return true
+	if q.st == 7:
+		var goal := o.pos + Vector3(-sin(o.yaw), 0, -cos(o.yaw)) * 5.0 + Vector3(q.phase * 3.0, 0, 0); goal.y = course.sea(q.pos.x, q.pos.z, time)
+		_swim_to(q, goal, 9.0, 5.0, .30 if q.kind == K.SHARK else -.2)
+		if q.t <= 0: q.st = 8; q.t = 2.6; ev("sea_rush", q.pos, -1, o.id)
+	else:
+		_swim_to(q, o.pos, Tune.SHARK_CHARGE if q.kind == K.SHARK else Tune.SEALION_CHARGE, 6.0)
+		if q.pos.distance_to(o.pos) < Tune.BIRD_SEA_REACH: ev("bite", o.pos, -1, q.kind); b.die(self, o, q.kind, true); q.st = 9; q.t = 1.5
+	return true
+
+## A bird loses whatever it has hold of, alive or dead.
+func let_go(q: Pred) -> void:
+	var r := q.target; q.target = null
+	if q.extra: q.extra.st = Herd.H.DOWN; q.extra.t = 0.0; q.extra = null
+	if r == null or r.held_by != q: return
+	r.held_by = null
+	if r.st != S.HELD: return
+	r.st = S.RUN; r.safe = Tune.SAFE_AFTER_ESCAPE; r.vel = Vector3(q.vel.x * .5, 0, q.vel.z * .5); r.leap = 0.0; r.peak = r.pos.y; r.drop = maxf(r.pos.y - HawkBody.floor_at(self, r.pos.x, r.pos.z), .1); ev("escape", r.pos, r.id, K.HAWK)
+
+## Where a bird stands among the others: most eaten first.
+func bird_place(q: Pred) -> int: return 1 + birds.filter(func(o): return o.body.eaten > q.body.eaten).size()
+## What is after this bird just now.
+func bird_foes(q: Pred) -> Array[Vector3]:
+	var o: Array[Vector3] = []
+	for g in guns: if g.st == 1 and g.bird == q: o.append(g.pos + Gunner.UP)
+	for p in preds: if p.fowl == q and p.st in [7, 8]: o.append(p.pos)
+	return o
 
 ## One shake and away with it.
 func _thrash(q: Pred) -> void:
@@ -1012,7 +1064,7 @@ func threats(r: Runner) -> Array[Pred]:
 func hunting(q: Pred) -> int:
 	if q.target == null: return 0
 	match q.kind:
-		K.HAWK: return [0, 1, 3, 0, 0, 2, 0, 0, 0, 0][q.st]
+		K.HAWK: return [0, 1, 3, 0, 0, 2, 0, 0, 0, 0, 0][q.st]
 		K.SNAKE: return [0, 1, 2, 3, 0, 0, 2, 0, 0, 0][q.st]
 		K.SHARK: return [0, 2, 3, 0, 0, 2, 0, 0, 0, 0][q.st]
 		K.EEL: return (3 if q.t < .26 else 2) if q.st == 1 else 0

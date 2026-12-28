@@ -29,7 +29,7 @@ func add(sim: MatchSim, at: Vector3) -> void:
 	for q in sim.preds:
 		if q.pos.distance_squared_to(at) > far * 2.0 and q.target == null: continue
 		var b: HawkBody = q.body as HawkBody
-		f.q[q.id] = [q.target.id if q.target else -1, q.extra.id if q.extra else -1, [b.stamina, b.flapping, b.lined, q.input.move.x] if b else null, grab(q, Q)]
+		f.q[q.id] = [q.target.id if q.target else -1, q.extra.id if q.extra else -1, [b.stamina, b.flapping, b.lined, q.input.move.x, b.gone] if b else null, grab(q, Q)]
 	if sim.herd:
 		for e in sim.herd.all: if e.pos.distance_squared_to(at) < far: f.e[e.id] = [e.holder.id if e.holder else -1, grab(e, E)]
 		for s in sim.herd.strikes: f.s.append([s.t, s.aim, s.pos, s.prev])
@@ -78,7 +78,7 @@ static func pose(s: MatchSim, f: Dictionary, al: float) -> void:
 		var a: Variant = f.q.get(q.id)
 		if a == null: q.st = 0; q.pos = Vector3(0, -500, 0); q.prev = q.pos; q.target = null; q.extra = null; continue
 		put(q, Q, a[3]); q.target = s.runners[a[0]] if a[0] >= 0 else null; q.extra = s.herd.all[a[1]] if a[1] >= 0 and s.herd else null
-		if a[2]: var b: HawkBody = q.body; b.stamina = a[2][0]; b.flapping = a[2][1]; b.lined = a[2][2]; q.input.move.x = a[2][3]
+		if a[2]: var b: HawkBody = q.body; b.stamina = a[2][0]; b.flapping = a[2][1]; b.lined = a[2][2]; q.input.move.x = a[2][3]; b.gone = a[2][4]
 	if s.herd:
 		for e in s.herd.all:
 			var a: Variant = f.e.get(e.id)

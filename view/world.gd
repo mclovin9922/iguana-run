@@ -61,6 +61,7 @@ func underfoot(P: Vector3) -> String: return "sand" if course.sandy(P.x, P.z) el
 func beds(_at: Vector3) -> Dictionary: return {}           # how loud each background sound is
 func blobs(_al: float) -> Array: return []                 # round shadows of big moving things: [nearness, (x, z, 0, -size)]
 func mouth(q: MatchSim.Pred, _al: float) -> Vector3: return q.pos       # where a hunter only this map has holds its catch
+func muzzle(_i: int) -> void: pass                    # a gun has just gone off
 func bow() -> Vector3: return Vector3.ZERO                   # where a hunter's glint comes from
 func replayed(_on: bool) -> void: pass                     # a replay starts or ends: put back what only this map keeps
 

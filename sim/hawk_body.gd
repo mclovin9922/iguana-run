@@ -1,7 +1,8 @@
 class_name HawkBody extends PredBody
 ## A hawk somebody is flying. Input: move.x turns, move.y makes a dive steeper or
 ## shallower, `dive` held folds the wings, `sprint` held flaps.
-## q.st: 0 on the wing, 2 diving, 4 holding a lizard or eating it, 8 down on the sand.
+## q.st: 0 on the wing, 2 diving, 4 holding a lizard or eating it, 6 under water,
+## 7 afloat, 8 down on the sand, 10 dead.
 
 var stamina := 1.0
 var spent := false
@@ -11,6 +12,13 @@ var flapping := false
 var eat := 0.0                 # seconds of this meal left
 var lined := false             # this dive is on its way to a lizard
 var wait := 0.0                # until it can fold its wings again
+var hp := 1.0
+var soak := 0.0                # seconds since it left the water that something can still reach it
+var under_t := 0.0
+var shot_at := -99.0           # when somebody last took aim at it
+var killer := -1
+var gone := false              # nothing left of it to see
+var name := ""
 # The round so far
 var eaten := 0
 var dives := 0
@@ -33,14 +41,22 @@ static func shadow(sim: MatchSim, p: Vector3) -> Vector3:
 
 func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 	var DT := MatchSim.DT; var i := q.input; wait = maxf(0, wait - DT); flapping = false
+	if q.st == 10: _fall(sim, q); return
+	hp = minf(1.0, hp + DT * Tune.BIRD_HEALS); soak = maxf(0, soak - DT)
+	if q.st == 6 or q.st == 7: _swim(sim, q); return
 	if q.st == 8:
 		q.vel = Vector3.ZERO; q.pos.y = floor_at(sim, q.pos.x, q.pos.z) + .35
 		if q.t <= 0: q.st = 0; pitch = .55; speed = Tune.BIRD_FLAP; stamina = maxf(stamina, Tune.BIRD_UP_AGAIN); spent = false; wait = .3
 		else: _alarm(sim, q); return
 	var v := q.target
 	if q.st == 4 and v and v.st == MatchSim.S.DEAD and eat <= 0:
-		eat = Tune.BIRD_EATS; eaten += sim.meal(v); sim.ev("eaten", q.pos, v.id, eaten)
-	if q.st == 4 and eat > 0:
+		eat = Tune.BIRD_EATS; eaten += sim.meal(v); sim.ev("eaten", q.pos, v.id, q.id)
+	if q.st == 4 and q.extra:            # one of the crowd, pulled over somebody in its way
+		q.extra.prev = q.extra.pos; q.extra.pos = q.aim
+		if q.t <= 0:
+			if q.extra.st == Herd.H.TAKEN and sim.herd: sim.herd._place(q.extra, sim)
+			q.extra = null; q.st = 0; wait = .2
+	elif q.st == 4 and eat > 0:
 		eat -= DT
 		if eat <= 0: q.target = null; q.st = 0; wait = .2
 	elif q.st == 9 or q.st == 4 and (v == null or v.held_by != q): q.st = 0; q.target = null; wait = .5; lost += 1      # it got away
@@ -50,6 +66,11 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 	if down and q.st != 2: q.st = 2; dives += 1; sim.ev("fold", q.pos)
 	elif not down and q.st == 2: q.st = 0
 	var help := _help(sim, q) if down else Vector2.ZERO
+	if not holds:                        # whoever it is coming down on can tell
+		var was_on := q.target; q.target = _on if down and lined else null
+		if q.target: q.t = q.target.pos.distance_to(q.pos) / maxf(speed, 1.0)
+		if q.target and was_on == null and not _cried: _cried = true; sim.ev("screech", q.pos, q.target.id, q.id)
+	if not down: _cried = false
 	var turn := (Tune.BIRD_TURN_DIVING if down else Tune.BIRD_TURN) * (.7 if holds else 1.0)
 	q.yaw = wrapf(q.yaw - clampf(i.move.x, -1, 1) * turn * DT + help.x, -PI, PI)
 	_stay(sim, q)
@@ -74,10 +95,12 @@ func move(sim: MatchSim, q: MatchSim.Pred) -> void:
 		var r := _hit(sim, was, q.pos)
 		if r: grabs += 1; q.pos.y = maxf(q.pos.y, r.pos.y + .5); speed = Tune.BIRD_GLIDE * .8; pitch = .25; sim.ev("swoop", r.pos, r.id); sim._take(q, r); _panic(sim, q.pos); q.aim = q.pos - Vector3(0, .42, 0); return
 	h = q.pos.y - floor_at(sim, q.pos.x, q.pos.z)
+	if h < .45 and (q.st == 2 or speed > Tune.BIRD_STRIKES_AT) and not holds and deep(sim, q.pos) > Tune.BIRD_DIVES_IN: _plunge(sim, q); return
 	var rock := _rock(sim, was, q.pos); var fast := q.st == 2 or speed > Tune.BIRD_STRIKES_AT
 	if (rock and fast or h < .45 and q.vel.y < -4.0) and not holds: _crash(sim, q)
 	elif rock: q.pos = Vector3(q.pos.x, was.y + .45, q.pos.z); pitch = maxf(pitch, .3)      # up and over it
-	elif h < .8: q.pos.y += .8 - h; pitch = maxf(pitch, 0.0)
+	elif h < .8: q.pos.y += minf(.8 - h, 6.0 * DT if soak > 0 else 9.0); pitch = maxf(pitch, 0.0)
+	q.pos.y = maxf(q.pos.y, sim.course.height(q.pos.x, q.pos.z) + .3)
 	q.aim = q.pos - Vector3(0, .42, 0)
 	if q.st != 8: _alarm(sim, q)
 
@@ -96,17 +119,20 @@ func _help(sim: MatchSim, q: MatchSim.Pred) -> Vector2:
 		var to := r.pos + r.vel * (r.pos.distance_to(q.pos) / maxf(speed, 1.0)) - q.pos; var l := to.length()
 		if l > 26.0: continue
 		var a := wrapf(MatchSim.dir_yaw(to.x, to.z) - q.yaw, -PI, PI); var b := asin(to.y / maxf(l, .1)) - pitch; var off := Vector2(a, b).length()
-		if off < best: best = off; lined = true; o = Vector2(clampf(a, -Tune.BIRD_HELP, Tune.BIRD_HELP) * MatchSim.DT * 4.0, b * .8)
+		if off < best: best = off; lined = true; _on = r; o = Vector2(clampf(a, -Tune.BIRD_HELP, Tune.BIRD_HELP) * MatchSim.DT * 4.0, b * .8)
 	return o
+
+var _on: MatchSim.Runner = null
+var _cried := false
 
 static func _open(r: MatchSim.Runner) -> bool:
 	return (r.st == MatchSim.S.RUN or r.st == MatchSim.S.SWIM) and r.bury < Tune.BIRD_LOSES_AT and not r.under
 
 ## Whoever the talons went through on the way.
-func _hit(sim: MatchSim, a: Vector3, b: Vector3) -> MatchSim.Runner:
+func _hit(sim: MatchSim, a: Vector3, b: Vector3, wet := false) -> MatchSim.Runner:
 	var best := Tune.BIRD_REACH; var o: MatchSim.Runner = null
 	for r in sim.runners:
-		if absf(r.pos.z - b.z) > 4.0 or not _open(r) or not sim.catchable(r): continue
+		if absf(r.pos.z - b.z) > 4.0 or not (_open(r) or wet and r.st == MatchSim.S.SWIM) or not sim.catchable(r): continue
 		var p := r.pos + Vector3(0, .35, 0); var d := Geometry3D.get_closest_point_to_segment(p, a, b).distance_to(p)
 		if d < best and not (sim.course.roofed(r.pos) and a.y > r.pos.y + 1.6): best = d; o = r
 	return o
@@ -121,13 +147,64 @@ func _rock(sim: MatchSim, a: Vector3, p: Vector3) -> bool:
 	return false
 
 func _crash(sim: MatchSim, q: MatchSim.Pred) -> void:
-	misses += 1; q.st = 8; q.t = Tune.BIRD_GROUNDED; q.vel = Vector3.ZERO; speed = 0.0; pitch = 0.0
+	misses += 1; q.target = null; q.st = 8; q.t = Tune.BIRD_GROUNDED; q.vel = Vector3.ZERO; speed = 0.0; pitch = 0.0
 	for n in 6:                          # off the rock it hit
 		if not _rock(sim, q.pos + Vector3(0, 9, 0), q.pos): break
 		q.pos += Vector3(sin(q.yaw), 0, cos(q.yaw)) * .8
-	q.pos.y = floor_at(sim, q.pos.x, q.pos.z) + .35; sim.ev("crash", q.pos)
+	q.pos.y = floor_at(sim, q.pos.x, q.pos.z) + .35; sim.ev("crash", q.pos, -1, q.id)
 	if sim.course.firm(-q.pos.z): sim.blast(q.pos, 0.0, 2.6, .10, MatchSim.K.HAWK, .55)
 	_panic(sim, q.pos)
+
+# --- The water ----------------------------------------------------------------
+static func deep(sim: MatchSim, p: Vector3) -> float: return sim.course.sea(p.x, p.z, sim.time) - sim.course.height(p.x, p.z) if sim.course.has_sea(p.x, -p.z) else 0.0
+
+## Can something in the sea get at it?
+func wet(sim: MatchSim, q: MatchSim.Pred) -> bool: return q.st in [6, 7] or q.st in [0, 4] and soak > 0 and q.pos.y - floor_at(sim, q.pos.x, q.pos.z) < 1.1
+
+func _plunge(sim: MatchSim, q: MatchSim.Pred) -> void:
+	q.st = 6; q.target = null; under_t = 0.0; speed = maxf(speed * .55, Tune.BIRD_SWIMS); lined = false; sim.ev("bird_in", q.pos, -1, q.id); _panic(sim, q.pos)
+
+## Down as long as the dive is held and its breath lasts, then up and off again.
+func _swim(sim: MatchSim, q: MatchSim.Pred) -> void:
+	var DT := MatchSim.DT; var top := sim.course.sea(q.pos.x, q.pos.z, sim.time); var i := q.input; soak = Tune.BIRD_WET_FOR; lined = false
+	if q.st == 7:
+		q.vel *= .92; q.pos += q.vel * DT; q.pos.y = lerpf(q.pos.y, sim.course.sea(q.pos.x, q.pos.z, sim.time) + .12, .3)
+		if q.t <= 0: q.st = 0; pitch = .6; speed = Tune.BIRD_FLAP; stamina = maxf(stamina - .1, Tune.BIRD_UP_AGAIN); spent = false; wait = .4; sim.ev("bird_off", q.pos, -1, q.id)
+		return
+	under_t += DT; var stay := i.dive and under_t < Tune.BIRD_BREATH or under_t < .25
+	speed = move_toward(speed, Tune.BIRD_SWIMS, DT * 16.0); var far := top - q.pos.y
+	pitch = lerpf(pitch, (-.45 - i.move.y * .5 if far < Tune.BIRD_SINKS_TO else .05) if stay else .95, 1.0 - exp(-DT * 5.0))
+	q.yaw = wrapf(q.yaw - clampf(i.move.x, -1, 1) * Tune.BIRD_TURN * 1.3 * DT, -PI, PI); _stay(sim, q)
+	q.vel = Vector3(-sin(q.yaw) * cos(pitch), sin(pitch), -cos(q.yaw) * cos(pitch)) * speed
+	var was := q.pos; q.pos += q.vel * DT; q.pos.y = maxf(q.pos.y, sim.course.height(q.pos.x, q.pos.z) + .45)
+	if _rock(sim, was, q.pos): q.pos = Vector3(was.x, maxf(was.y, q.pos.y) + .1, was.z); pitch = maxf(pitch, .5)
+	q.aim = q.pos - Vector3(0, .42, 0)
+	var r := _hit(sim, was, q.pos, true)
+	if r: grabs += 1; speed = Tune.BIRD_FLAP * .8; pitch = .6; sim.ev("swoop", r.pos, r.id); sim._take(q, r); return
+	if not stay and q.pos.y > sim.course.sea(q.pos.x, q.pos.z, sim.time) - .15: q.st = 7; q.t = Tune.BIRD_SHAKES_OFF; q.vel *= Vector3(.4, 0, .4); sim.ev("bird_up", q.pos, -1, q.id)
+
+# --- Being hunted -------------------------------------------------------------
+func alive() -> bool: return killer < 0
+
+func hurt(sim: MatchSim, q: MatchSim.Pred, how: float, kind: int) -> void:
+	if q.st == 10: return
+	hp -= how; stamina = maxf(0.0, stamina - Tune.BIRD_HURT_TIRES); eat = 0.0; sim.let_go(q); speed *= .7; pitch = -.35; wait = .5
+	if q.st in [2, 4]: q.st = 0
+	sim.ev("winged", q.pos, -1, q.id)
+	if hp <= 0: die(sim, q, kind)
+
+func die(sim: MatchSim, q: MatchSim.Pred, kind: int, all := false) -> void:
+	if q.st == 10: return
+	sim.let_go(q); q.st = 10; q.t = 0.0; killer = kind; gone = all; hp = 0.0; flapping = false; lined = false; q.vel *= .6; sim.ev("bird_dead", q.pos, -1, q.id)
+
+## Shot out of the sky: down it comes, and there it lies.
+func _fall(sim: MatchSim, q: MatchSim.Pred) -> void:
+	var f := floor_at(sim, q.pos.x, q.pos.z) + .25
+	if gone: return
+	if q.pos.y > f: q.vel.y -= 16.0 * MatchSim.DT; q.vel *= .995; q.pos += q.vel * MatchSim.DT; q.phase += MatchSim.DT
+	if q.pos.y <= f:
+		if q.vel.y < -2.0: sim.ev("bird_lands", Vector3(q.pos.x, f, q.pos.z), -1, q.id)
+		q.pos.y = f; q.vel = Vector3.ZERO
 
 # --- Being noticed ------------------------------------------------------------
 ## Its shadow going over them, or the bird itself in front of them. One that comes
@@ -135,7 +212,6 @@ func _crash(sim: MatchSim, q: MatchSim.Pred) -> void:
 func _alarm(sim: MatchSim, q: MatchSim.Pred) -> void:
 	var s := shadow(sim, q.pos); var quick := 1.6 if q.st == 2 else 1.0
 	for r in sim.runners:
-		if r.fear > 0: r.fear -= MatchSim.DT
 		if (r.id + sim.tick) % 6 or r.st != MatchSim.S.RUN or r.bury > 0: continue
 		var k := 0.0
 		if Vector2(r.pos.x - s.x, r.pos.z - s.z).length() < Tune.BIRD_SHADOW_WIDTH: k = Tune.SHADOW_NOTICED

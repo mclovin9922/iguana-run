@@ -22,6 +22,7 @@ func grit(P: Vector3) -> Color: return Color(1.0, .86, .66) if -P.z < Course.LAV
 func underfoot(P: Vector3) -> String: return "sand" if -P.z < Course.LAVA else "wet" if P.y < 1.1 or -P.z < Course.ROCK + 14.0 else "rock"
 func beds(at: Vector3) -> Dictionary: var s := smoothstep(110.0, 285.0, -at.z); return {surf = .10 + s * .55, wind = .22, gulls = .20 + s * .16, scurry = .40 * (1.0 - s)}
 func bow() -> Vector3: return stage.bow()
+func muzzle(i: int) -> void: stage.fire(i)
 func event(e: Dictionary, _mine: bool, _d: float) -> void:
 	if e.t == "blast" and e.x == MatchSim.K.ARROW: stage.land(e.pos)
 

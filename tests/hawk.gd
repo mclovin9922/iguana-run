@@ -9,8 +9,8 @@ func _initialize() -> void:
 		var sim := BeachSim.new(s0 + k, 0, course); var q := sim.fly_hawk(HawkBot.new(style, s0 + k)); var b: HawkBody = q.body; var stuck := 0.0; var was := q.pos; var t0 := Time.get_ticks_usec(); var fr := {}
 		while not sim.over and sim.tick < 30 * 200:
 			sim.step()
-			stuck = stuck + MatchSim.DT if q.pos.distance_to(was) < .02 and q.st != 8 else 0.0; was = q.pos
-			if stuck > 1.0 or not q.pos.is_finite() or sim.course.height(q.pos.x, q.pos.z) > q.pos.y + .1: bad += 1
+			stuck = stuck + MatchSim.DT if q.pos.distance_to(was) < .02 and not q.st in [6, 7, 8, 10] else 0.0; was = q.pos
+			if stuck > 1.0 or not q.pos.is_finite() or q.st != 10 and sim.course.height(q.pos.x, q.pos.z) > q.pos.y + .1: bad += 1
 			for r in sim.runners:
 				if r.fear_do and r.fear > 0 and fr.get(r.id, 0) != r.fear_do: did[r.fear_do] += 1
 				fr[r.id] = r.fear_do if r.fear > 0 else 0

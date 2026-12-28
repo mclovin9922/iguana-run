@@ -68,13 +68,17 @@ func wings() -> Dictionary:
 ## For now: where to play, and which one to be. The real main screen comes later.
 func sides() -> Array:
 	if not main.map.hawk: return []
-	var b := cta(); var w := (b.size.x - 12) / 2; return [Rect2(b.position - Vector2(0, 82), Vector2(w, 64)), Rect2(b.position + Vector2(w + 12, -82), Vector2(w, 64))]
+	var b := cta(); if main.map.lobby: var t := (b.size.x - 16) / 3; return range(3).map(func(k): return Rect2(b.position + Vector2(k * (t + 8), -82), Vector2(t, 64)))
+	var w := (b.size.x - 12) / 2; return [Rect2(b.position - Vector2(0, 82), Vector2(w, 64)), Rect2(b.position + Vector2(w + 12, -82), Vector2(w, 64))]
 func places() -> Array:
 	var b := cta(); var n: int = main.maps.size(); var w := (b.size.x - 8.0 * (n - 1)) / n; var y := b.position.y - (82.0 if not main.map.hawk else 146.0)
 	return range(n).map(func(k): return Rect2(b.position.x + k * (w + 8), y + 10, w, 50))
 func _pick_side(p: Vector2) -> bool:
 	for k in sides().size():
-		if sides()[k].has_point(p): Save.hawk = k == 1; Save.store(); return true
+		if sides()[k].has_point(p):
+			if main.map.lobby: Save.role = k
+			else: Save.hawk = k == 1
+			Save.store(); return true
 	if main.maps.size() > 1:
 		for k in places().size(): if places()[k].has_point(p): main.change_map(main.maps[k].id); return true
 	return false
@@ -275,7 +279,7 @@ func _title(c: Control, s: Vector2, r: Rect2) -> void:
 	var y := r.position.y + 128
 	txt(c, big, "IGUANA", Vector2(x, y), sz, INK, al); txt(c, big, "RUN", Vector2(x, y + sz * .82), sz, INK, al)
 	txt(c, med, main.map.line, Vector2(x + 4 * (1 - al), y + sz * .82 + 48), 30, INK, al)
-	_sides(c); _button(c, "HUNT" if hunts() else "HATCH", cta())
+	_sides(c); _button(c, "PLAY" if main.map.lobby else "HUNT" if hunts() else "HATCH", cta())
 
 func _button(c: Control, s: String, b: Rect2) -> void:
 	var sb := StyleBoxFlat.new(); sb.bg_color = HOT; sb.set_corner_radius_all(4); c.draw_style_box(sb, b)
@@ -283,7 +287,7 @@ func _button(c: Control, s: String, b: Rect2) -> void:
 
 func _sides(c: Control) -> void:
 	var s := sides()
-	for k in s.size(): _choice(c, s[k], ["LIZARD", "HAWK"][k], Save.hawk == (k == 1), 32)
+	for k in s.size(): _choice(c, s[k], ["ANY", "LIZARD", "HAWK"][k] if main.map.lobby else ["LIZARD", "HAWK"][k], Save.role == k if main.map.lobby else Save.hawk == (k == 1), 27 if main.map.lobby else 32)
 	if main.maps.size() > 1: for k in places().size(): _choice(c, places()[k], main.maps[k].title, main.maps[k] == main.map, 19)
 
 func _choice(c: Control, b: Rect2, t: String, on: bool, z: int) -> void:
@@ -310,7 +314,7 @@ func _again(c: Control, s: Vector2) -> void:
 	_button(c, _go(), cta()); _home(c); if main.film.offer(): _share(c)
 
 func hunts() -> bool: return Save.hawk and main.map.hawk
-func _go() -> String: return "HUNT AGAIN" if hunts() else "HATCH AGAIN"
+func _go() -> String: return "PLAY AGAIN" if main.map.lobby else "HUNT AGAIN" if hunts() else "HATCH AGAIN"
 
 ## A box with an arrow leaving it, as on every phone.
 func _share(c: Control) -> void:
@@ -336,12 +340,42 @@ func _fly(c: Control, s: Vector2, r: Rect2) -> void:
 		c.draw_polyline(PackedVector2Array([p + Vector2(-w, -w * .15 * up), p + Vector2(-w * .5, -w * .62), p + Vector2(0, -w * .12), p + Vector2(w * .5, -w * .62), p + Vector2(w, -w * .15 * up)]), ink, 5, true)
 		var t := p + Vector2(0, w * .50); c.draw_colored_polygon(PackedVector2Array([t + Vector2(0, 15 * up), t + Vector2(-15, -8 * up), t + Vector2(15, -8 * up)]), ink)
 	_back_icon(c, b.back, down("back"))
+	for p in main.sim.bird_foes(q): if not main._in_view(p): _edge(c, s, p - q.pos, .9)
+	for m in main.sim.guns: if m.st == 1 and m.bird == q: _star(c, s, m.pos + Gunner.UP, 1.0 - m.t / (Tune.GUN_ARROW_AIMS if m.bow else Tune.GUN_AIMS))
 
 func _fed(c: Control, s: Vector2, r: Rect2) -> void:
 	var n: int = main.bird.body.eaten; var k := clampf(main.since * 5.0, 0, 1); var x := r.position.x + 30; var al := 0; var y := r.position.y + 120; var top: bool = n > main.most_was
+	var b: HawkBody = main.bird.body; var dead := b.killer >= 0
 	txt(c, big, "%d EATEN" % n, Vector2(x, y), 104, Color(INK, k), al)
+	if main.sim.birds.size() > 1: txt(c, big, ("SHOT DOWN" if b.killer == MatchSim.K.ARROW else "TAKEN BY THE SEA") if dead else "#%d of %d" % [main.sim.bird_place(main.bird), main.sim.birds.size()], Vector2(x, y + 122), 44, Color(Color(1, .45, .32) if dead else Color(1, .82, .48), k), al); _boards(c, s, r, k)
 	txt(c, med, "new best" if top else "best %d" % main.most_was, Vector2(x, y + 66), 42, Color(Color(1, .82, .48) if top else INK, k), al)
 	if main.since > READY: _sides(c); _button(c, _go(), cta()); _home(c); if main.film.offer(): _share(c)
+
+## Everyone in the match: the lizards by how far they got, the birds by what they ate.
+func _boards(c: Control, s: Vector2, r: Rect2, k: float) -> void:
+	var sim: MatchSim = main.sim; var L := sim.runners.duplicate(); var at := {}
+	for o in L: at[o.id] = sim.goal.place(sim, o)
+	L.sort_custom(func(a, b): return at[a.id] < at[b.id])
+	var B := sim.birds.duplicate(); B.sort_custom(func(a, b): return a.body.eaten > b.body.eaten or a.body.eaten == b.body.eaten and a.id < b.id)
+	var w := 292.0; var x := r.end.x - w * 2 - 44.0; var y := r.position.y + 30.0
+	var rows := []; for o in L: rows.append([at[o.id], o.name, ("HOME" if o.st == MatchSim.S.DONE else sim.goal.say(sim.goal.score(sim, o))), o == main.me, o.st == MatchSim.S.DEAD])
+	_board(c, Rect2(x, y, w, 0), "LIZARDS", rows, k)
+	rows = []; for q in B: rows.append([sim.bird_place(q), q.body.name, "%d eaten" % q.body.eaten, q == main.bird, q.st == 10])
+	_board(c, Rect2(x + w + 24, y, w, 0), "BIRDS", rows, k)
+
+## The first few, and you wherever you came. Those who died are dimmed.
+func _board(c: Control, b: Rect2, t: String, rows: Array, k: float) -> void:
+	const H := 34.0; const N := 8
+	var show := rows.slice(0, N); var mine := -1
+	for i in rows.size(): if rows[i][3]: mine = i
+	if mine >= N: show[N - 1] = rows[mine]
+	var sb := StyleBoxFlat.new(); sb.bg_color = Color(.04, .025, .015, .62 * k); sb.set_corner_radius_all(4); c.draw_style_box(sb, Rect2(b.position, Vector2(b.size.x, 52 + H * show.size() + 10)))
+	txt(c, big, t, b.position + Vector2(16, 38), 30, Color(1, .82, .48, k), 0); var y := b.position.y + 52
+	for i in show.size():
+		var q: Array = show[i]; var col := Color(.10, .03, .01, k) if q[3] else Color(INK, k * (.5 if q[4] else .95))
+		if q[3]: c.draw_rect(Rect2(b.position.x + 6, y + 1, b.size.x - 12, H - 3), Color(HOT, k))
+		if mine >= N and i == N - 1: c.draw_line(Vector2(b.position.x + 16, y - 1), Vector2(b.end.x - 16, y - 1), Color(INK, .3 * k), 1)
+		txt(c, med, str(q[0]), Vector2(b.position.x + 16, y + 24), 23, col, 0); txt(c, med, q[1], Vector2(b.position.x + 60, y + 24), 23, col, 0); txt(c, med, q[2], Vector2(b.end.x - 16, y + 24), 23, col, 2); y += H
 
 func _strip(c: Control, s: Vector2, L: Vector2, me: MatchSim.Runner, at: float) -> void:
 	# Course strip: every runner as a tick between nest and rock
@@ -392,9 +426,12 @@ func _edge(c: Control, s: Vector2, way: Vector3, k: float) -> void:
 func _glint(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 	var h: MatchSim.Hunter = main.sim.hunter
 	if h.st != 1 or h.aim.distance_to(me.pos) > 14.0: return
-	var at: Vector3 = main.world.bow(); var q: Vector2 = main.cam.unproject_position(at); var d: Vector3 = main.cam.global_transform.affine_inverse() * at
+	_star(c, s, main.world.bow(), 1.0 - h.t / Tune.DRAW_SECONDS)
+
+func _star(c: Control, s: Vector2, at: Vector3, u: float) -> void:
+	var q: Vector2 = main.cam.unproject_position(at); var d: Vector3 = main.cam.global_transform.affine_inverse() * at
 	if d.z > -.1 or not Rect2(Vector2.ZERO, s).has_point(q): q = Vector2(s.x if d.x > 0 else 0.0, clampf(s.y * .40 - d.y * 2.0, s.y * .22, s.y * .5))
-	var u := 1.0 - h.t / Tune.DRAW_SECONDS; var k := clampf((.35 + .65 * absf(sin(u * 11.0))) * smoothstep(0.0, .12, u), 0, 1)
+	var k := clampf((.35 + .65 * absf(sin(u * 11.0))) * smoothstep(0.0, .12, u), 0, 1)
 	for i in 12: c.draw_circle(q, 10.0 + i * 9.0 * k, Color(1.0, .95, .80, .075 * k), true, -1, true)
 	for i in 4:
 		var a := i * PI / 4 + .2; var l := (150.0 if i % 2 == 0 else 78.0) * k; var v := Vector2(cos(a), sin(a)); var n := v.orthogonal() * 4.0
@@ -441,15 +478,16 @@ func _back_icon(c: Control, b: Array, on: bool) -> void:
 const READY := .55         # seconds from the end of a run until you can go again
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
-	var x := r.position.x + 30; var al := 0; var y := r.position.y + 120
-	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 104, Color(INK if won else Color(1, .45, .32), k), al)
-	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 70), 58, Color(1, .82, .48, k), al)
+	var x := r.position.x + 30; var al := 0; var y := r.position.y + 92
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 88, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.runners.size()], Vector2(x, y + 56), 48, Color(1, .82, .48, k), al)
 	# How well, against the best yet
-	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 122.0; var f: float = goal.share(main.sim, main.far)
+	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 82.0; var f: float = goal.share(main.sim, main.far)
 	if f >= 0:
 		var b: float = goal.share(main.sim, maxf(main.was_best, main.far)); var grow := f * smoothstep(0.0, .5, main.since)
 		c.draw_rect(Rect2(x0, by, w, 10), Color(0, 0, 0, .45 * k)); c.draw_rect(Rect2(x0, by, w * grow, 10), Color(HOT, k)); c.draw_rect(Rect2(x0 + w * b - 2, by - 8, 4, 26), Color(INK, k))
 	var top: bool = main.far > main.was_best
-	txt(c, med, goal.say(main.far), Vector2(x0, by + 54), 38, Color(INK, k), 0)
-	txt(c, med, "new best" if top else "best " + goal.say(main.was_best), Vector2(x0 + w, by + 54), 38, Color(Color(1, .82, .48) if top else INK, k), 2)
+	txt(c, med, goal.say(main.far), Vector2(x0, by + 42), 30, Color(INK, k), 0)
+	txt(c, med, "new best" if top else "best " + goal.say(main.was_best), Vector2(x0 + w, by + 42), 30, Color(Color(1, .82, .48) if top else INK, k), 2)
+	if main.sim.birds.size() > 1: _boards(c, s, r, k)
 	if main.since > READY: _sides(c); _button(c, _go(), cta()); if main.film.offer(): _share(c)

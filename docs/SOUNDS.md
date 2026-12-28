@@ -55,6 +55,8 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `menace.ogg` | 3.2 s | Low swell: the shark has picked you | placeholder |
 | `draw.ogg` | 1.5 s | Bow being drawn | placeholder |
 | `loose.ogg` | 0.9 s | Bowstring let go | placeholder |
+| `pump.ogg` | 0.6 s | Shotgun being pumped: a man on the cliff is aiming at a bird | placeholder |
+| `shot.ogg` | 2.4 s | The shotgun, with its echo off the cliffs | placeholder |
 | `whistle.ogg` | 1.3 s | Shell or arrow coming in | placeholder |
 | `boom.ogg` | 2.6 s | Explosion | placeholder |
 | `crack.ogg` | 1.6 s | Rock breaking loose above you | placeholder |

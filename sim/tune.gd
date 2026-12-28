@@ -44,7 +44,7 @@ const LEAP_UP := 4.4
 const LEAP_CLEARS := 0.32          # feet this far off the ground are over a strike
 
 # --- Birds: patrol, notice, lock on, attack, give up --------------------------
-const N_HAWK := 24
+const N_HAWK := 6                 # wild ones, that nobody flies
 const HAWK_SIGHT := 14.0           # along the ground, for a walker
 const HAWK_RING := 11.0            # radius of the circle it flies
 const HAWK_HEIGHT := 14.0
@@ -61,10 +61,10 @@ const HAWK_MID_SHARE := 0.33
 const HAWKS_AT_ONCE := 0.066       # attacks under way at once, per lizard still alive
 
 # --- Snakes: patrol (watch), notice, lock on (chase), attack, give up ---------
-const N_SNAKE_RIGHT := 32
-const N_SNAKE_MID := 17
-const N_SNAKE_LEFT := 8
-const N_SNAKE_CLIMB := 11
+const N_SNAKE_RIGHT := 26
+const N_SNAKE_MID := 14
+const N_SNAKE_LEFT := 6
+const N_SNAKE_CLIMB := 9
 const SNAKE_SIGHT := 7.0           # for a walker
 const SNAKE_CONE := 1.25           # half the angle it watches, radians
 const SNAKE_FEELS := 2.2           # notices anything that moves this close, any side
@@ -173,7 +173,7 @@ const ARROW_FLIGHT := 0.55
 const VENT_GAP := 5.0
 const N_BOULDER := 10
 const N_SHARK := 16
-const N_SEALION := 12
+const N_SEALION := 10
 const MATCH_SECONDS := 330.0
 
 # --- Steering, on the device ---------------------------------------------------------
@@ -261,6 +261,44 @@ const REPLAY_AFTER := .8              # and after it
 const REPLAY_SLOW := .30              # how fast time runs through the moment itself
 const REPLAY_SLOW_FROM := .55         # it slows this long before
 const REPLAY_SLOW_TO := .30           # and picks up again this long after
+
+# --- The birds of the lobby: what is out to get them ---------------------------
+const LOBBY_BIRDS := 6             # flown by players, or bots in their place. The other 100 are lizards
+const KEEN_EASES := 0.6             # smaller, and they ease off sooner
+const KEEN_LEAST := 0.25           # how short-sighted snakes and sea hunters get when the birds have eaten too many
+const LOBBY_BIRD_CHANCE := 0.34    # of being put in one of them
+const LOBBY_LIZARDS_IN_A_ROW := 3  # after this many you are a bird
+const BIRDS_START_AT := 125.0      # metres down the beach, flying back toward the nests
+const BIRDS_START_APART := 9.0
+const BIRD_DOWN_FOR := 1.6         # seconds to watch yourself fall
+const BIRD_HEALS := 0.012          # of its health each second
+const BIRD_HURT_TIRES := 0.5       # stamina a hit takes out of it
+const GUNS := 2                    # men with shotguns. One more has a bow
+const GUN_FROM := 9.0              # seconds before the first shot
+const GUN_EVERY := 7.0
+const GUN_AIMS := 1.5              # from the clack to the bang
+const GUN_COMMITS := 0.30          # the aim is fixed this long before it goes off
+const GUN_SHOT_FLIGHT := 0.32
+const GUN_SHOT_WIDTH := 2.5        # metres from the line of it
+const GUN_SHOT_HURTS := 0.55       # two in quick succession kill
+const GUN_CARRIES_ON := 9.0        # metres past where he aimed
+const GUN_RANGE := 175.0
+const GUN_SAME_BIRD := 8.0         # seconds before anyone aims at the same one again
+const GUN_ARROW_EVERY := 14.0
+const GUN_ARROW_AIMS := 2.0
+const GUN_ARROW_FLIGHT := 0.45
+const GUN_ARROW_WIDTH := 1.3       # and this one kills outright
+const BOT_BIRD_DODGES := [0.3, 0.55, 0.85]      # how often each kind of bot swerves in time
+const BIRD_DIVES_IN := 1.4         # water at least this deep, or it is a crash
+const BIRD_BREATH := 2.4           # seconds under at most
+const BIRD_SWIMS := 6.5            # speed under water
+const BIRD_SINKS_TO := 3.4         # metres down at most
+const BIRD_SHAKES_OFF := 0.7       # on the surface before it can lift off
+const BIRD_WET_FOR := 1.2          # still low enough over the water to be pulled back
+const BIRD_SEA_SMELLS := 19.0      # how far off a shark or a sea lion notices the splash
+const BIRD_SEA_WARNS := 1.25       # fin or splash, before it comes
+const BIRD_SEA_REACH := 1.5
+
 const REPLAY_BIRD_BEFORE := 2.2       # hawk rounds: seconds shown before the strike
 const CLIP_WIDTH := 1280              # the shared film, in pixels
 const CLIP_HEIGHT := 720

@@ -9,6 +9,7 @@ var t := 0.0                   # until it looks again
 var off := Vector2.ZERO        # how far wrong its aim is just now
 var turn := 0.0
 var fold := 0.0
+var jink := 0.0
 var high := false              # climbing until it has height to work with
 
 func _init(style_ := 1, seed_ := 1) -> void: style = style_; rng.seed = seed_
@@ -16,7 +17,17 @@ func _init(style_ := 1, seed_ := 1) -> void: style = style_; rng.seed = seed_
 func think(sim: MatchSim, animal: RefCounted) -> void:
 	var q: MatchSim.Pred = animal; var b: HawkBody = q.body; var i := q.input; var h := q.pos.y - HawkBody.floor_at(sim, q.pos.x, q.pos.z)
 	t -= MatchSim.DT; i.dive = false; i.sprint = false; i.move = Vector2.ZERO
-	if q.st == 8: prey = null; return
+	if q.st == 8 or q.st == 10: prey = null; return
+	if q.st == 6 or q.st == 7:           # in after a swimmer; out again as soon as it is missed
+		i.dive = prey != null and prey.st == MatchSim.S.SWIM and prey.pos.distance_to(q.pos) < 5.0 and b.under_t < 1.2
+		if i.dive: i.move = Vector2(clampf(_toward(q, prey.pos), -1, 1), clampf(q.pos.y - prey.pos.y, -1, 1))
+		return
+	for m in sim.guns:                   # it hears the clack, and swerves if it is quick enough
+		if m.st == 1 and m.bird == q:
+			if jink == 0.0: jink = (-1.0 if rng.randf() < .5 else 1.0) if rng.randf() < Tune.BOT_BIRD_DODGES[style] else .001
+			if m.t < Tune.GUN_COMMITS + .12 and absf(jink) > .5: i.move.x = jink; i.sprint = q.st == 4 and not b.eating(); return
+			break
+	if not sim.guns.any(func(m): return m.bird == q): jink = 0.0
 	if q.st == 4 and not b.eating(): i.sprint = true; return
 	if h < 9.0: high = true
 	elif h > (17.0 if style else 13.0): high = false

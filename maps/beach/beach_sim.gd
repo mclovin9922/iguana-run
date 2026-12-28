@@ -3,6 +3,7 @@ class_name BeachSim extends MatchSim
 ## a hunter on the cliffs, the surf and a climb with boulders coming down it.
 
 const SEATS := 100
+const BIRD_NAMES := ["Talon","Razor","Squall","Cinder","Shrike","Vulcan","Gale","Hook","Comet","Sickle"]
 var beach: Course:              # the same ground, with what only a beach has
 	get: return course as Course
 
@@ -43,6 +44,11 @@ func _spawn() -> void:
 		h.phase = rng.randf() * TAU; h.face = 1.0 if i % 2 else -1.0
 		h.t = 1.0 + i * 0.3; _ring(h, 24.0 + i * 9.0)
 		h.pos = _on_ring(h)
+	for i in Tune.LOBBY_BIRDS:           # everyone who drew a hawk, flying in to meet them
+		var h := _pred(K.HAWK); var b := HawkBody.new(); var x := (i - (Tune.LOBBY_BIRDS - 1) * .5) * Tune.BIRDS_START_APART
+		h.body = b; b.name = BIRD_NAMES[i % BIRD_NAMES.size()]; h.driver = HawkBot.new(2 if i % 6 == 2 else 1, rng.randi()); h.yaw = PI; h.pyaw = PI
+		h.pos = Vector3(x, 0, -Tune.BIRDS_START_AT + absf(x) * .35); h.pos.y = HawkBody.floor_at(self, h.pos.x, h.pos.z) + Tune.BIRD_STARTS_AT + (i % 3) * 1.6; birds.append(h)
+	for i in Tune.GUNS + 1: var m := Gunner.new(); m.id = i; m.bow = i == Tune.GUNS; m.t = Tune.GUN_FROM + i * 2.3; m.pos = beach.stands[i + 1]; guns.append(m)
 	for i in Tune.N_SHARK:
 		var s := _pred(K.SHARK)
 		var p := lerpf(Course.SHORE + 18.0, Course.ROCK - 14.0, (i + .5) / Tune.N_SHARK)
@@ -59,8 +65,18 @@ func _spawn() -> void:
 func _hazards() -> void:
 	_climbers = 0
 	for r in runners: if r.st == S.RUN and -r.pos.z > Course.ROCK - 4.0: _climbers += 1
-	_hunter(); _boulders(); _vents()
+	keen = clampf(_pressure() * Tune.KEEN_EASES, Tune.KEEN_LEAST, 1.0); _hunter(); _boulders(); _vents()
+	for m in guns: m.step(self, beach.stands, [hunter.stand] + guns.filter(func(o): return o != m).map(func(o): return o.stand))
 	for r in runners: if r.star: _director(r)
+
+## The middle one of the birds is yours to fly.
+func fly_hawk(driver: Driver = null) -> Pred:
+	var q := birds[Tune.LOBBY_BIRDS / 2]; q.driver = driver; q.body.name = "You"; return q
+
+func film() -> Variant: return guns.map(func(m): return [m.bow, m.st, m.t, m.pos, m.yaw, m.aim])
+func show_film(a: Variant) -> void:
+	while guns.size() < a.size(): guns.append(Gunner.new())
+	for i in a.size(): var m := guns[i]; m.id = i; m.bow = a[i][0]; m.st = a[i][1]; m.t = a[i][2]; m.pos = a[i][3]; m.yaw = a[i][4]; m.aim = a[i][5]
 
 func _arrive(r: Runner) -> void:
 	if -r.pos.z > Course.FINISH and r.st == S.RUN: finish(r)

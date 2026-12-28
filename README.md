@@ -67,9 +67,11 @@ Each map is a folder in `maps/` with a `map.gd` that extends `GameMap`. The pick
 - `maps/beach`: the gauntlet, as a lizard or as the hawk.
 - `maps/resort`: teams of two fill a stash in their own burrow, and rob the others (`Tune.RESORT_TEAMS`, 2 to 8). As a lizard, or as the hawk. `resort_sim.gd` is the rules, `resort_bots.gd` the bots, `resort_world.gd` what is drawn. Test: `tests/resort.gd`.
 - `maps/hill`: king of the hill, on a volcano. Hold a tilting slab of rock on the lava, alone, for 40 seconds in all. `crater_ground.gd` is the shape and where the lava is, `hill_sim.gd` the rules and the bots, `crater_world.gd` what is drawn. The score is worn as burning spines (`assets/creatures/crest.res`, made by `tools/pipeline/crest.gd`). `tests/hill.gd` checks every rule; `tests/hill.gd -- play <matches> <seed>` plays whole matches and prints how long each took, how long the winner held on, and what settled it. The game writes the same line to `user://king_of_the_hill.jsonl` after every match.
-- `maps/bones`: infection. Once you are caught you get up again and hunt, and the trick button is a lunge.
+- `maps/bones`: infection. One of ten is a snake; whoever is eaten comes back as another, out of a hole. The last lizard wins, or all of them if the sun comes up. `bones_ground.gd` is the walls, cracks only a snake fits through, holes, loose bones and what caves in; `infect_sim.gd` the rules, what a snake can sense (`senses`, the same for bots and players) and the bots; `bones_world.gd` what is drawn. `sim/snake_body.gd` dresses a seat as a snake. `tests/bones.gd` checks every rule; `-- play <rounds> <seed>` plays whole ones.
 
-The last three share `sim/arena_sim.gd` (bots that find their way round anything) and `view/arena_world.gd` (props, ground, the crown, the light going). `tests/arena.gd -- <map> <matches> <seed> [hunt]` plays whole matches with nobody at the controls; `tests/hill.gd` and `tests/bones.gd` check the rules of those two. `tools/else_trap.py` finds an `else` that hangs on the wrong `if`.
+Each finished round adds a line to `user://infection.jsonl`: length, how it ended, escapes, pile-ons, rescues, trips through the holes, blocks.
+
+The last three share `sim/arena_sim.gd` (bots that find their way round anything) and `view/arena_world.gd` (props, ground, the light going). `tests/arena.gd -- <map> <matches> <seed> [hunt]` plays whole matches with nobody at the controls; `tools/else_trap.py` finds an `else` that hangs on the wrong `if`.
 
 One map is loaded at a time; `-- --shot=maps` swaps them and prints what memory is left. `--map=<folder>` starts on one.
 

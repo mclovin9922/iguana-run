@@ -15,9 +15,11 @@ uniform float dust = 0.5;
 uniform vec3 sand_col = vec3(0.78, 0.70, 0.58);
 varying vec3 wp; varying vec3 wn; varying float hgt; varying float place;
 uniform float y0 = 0.0; uniform float y1 = 1.0;
+global uniform vec4 cave_in;         // see bones_ground
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize(mat3(MODEL_MATRIX) * NORMAL / vec3(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), dot(MODEL_MATRIX[2].xyz, MODEL_MATRIX[2].xyz)));
 	hgt = (VERTEX.y - y0) / (y1 - y0); place = -MODEL_MATRIX[3].z;
+	float cd = length(MODEL_MATRIX[3].xz); if (cd > cave_in.y) VERTEX += (vec4(0.0, -(cd > cave_in.x ? 60.0 : cave_in.z), 0.0, 0.0) * MODEL_MATRIX).xyz / max(dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), 1e-4);
 }
 void fragment() {
 	vec3 a = texture(base_tex, UV).rgb; a = mix(a, vec3(dot(a, vec3(0.3, 0.59, 0.11))), desat);

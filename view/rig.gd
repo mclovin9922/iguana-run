@@ -146,6 +146,11 @@ func update(al: float, dt: float) -> void:
 		return
 	if r.below >= 0 and r.st == MatchSim.S.RUN: _den(r, P, al, dt); return
 	head = false
+	var hole := sim.peek(r)
+	if hole != Vector3.INF and g == G.PLAY:       # under the ground: looking down on a way out of it
+		var to := hole + Vector3(-hole.x, 0, -hole.z).normalized() * 2.6 + Vector3(0, 8.0, 0) - _dir(steer) * .01; main.cam_pos = main.cam_pos.lerp(to, 1.0 - exp(-dt * 6.0)); if main.cam_pos.distance_to(to) > 40: main.cam_pos = to
+		_at = _at.lerp(hole, 1.0 - exp(-dt * 9.0)); if main.cam_pos.distance_to(_at) < 1.0: _at = hole
+		cam.fov = lerpf(cam.fov, 58.0, 1.0 - exp(-dt * 4.0)); cam.look_at_from_position(main.cam_pos, _at); main.cam_yaw = atan2(main.cam_pos.x - _at.x, main.cam_pos.z - _at.z); steer = main.cam_yaw; return
 	if not gone and not course.deadly(P.x, P.z): _perch = P; _above = 0.0
 	if gone and r == me and g == G.PLAY:          # out for a moment, back soon: up and away from it
 		_above = minf(_above + dt * 1.6, 1.0); var k := smoothstep(0.0, 1.0, _above); var to := _perch - _dir(steer) * (2.2 + 4.0 * k) + Vector3(0, 1.0 + 4.2 * k, 0)
@@ -164,6 +169,7 @@ func update(al: float, dt: float) -> void:
 	var coiled := held and (by == MatchSim.K.SNAKE or r.killer == MatchSim.K.SNAKE)
 	var jaws := held and by in [MatchSim.K.SHARK, MatchSim.K.SEALION, MatchSim.K.CAT]
 	if g == G.WON: want = r.yaw + PI * .8 + since * .12
+	if r.side == 1 and not held and g != G.WON: want = r.yaw
 	if (coiled or jaws) and r == me: want = main.side_yaw
 	steer = lerp_angle(steer, want, 1.0 - exp(-dt * (2.0 if not held else 1.1 if coiled else .5)) * (1.0 - low))
 	if low > .5: steer = clampf(steer + main.hud.look * dt * -2.4, r.yaw - 2.6, r.yaw + 2.6)      # look about from under the sand
@@ -175,6 +181,7 @@ func update(al: float, dt: float) -> void:
 	if jaws: back = 4.2; up = 1.0
 	if jaws and by == MatchSim.K.CAT: back = 5.2; up = .5
 	if air: back = 2.2; up = 1.7; ahead = -.6
+	if r.side == 1 and not held: var w: float = sim.wound(r); back = lerpf(1.75, 1.25, w); up = lerpf(.58, .42, w); ahead = lerpf(.10, .22, w)      # chin on the ground
 	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
 	var fov := 54.0
 
@@ -239,7 +246,8 @@ func update(al: float, dt: float) -> void:
 	var lens := eye.lerp(c, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, main.ground_h.call(lens.x, lens.z) + .14)
 	var room := lens.distance_to(eye)             # squeezed right in: look down from above instead of through you
 	if room < 1.25 and low < .3 and not r.under: lens += Vector3(0, (1.25 - room) * (1.0 - low / .3), 0)
-	lens = main.world.clear_of(lens)
+	if r.side == 0: lens = main.world.clear_of(lens)
+	lens.y = minf(lens.y, course.ceiling(lens.x, lens.z) - .12)
 	for i in 8:                                   # and never inside anything, whatever the shaking did
 		if not solid(lens, .03): break
 		lens = lens.lerp(eye, .22)
@@ -290,7 +298,7 @@ func solid(p: Vector3, pad := 0.0) -> bool:
 	for q: Ground.Rock in main.course.rocks_near(-p.z, p.x):
 		var d := Vector2(p.x - q.pos.x, p.z - q.pos.z).length(); var R := q.r * 1.06 + pad
 		if d < R and p.y < q.pos.y + q.h * 1.06 * sqrt(1.0 - d * d / (R * R)) + pad: return true
-	if main.course.blocks and main.course.in_block(p, pad): return true
+	if main.course.blocks and main.course.in_block(p, pad + main.course.bulge(p)): return true
 	return main.course.trunk_hit(p, .1 + pad) != Vector3.ZERO
 
 ## How much of the way from the body to the camera is open.

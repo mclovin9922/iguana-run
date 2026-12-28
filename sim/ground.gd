@@ -78,6 +78,8 @@ func roller(_x: float, _p: float, _t: float) -> float: return 1e3    # to the ne
 func rough(_p: float) -> float: return 0.0                           # how hard breakers hit, 0 to 1
 func firm(_p: float) -> bool: return true                            # ground that jumps when something slams into it
 func too_wet(_p: float) -> bool: return false                        # a snake will not follow here
+func bulge(_q: Vector3) -> float: return 0.0      # how far what is drawn of a block stands out from it, for the lens
+func ceiling(_x: float, _z: float) -> float: return 1e6           # as high as the lens may be here
 func deadly(_x: float, _z: float) -> bool: return false              # off the edge, or into the fire
 func lumps(_x: float, _z: float) -> float: return 1.0                # how uneven the ground looks, 0 for paving
 func cave(_i: int) -> Burrow: return null                            # somewhere to be under the ground

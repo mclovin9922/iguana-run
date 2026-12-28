@@ -17,9 +17,15 @@ uniform float shade_k = 0.62;
 uniform vec3 stripe = vec3(0.0);     // every other panel of a parasol
 uniform vec3 glow = vec3(0.0);
 global uniform float sim_time;
+global uniform vec4 cave_in;         // see bones_ground
 varying vec3 wp; varying vec2 mid;
 void vertex() {
 	mid = VERTEX.xz; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (cave_in.w < 1e5) {
+		vec2 om = MODEL_MATRIX[3].xz; float d = dot(om, om) > 0.01 ? length(om) : length(wp.xz); float down = d > cave_in.x + 0.4 ? 60.0 : d > cave_in.y + 0.4 ? cave_in.z * (1.0 + 0.4 * sin(wp.x * 1.3 + wp.z)) : 0.0;
+		float jolt = d > cave_in.w && down <= 0.0 ? 0.03 * sin(sim_time * 61.0 + wp.x * 2.0) : 0.0;
+		if (down + abs(jolt) > 0.0) VERTEX += (vec4(jolt, -down, jolt, 0.0) * MODEL_MATRIX).xyz / max(dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz), 1e-4);
+	}
 	if (sway > 0.0) { vec3 o = MODEL_MATRIX[3].xyz; float h = max(wp.y - o.y, 0.0); vec2 s = vec2(sin(sim_time * 1.3 + o.x + wp.y * 0.6), sin(sim_time * 1.7 + o.z + wp.x * 0.5)) * sway * h * 0.04; VERTEX += (vec4(s.x, 0.0, s.y, 0.0) * MODEL_MATRIX).xyz / dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz); }
 }
 void fragment() {

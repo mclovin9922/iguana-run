@@ -16,7 +16,6 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `hunt_boulder.ogg` | 3.0 s | Stone grinding and knocking its way downhill | placeholder |
 | `hunt_cat.ogg` | 4.0 s | Resort: a huge cat stalking. Low growl under slow breathing | placeholder |
 | `hunt_cart.ogg` | 4.0 s | Resort: a cleaning cart, wheels rattling over paving, one of them squeaking | placeholder |
-| `hunt_risen.ogg` | 4.0 s | Boneyard: something that used to be a lizard. Dragging breath, bones ticking | placeholder |
 
 ## The kill, one for each
 
@@ -107,12 +106,12 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `rumble.ogg` | 2.8 s | Crater: the mountain grumbling before lava comes down a way up | placeholder |
 | `bubbles.ogg` | 2.6 s | Crater: lava boiling where the next slab will rise | placeholder |
 | `clash.ogg` | 0.9 s | Crater: two full charges meeting head to head | placeholder |
-| `sneeze.ogg` | 0.6 s | Crater: a short wet spray of salt | placeholder |
+| `sneeze.ogg` | 0.6 s | Crater and boneyard: a short wet spray of salt | placeholder |
 | `steal.ogg` | 1.1 s | Crater: fire leaving one back for another | placeholder |
 | `sizzle.ogg` | 1.4 s | Crater: scorched skin, and hot skin going into water | placeholder |
 | `erupt.ogg` | 5.0 s | Crater: the volcano going up | placeholder |
-| `toll.ogg` | 3.6 s | Boneyard: a bell far off, as the fog starts to close in | placeholder |
-| `turn.ogg` | 1.7 s | Somebody changing sides. | placeholder |
+| `toll.ogg` | 3.6 s | Crater: a bell far off, for a tie | placeholder |
+| `turn.ogg` | 1.7 s | Boneyard: you, waking up as a snake | placeholder |
 
 ## Voices
 

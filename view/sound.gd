@@ -31,7 +31,7 @@ const FX := ["screech", "slide", "hiss", "thud", "splash", "crunch", "bark", "po
 	"kill_hawk", "kill_snake", "kill_shark", "kill_sealion", "kill_eel", "kill_boulder", "kill_arrow",
 	"yowl", "butt", "prize", "toll", "turn", "beam", "gasp_all", "panic_all", "cheer_all", "fanfare",
 	"rumble", "bubbles", "clash", "sneeze", "steal", "sizzle", "erupt"]
-const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart", "risen"]      # by MatchSim.K
+const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart"]      # by MatchSim.K
 # Real people, recorded screaming (see README)
 const LINES := {taken = 9, caught = 10, grief = 7, panic = 4, hurt = 9, warn = 6, go = 4, shock = 13, doom = 3, effort = 7, yes = 9, gasp = 3, smirk = 4, curse = 3}
 

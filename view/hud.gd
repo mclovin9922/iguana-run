@@ -62,7 +62,7 @@ func choices() -> Array:
 func home_box() -> Rect2: var b := cta(); return Rect2(b.end.x + (106 if main.film.offer() else 12), b.position.y, 82, 82)
 func buttons() -> Dictionary:
 	var r := safe(); var c := r.end
-	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0]}
+	return {roll = [c + Vector2(-214, -196), 56.0], sprint = [c + Vector2(-88, -96), 72.0], leap = [c + Vector2(-222, -62), 52.0], dig = [c + Vector2(-78, -238), 54.0], back = [c + Vector2(-60, -356), 42.0], spit = [c + Vector2(-196, -318), 44.0]}
 func wings() -> Dictionary:
 	var c := safe().end; return {fold = [c + Vector2(-90, -98), 74.0], flap = [c + Vector2(-86, -252), 58.0], back = [c + Vector2(-60, -374), 42.0]}
 ## For now: where to play, and which one to be. The real main screen comes later.
@@ -147,7 +147,7 @@ func _down(i: int, p: Vector2) -> void:
 			if main.sim.tapping(main.me): taps += 1; return
 			var b := buttons()
 			for k in b:
-				if k == "roll" and not can_roll: continue
+				if k == "roll" and not can_roll or k == "spit" and not main.sim.sneezes: continue
 				if p.distance_to(b[k][0]) < b[k][1] * 1.22:
 					held[i] = k; if k == "leap": leap = true
 					elif k == "roll": roll = true
@@ -196,7 +196,7 @@ func feed(i: MatchSim.Inp, yaw: float) -> void:
 	var st := down("dig") or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_C)
 	var swim: bool = main.me.st == MatchSim.S.SWIM
 	if main.me.st == MatchSim.S.RUN: dive = false
-	i.spit = st and main.sim.spare != ""; i.dig = st and not swim and not i.spit; i.dive = dive
+	i.spit = st and main.sim.spare != "" or main.sim.sneezes and (down("spit") or Input.is_key_pressed(KEY_R)); i.dig = st and not swim and main.sim.spare == ""; i.dive = dive
 	if leap: i.leap = true; leap = false
 	if roll: i.roll = true; roll = false
 	if taps > 0 and not i.mash: i.mash = true; taps -= 1; if main.sim.tapping(main.me): main.tapped()
@@ -403,6 +403,11 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	c.draw_circle(home, 62, Color(0, 0, 0, .10)); c.draw_arc(home, 62, 0, TAU, 64, Color(INK, .28), 1.5, true); c.draw_circle(home + stick * 46, 24, Color(INK, .60 if stick_id >= 0 else .28))
 	var swim := me.st == MatchSim.S.SWIM; var b := buttons()
 	_ctl(c, b.sprint, "SPRINT", down("sprint"), 0.0, INK)
+	if me.side == 1:                # a snake springs, and goes down holes
+		if main.sim.way_down(me) >= 0 or main.sim.peek(me) != Vector3.INF: _hole_icon(c, b.leap)
+		if can_roll or main.sim.wound(me) > 0: _fang_icon(c, b.roll, main.sim.wound(me))
+		_back_icon(c, b.back, down("back")); return
+	if main.sim.sneezes: _sneeze_icon(c, b.spit, main.sim.can_spare(me))
 	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
 	if can_roll: _roll_icon(c, b.roll)
 	_back_icon(c, b.back, down("back"))
@@ -420,7 +425,6 @@ func _threats(c: Control, s: Vector2, me: MatchSim.Runner) -> void:
 		if q.kind == MatchSim.K.HAWK and q.st == 1 or q.kind == MatchSim.K.SNAKE and q.st == 7: continue      # look up, or listen
 		if q == main.rig.owner and main.rig.frame > .5 and main.rig.taken() < .5 and main.rig.fits: continue      # it is in the picture
 		_edge(c, s, q.pos - me.pos, .9)
-	for q in main.sim.stalkers(me): if not main._in_view(q.pos): _edge(c, s, q.pos - me.pos, clampf(1.5 - q.pos.distance_to(me.pos) / Tune.INFECT_FELT_WITHIN, .3, .9))
 func _edge(c: Control, s: Vector2, way: Vector3, k: float) -> void:
 	var d := way.rotated(Vector3.UP, -main.cam_yaw); var a := Vector2(d.x, d.z).normalized()
 	var p := s * .5 + a * Vector2(s.x * .40, s.y * .37); var n := a.orthogonal()
@@ -457,6 +461,8 @@ func _finger(c: Control, p: Vector2) -> void:
 func _roll_icon(c: Control, b: Array) -> void:
 	match main.sim.trick_of(main.me):
 		"butt": _butt_icon(c, b); return
+		"bite": _fang_icon(c, b, 0.0); return
+		"push": _push_icon(c, b); return
 		"grip": _grip_icon(c, b, true); return
 		"drop": _grip_icon(c, b, false); return
 	var p: Vector2 = b[0]; var R: float = b[1]; var pulse := .5 + .5 * sin(Time.get_ticks_msec() * .012)
@@ -468,6 +474,23 @@ func _roll_icon(c: Control, b: Array) -> void:
 		for x in [-9, 9]: c.draw_line(o + Vector2(x, 4 * f), o + Vector2(x + 4, 11 * f), col, 4, true)
 	c.draw_arc(p, R * .78, -2.5, -.55, 20, Color(INK, .95), 4, true); var t := p + Vector2(cos(-.55), sin(-.55)) * R * .78
 	c.draw_colored_polygon(PackedVector2Array([t + Vector2(8, 9), t + Vector2(-9, 1), t + Vector2(6, -9)]), Color(INK, .95))
+
+func _plate(c: Control, b: Array) -> void: c.draw_circle(b[0], b[1], Color(HOT, .36)); c.draw_arc(b[0], b[1], 0, TAU, 64, Color(INK, .8), 2.5, true)
+## Open jaws; the further back they draw, the harder they will go in.
+func _fang_icon(c: Control, b: Array, k: float) -> void:
+	_plate(c, b); var p: Vector2 = b[0]; var col := Color(INK, .95); var g := lerpf(.30, .75, k)
+	for s in [-1, 1]:
+		var a := Vector2(1, 0).rotated(s * g); var n: Vector2 = a.orthogonal() * -s; var o := p + Vector2(-26, 0)
+		c.draw_line(o, o + a * 52, col, 9, true); c.draw_circle(o, 7, col); for x in [28, 46]: c.draw_colored_polygon(PackedVector2Array([o + a * (x - 6) + n * 3, o + a * (x + 6) + n * 3, o + a * x + n * (17 if x > 30 else 12)]), col)
+	if k > 0: c.draw_arc(p, b[1] - 5, -PI / 2, -PI / 2 + TAU * k, 48, Color(INK, .9), 4, true)
+## A bone, going over a hole.
+func _push_icon(c: Control, b: Array) -> void:
+	_plate(c, b); var p: Vector2 = b[0]; var col := Color(INK, .95); c.draw_set_transform(p + Vector2(14, 14), 0, Vector2(1, .45)); c.draw_circle(Vector2.ZERO, 26, Color(0, 0, 0, .75)); c.draw_set_transform(Vector2.ZERO)
+	var o := p + Vector2(-12, -8); c.draw_line(o + Vector2(-16, 6), o + Vector2(16, -6), col, 10, true); for s in [-1, 1]: for t in [-1, 1]: c.draw_circle(o + Vector2(18 * s, -7 * s) + Vector2(2, 6) * t, 7, col)
+	c.draw_line(p + Vector2(-20, -30), p + Vector2(8, -30), col, 4, true); c.draw_colored_polygon(PackedVector2Array([p + Vector2(20, -30), p + Vector2(6, -39), p + Vector2(6, -21)]), col)
+func _hole_icon(c: Control, b: Array) -> void:
+	_plate(c, b); var p: Vector2 = b[0]; var col := Color(INK, .95); c.draw_set_transform(p + Vector2(0, 14), 0, Vector2(1, .42)); c.draw_circle(Vector2.ZERO, 32, Color(0, 0, 0, .8)); c.draw_arc(Vector2.ZERO, 32, 0, TAU, 48, col, 4, true); c.draw_set_transform(Vector2.ZERO)
+	var up: bool = main.sim.peek(main.me) != Vector3.INF; var y := -1.0 if up else 1.0; var m := p + Vector2(0, -8); c.draw_line(m - Vector2(0, 16 * y), m + Vector2(0, 8 * y), col, 7, true); c.draw_colored_polygon(PackedVector2Array([m + Vector2(0, 22 * y), m + Vector2(-13, 5 * y), m + Vector2(13, 5 * y)]), col)
 
 ## Four toes round something, shut or open.
 func _grip_icon(c: Control, b: Array, shut: bool) -> void:
@@ -507,7 +530,7 @@ const READY := .55         # seconds from the end of a run until you can go agai
 func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	var me: MatchSim.Runner = main.me; var won: bool = main.g == main.G.WON; var k := clampf(main.since * 5.0, 0, 1)
 	var x := r.position.x + 30; var al := 0; var y := r.position.y + 92
-	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.LAVA: "MOLTEN", MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER", MatchSim.K.RISEN: "TAKEN", MatchSim.K.FOG: "LOST IN THE FOG"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 88, Color(INK if won else Color(1, .45, .32), k), al)
+	txt(c, big, main.sim.goal.title(main.sim, me) if won or not main.sim.mortal else ({MatchSim.K.LAVA: "MOLTEN", MatchSim.K.FALL: "BROKEN", MatchSim.K.ARROW: "SHOT", MatchSim.K.BOULDER: "FLATTENED", MatchSim.K.DROWN: "DROWNED", MatchSim.K.SHELL: "BLOWN UP", MatchSim.K.HAIL: "HAILED ON", MatchSim.K.BOLT: "STRUCK", MatchSim.K.EMBER: "BURNED", MatchSim.K.CAT: "TAKEN", MatchSim.K.FOOT: "TRODDEN ON", MatchSim.K.CART: "RUN OVER"}[me.killer] if me.killer >= MatchSim.K.FALL else "TAKEN"), Vector2(x, y), 88, Color(INK if won else Color(1, .45, .32), k), al)
 	txt(c, big, "#%d of %d" % [main.sim.goal.place(main.sim, me), main.sim.goal.field(main.sim)], Vector2(x, y + 56), 48, Color(1, .82, .48, k), al)
 	# How well, against the best yet
 	var goal: Goal = main.sim.goal; var w := minf(s.x * .72, 420.0); var x0 := x; var by := y + 82.0; var f: float = goal.share(main.sim, main.far)
@@ -518,4 +541,5 @@ func _end(c: Control, s: Vector2, r: Rect2) -> void:
 	txt(c, med, goal.say(main.far), Vector2(x0, by + 42), 30, Color(INK, k), 0)
 	txt(c, med, "new best" if top else "best " + goal.say(main.was_best), Vector2(x0 + w, by + 42), 30, Color(Color(1, .82, .48) if top else INK, k), 2)
 	if main.sim.birds.size() > 1: _boards(c, s, r, k)
+	var T: Array = main.sim.tables(); for n in T.size(): _board(c, Rect2(r.end.x - 316.0 * (T.size() - n) - 28.0, r.position.y + 30.0, 292, 0), T[n][0], T[n][1], k)
 	if main.since > READY: _sides(c); _button(c, _go(), cta()); if main.film.offer(): _share(c)

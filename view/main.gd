@@ -13,7 +13,6 @@ var fx: Fx
 var snd: Sound
 var hud: Hud
 var cam := Camera3D.new()
-var risen: Crowd              # lizards that have changed sides
 var iguanas: Crowd; var hawks: Crowd; var snakes: Serpent; var sharks: Crowd; var eels: Serpent; var seals: Crowd
 var marks: MultiMesh
 var g: int = G.MENU
@@ -260,7 +259,6 @@ func _bodies() -> void:
 func _dread(dt: float) -> void:
 	var d := 0.0
 	if me and g == G.PLAY:
-		for q in sim.stalkers(me): d = maxf(d, 1.0 - clampf((q.pos.distance_to(me.pos) - 1.5) / 11.0, 0, .9))
 		for q in sim.threats(me): d = maxf(d, 1.0 - clampf((q.pos.distance_to(me.pos) - 1.5) / 11.0, 0, .9))
 		if me.st == MatchSim.S.HELD: d = 1.0
 	low = lerpf(low, me.bury if me and me.st == MatchSim.S.RUN and g == G.PLAY else 0.0, 1.0 - exp(-dt * 14.0)); gasp = lerpf(gasp, smoothstep(.62, .02, me.stamina) if me else 0.0, 1.0 - exp(-dt * 4.0))
@@ -272,7 +270,7 @@ func _chatter(dt: float) -> void:
 	if talk > 0 or g == G.DIG or g == G.MENU: return
 	talk = randf_range(5.0, 11.0)
 	if hushed > .1 or shock > 0: return
-	var near: Array = sim.runners.filter(func(r): return r != me and r.st in [MatchSim.S.RUN, MatchSim.S.SWIM] and r.pos.distance_squared_to(cam_pos) < 196.0)
+	var near: Array = sim.runners.filter(func(r): return r != me and r.side == 0 and r.st in [MatchSim.S.RUN, MatchSim.S.SWIM] and r.pos.distance_squared_to(cam_pos) < 196.0)
 	if near.is_empty(): return
 	var r: MatchSim.Runner = near.pick_random()
 	var fear := false
@@ -287,7 +285,7 @@ func _word(kind: String, p: Vector3, db: float, quiet: float) -> void:
 	if talk > 1.5 or g == G.MENU or g == G.DIG or replay.on: return
 	var who: MatchSim.Runner = null; var bd := 260.0
 	for r in sim.runners:
-		if r == me or not r.st in [MatchSim.S.RUN, MatchSim.S.SWIM] or r.hidden(): continue
+		if r == me or r.side == 1 or not r.st in [MatchSim.S.RUN, MatchSim.S.SWIM] or r.hidden(): continue
 		var d := r.pos.distance_squared_to(cam_pos) + r.pos.distance_squared_to(p) * .2; if d < bd: bd = d; who = r
 	if who: talk = quiet; snd.say(kind, who, who.id, db)
 ## The same, after it has had time to sink in.
@@ -295,7 +293,7 @@ func _later(t: float, kind: String, p: Vector3) -> void:
 	var was := sim; get_tree().create_timer(t).timeout.connect(func(): if sim == was: _word(kind, p, 2.0, 3.5))
 ## Your own voice, some of the time.
 func _own(kind: String, db: float, chance: float) -> void:
-	if g == G.PLAY and me and not replay.on and randf() < chance: snd.say(kind, me, 0, db); talk = maxf(talk, 1.6)
+	if g == G.PLAY and me and me.side == 0 and not replay.on and randf() < chance: snd.say(kind, me, 0, db); talk = maxf(talk, 1.6)
 
 ## Trades render resolution for frame rate, so older phones stay smooth.
 var _q := 1.0
@@ -554,12 +552,11 @@ func _beds(_dt: float) -> void:
 	var lock := 0.0
 	if me and play_:
 		for q in sim.threats(me): if sim.hunting(q) >= 2: lock = 1.0
-		for q in sim.stalkers(me): if q.pos.distance_to(me.pos) < 11.0: lock = 1.0
 		if sim.hunter.st == 1 and sim.hunter.aim.distance_to(me.pos) < 12.0 or me.st == MatchSim.S.HELD: lock = 1.0
 	if bird and play_ and (bird.st == 4 and bird.target and bird.target.st == MatchSim.S.HELD or sim.bird_foes(bird)): lock = 1.0      # will it hold? Will it miss?
 	snd.bed("pulse", maxf(maxf(snd.lock * Tune.HEARTBEAT_LEVEL, hushed * .6), .9 * float(shock > 0)) if play_ else 0.0); snd.pitch("pulse", 1.0 + dread * .45)
 	# How spent you are, and nothing else
-	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ else 0.0); snd.pitch("breath", .92 + gasp * .40)
+	snd.bed("breath", clampf(.05 + gasp * 1.05, 0, 1.0) * (1.0 - u) if play_ and not (me and me.side == 1) else 0.0); snd.pitch("breath", .92 + gasp * .40)
 	snd.mood(1.0 if play_ else .75, maxf(u, maxf(low, world.muffled())), maxf(lock, world.mood() if play_ else 0.0)); snd.hunt(_hunters())
 	if bird:
 		var h := bird.pos.y - HawkBody.floor_at(sim, bird.pos.x, bird.pos.z); snd.bed("wind", (.16 + .75 * smoothstep(10.0, 26.0, bird.vel.length())) * (1.0 - u)); snd.bed("scurry", v.scurry * smoothstep(16.0, 2.0, h)); snd.bed("breath", 0.0); return
@@ -578,8 +575,7 @@ func _hunters() -> Array:
 		var s := sim.hunting(q); var you: bool = me != null and q.target == me and s > 0
 		if s == 0 and d > (24.0 if q.kind == MatchSim.K.HAWK else 13.0): continue
 		o.append([q.id, q.kind, s, _to(q.pos, 16.0) if you else q.pos, you, d - s * 8.0 - (60.0 if you else 0.0)])
-	if me: for q in sim.stalkers(me): var d := q.pos.distance_to(cam_pos); o.append([2000 + q.id, MatchSim.K.RISEN, 2, q.pos, true, d - 40.0])
-	for i in sim.boulders.size():
+	if me: 	for i in sim.boulders.size():
 		var b := sim.boulders[i]
 		if b.path.is_empty(): continue
 		var P := b.pos if b.live else b.gpos; var d := P.distance_to(cam_pos)
@@ -626,9 +622,8 @@ func _draw_all(al: float, dt: float) -> void:
 	var vs := get_viewport().get_visible_rect().size; _fwd = -cam.global_basis.z; _cone = cos(minf(atan(tan(deg_to_rad(cam.fov) * .5) * sqrt(1.0 + pow(vs.x / maxf(vs.y, 1), 2.0))) + .06, 1.55))
 	var sd := dt; _sd = sd
 	iguanas.begin(); hawks.begin(); snakes.begin(); sharks.begin(); eels.begin(); seals.begin()
-	if risen: risen.begin()
 	for r in sim.runners:
-		if r.st == MatchSim.S.NEST: continue
+		if r.st == MatchSim.S.NEST or r.side == 1: continue
 		var P := r.prev.lerp(r.pos, al); var yaw := lerp_angle(r.pyaw, r.yaw, al)
 		var d := P.distance_to(c)
 		iguanas.lit = sim.pips(r)
@@ -683,9 +678,6 @@ func _draw_all(al: float, dt: float) -> void:
 		else:
 			fr = 25.0 + fmod(gt * 6.0 + i, 9.9); up = course.normal(P.x, P.z)
 		var v := _coat(i); var size := _size(i) * r.size
-		if r.side == 1 and risen == null:      # dead, dark, and lit from inside
-			risen = _crowd("lizard", 24, {rows = 2, wave_k = 7.5, desat = .9, contrast = 1.5, tint = Vector3(.20, .62, .38), tint_b = Vector3(.55, 1.5, .85), rough = .5, bump = 1.4, belly = .3}, true, 10, 3 if world.gl else 8, 1.6); risen.begin()
-			for m in risen.mats: m.set_shader_parameter("glow", .55)
 		if r.held_by and r.st == MatchSim.S.HELD and _held(r, al, v, size, d): phys.rags.erase(i); flail.erase(i); continue
 		if (r.drop > 0 or flail.has(i) or phys.rags.has(i)) and _flails(r, P, yaw, r.drop > 0 or flail.has(i) and r.stun > .28, r.st == MatchSim.S.SWIM, v, size, d, _hurt(r)): continue
 		if r.roll_t > 0 or r.rolled_by:            # on its back with someone held over it, or being held there
@@ -700,7 +692,7 @@ func _draw_all(al: float, dt: float) -> void:
 			if d < 22.0:
 				var q := world.relief.stand(P, yaw, size); P.y = q[0] + maxf(0.0, air) - SINK
 				if air < .10: up = (q[1] + Vector3(cos(yaw), 0, -sin(yaw)) * sway).normalized(); if d < 9.0 and spd > .6: _step(i, P, yaw, up, stride[i], size)
-		(iguanas if r.side == 0 else risen).put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
+		iguanas.put(Transform3D(along(yaw, up, size), P), Color(fr, wa, wp, v), d, 1.0 + _hurt(r))
 	iguanas.lit = -1
 	for b in phys.laid:
 		var d: float = b[0].origin.distance_to(c)
@@ -774,7 +766,6 @@ func _draw_all(al: float, dt: float) -> void:
 		var P := Vector3(c.x + cos(a) * R, 46.0 + (i * 7) % 19 + sin(gt * .5 + i) * 2, minf(c.z, 0) - 130.0 + sin(a) * R)
 		if _seen(P, 4.0): hawks.put(Transform3D(along(-a + PI, Vector3(cos(a) * -.35, 1, sin(a) * -.35).normalized(), 2.0), P), Color(wing(gt * 1.1 + i * .37, i, .7), 0, 0, fmod(i * .3, .98)), 99.0)
 	for x in [iguanas, hawks, snakes, sharks, eels, seals]: x.end()
-	if risen: risen.end()
 	if world.gl: _shadows(al)
 
 const SEA := [0, 1, 2, 3, 4, 5, 0, 1, 2, 4]      # after a bird it moves as it does after a lizard
@@ -966,18 +957,18 @@ func _snake(q: MatchSim.Pred, b: Serpent.Body, P: Vector3, yaw: float, v: float,
 	var f := Vector3(-sin(yaw), 0, -cos(yaw))
 	if b.trail.size() and b.trail[0].distance_to(P) > 4.0: b.seen = false; b.pts.clear()   # slipped in somewhere new
 	if not b.seen: Serpent.coil(b, q.pos, q.yaw, snakes.L, ground_h)
-	if q.st in [2, 3, 5, 6, 7]: snakes.follow(b, P, ground_h)
+	if q.st in [2, 3, 5, 6, 7, 8]: snakes.follow(b, P, ground_h)
 	var rearing := q.st == 3 and q.t > Tune.LUNGE_SECONDS
-	var want := 1.0 if rearing else .55 if q.st == 1 else .24 if q.st == 0 else 0.0 if q.st == 3 else .13 if q.st == 2 else .34 if q.st == 7 and q.t > 0 else .05
+	var want := (.36 if q.body else 1.0) if rearing else .55 if q.st == 1 else .24 if q.st == 0 else 0.0 if q.st == 3 else .13 if q.st == 2 else .34 if q.st == 7 and q.t > 0 else .05
 	b.rear = lerpf(b.rear, want, 1.0 - exp(-dt * (13.0 if rearing else 26.0 if q.st == 3 else 6.0)))
-	b.gape = move_toward(b.gape, 1.0 if q.st == 3 else .35 if q.st == 1 else .30 if q.st == 4 else 0.0, dt * (9.0 if q.st == 3 else 5.0))
+	b.gape = move_toward(b.gape, 1.0 if q.st == 3 else .35 if q.st == 1 else .30 if q.st == 4 else .5 if q.st == 8 else 0.0, dt * (9.0 if q.st == 3 else 5.0))
 	if q.st == 9 and q.t > 2.75: b.gape = 1.0      # the snap as it loses its hold
 	if q.st == 4 and q.target: b.lunge = q.target.id
 	var hold := q.st == 4 or q.st == 9 and q.t > .4 and b.wrap > .1 and sim.runners[int(b.lunge)].st == MatchSim.S.DEAD
 	b.wrap = move_toward(b.wrap, 1.0 if hold else 0.0, dt * (3.2 if hold else 2.0))
 	if q.st == 2 and d < 24 and randf() < dt * 12: fx.kick(b.pts[randi() % 20] if b.pts.size() else P, -f)
 	if not _seen(P, 1.0) and not _seen(b.trail[b.trail.size() / 2], snakes.L * .55): b.pts.clear(); return      # still tracked, just not drawn
-	snakes.put(b, P + Vector3(0, .07, 0), f, 1.0, v, d, dt, ground_h)
+	snakes.put(b, P + Vector3(0, .07, 0), f, q.body.size if q.body else 1.0, v, d, dt, ground_h)
 	if d < 13.0 and (Engine.get_process_frames() + q.id) % 4 == 0:      # the furrow it leaves
 		for i in range(4, b.pts.size() - 1, 2): if b.pts[i].y < ground_h.call(b.pts[i].x, b.pts[i].z) + .12: world.tracks.drag(b.pts[i + 1], b.pts[i - 1], .24)
 

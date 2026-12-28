@@ -6,8 +6,8 @@ class_name MatchSim extends RefCounted
 const DT := 1.0 / 30.0
 
 enum S { NEST, RUN, SWIM, HELD, DEAD, DONE }
-enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, RISEN, FOG, HAIL, BOLT, EMBER, LAVA }
-const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "one of the risen", "the grave fog", "a hailstone", "lightning", "a falling ember", "the lava"]
+enum K { SNAKE, HAWK, SHARK, EEL, SEALION, FALL, ARROW, BOULDER, DROWN, SHELL, CAT, FOOT, CART, HAIL, BOLT, EMBER, LAVA }
+const KILLER := ["a racer snake", "a hawk", "a reef shark", "a moray eel", "a sea lion", "the drop", "the bow hunter", "a falling boulder", "the sea itself", "a shell", "the cat", "a boot", "the cleaning cart", "a hailstone", "lightning", "a falling ember", "the lava"]
 
 class Inp:
 	var move := Vector2.ZERO   # x right, y toward the sea; length 0..1, short means walk
@@ -193,6 +193,10 @@ func stage(_kind: int, _r: Runner) -> void: pass      # for tests: puts this one
 func pips(_r: Runner) -> int: return -1               # score shown on its back, in groups of spines; -1, none
 func baked(_r: Runner) -> float: return 0.0           # how scorched, to 1
 func blinded(_r: Runner) -> float: return 0.0         # to 1
+func wound(_r: Runner) -> float: return 0.0           # how far a snake somebody is has coiled, to 1
+func peek(_r: Runner) -> Vector3: return Vector3.INF  # it is under the ground: where to look instead
+func tables() -> Array: return []                    # lists for the end card: [title, rows of place, name, what, who is asking, dimmed]
+func way_down(_r: Runner) -> int: return -1           # the hole beside it, if it could use one
 func team(_r: Runner) -> int: return -1               # whose side it is on, where there are sides
 func meal(_r: Runner) -> int: return 1                # what a hawk scores for this one
 func _lost(_r: Runner) -> void: pass                  # one has just died
@@ -200,6 +204,7 @@ func _trick(r: Runner) -> void: _start_roll(r)        # what the third button do
 func can_trick(r: Runner) -> bool: return r.roll_cool <= 0 and mate_for(r) != null      # and whether to offer it
 func trick_of(_r: Runner) -> String: return trick      # which picture goes on it
 var trick := "roll"                    # what that button is, for its picture
+var sneezes := false                  # lizards can sneeze as well as dig
 var spare := ""                       # what the dig button is instead, where there is nothing to dig
 func can_spare(_r: Runner) -> bool: return true
 ## Is this one fighting something off with taps?
@@ -1073,8 +1078,6 @@ func _scatter(q: Pred) -> void:
 	if herd: herd.scatter(q.pos)
 
 ## Threats closing on one runner, for HUD warnings.
-## Other runners that are after this one, where a mode has them.
-func stalkers(_r: Runner) -> Array[Runner]: return []
 func threats(r: Runner) -> Array[Pred]:
 	var o: Array[Pred] = []
 	for q in preds:

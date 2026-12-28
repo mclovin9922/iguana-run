@@ -488,36 +488,68 @@ const BOT_SHORT_CUT := 0.35          # share of bots bold enough for the short c
 
 # --- Infection ------------------------------------------------------------------
 const INFECT_SEATS := 10
-const INFECT_SECONDS := 180.0
-const INFECT_HEAD_START := 5.0       # the first one stands still this long
-const INFECT_FIRST_SPEED := 0.86     # against a lizard's 1
-const INFECT_NEW_SPEED := 0.70
-const INFECT_FIRST_SIZE := 1.65
-const INFECT_NEW_SIZE := 1.25
-const INFECT_BACK_AFTER := 3.0
-const INFECT_BACK_FROM := 14.0       # the newly risen get up no nearer the living than this
-const INFECT_HEARS_WITHIN := 9.0     # further than this a bot has to see you
-const INFECT_TIRES := 0.20           # stamina a second a sprint costs the risen, on top of the usual
-const INFECT_FEEDS := 5.0            # seconds a catch keeps it busy
-const INFECT_FELT_WITHIN := 16.0     # heartbeat, arrow and its growl
-const INFECT_SMELLS_WITHIN := 2.2    # buried or not, it finds you this close
-const INFECT_SMELLS_AFTER := 2.0
-const INFECT_CATCH_POINTS := 6.0
-const INFECT_LAST_POINTS := 60.0
-const INFECT_LUNGE_SECONDS := 0.30
-const INFECT_LUNGE_SPEED := 13.5
-const INFECT_LUNGE_SPEED_NEW := 11.0
-const INFECT_LUNGE_REACH := 1.0
-const INFECT_LUNGE_COOLDOWN := 2.6
-const INFECT_LUNGE_COOLDOWN_NEW := 4.0
-const BOT_SIDESTEPS := 0.9          # how often a good bot jumps clear of one
-const TUNNEL_HOLDS := 7.0            # seconds inside before it caves in
-const PERCH_HOLDS := 5.0
-const HIDING_BACK_AFTER := 30.0
-const FOG_SECONDS := 60.0            # the last this many the fog closes in
-const FOG_FROM := 46.0
-const FOG_TO := 3.5
-const FOG_KILLS_IN := 5.0
+const INFECT_SECONDS := 240.0        # until the sun is up
+const INFECT_HEAD_START := 5.0       # the first snake lies still this long
+const INFECT_BACK_AFTER := 3.0       # eaten to snake
+const INFECT_BACK_FROM := 12.0       # it comes up no nearer the living than this, if it can help it
+# How a snake moves. A lizard runs at RUN_SPEED and sprints at SPRINT_SPEED
+const SNAKE_CRAWL := 6.1
+const SNAKE_BURST := 11.8
+const SNAKE_BURST_SECONDS := 1.9
+const SNAKE_BURST_REFILL := 7.5
+const SNAKE_TURNS := 3.9             # radians a second when crawling
+const SNAKE_TURNS_FAST := 2.7
+const SNAKE_FIRST_FASTER := 1.05     # the first one, until there are this many
+const SNAKE_FIRST_REACHES := 1.15
+const SNAKE_FIRST_UNTIL := 3
+# Its strike: hold to coil, let go to spring
+const STRIKE_COILS := 0.55           # seconds to a full coil
+const STRIKE_SPEED := [12.0, 18.0]   # tapped, and fully coiled
+const STRIKE_SECONDS := 0.27
+const STRIKE_REACH := 0.95
+const STRIKE_STRETCHED := 1.0        # lying there after a miss
+const STRIKE_COOLDOWN := 0.9
+# Once it has hold
+const SQUEEZE_SECONDS := 3.0         # alone
+const SQUEEZE_TAPS := 9.0
+const SQUEEZE_HARDER := 1.35         # times as many taps for every escape before
+const SQUEEZE_PILED := 1.0           # with a second snake on: no fighting that
+const SQUEEZE_SAFE := 2.0            # after getting out
+const SQUEEZE_SHAKEN := 0.9          # the snake that lost its meal
+const SQUEEZE_FEEDS := 0.9           # and the ones that did not
+# Rescues
+const RESCUE_REACH := 1.7
+const RESCUE_STUNS := 1.5
+const RESCUE_STUCK := 0.5
+# What a snake sees is movement
+const SENSE_CLOSE := 3.9             # two lizards long: always seen this near
+const SENSE_OVER := 0.9              # dug in: only from right on top
+const SENSE_FAR := 34.0              # a sprint shows this far off; the rest is a share of it
+const HEAT_STILL := 0.03
+const HEAT_WALK := 0.26
+const HEAT_RUN := 0.60
+const HEAT_FADES := 0.9              # a second
+const FLARE_SAND := [0.75, 2.4]      # how bright, and how long: sand thrown up
+const FLARE_BONES := [1.0, 4.5]      # a stack of bones coming down
+const STACK_BACK_AFTER := 25.0
+# Holes
+const HOLE_REACH := 1.5
+const HOLE_TRAVEL := 2.0             # the way out hisses for all of it
+const HOLE_CHOOSE := 5.0             # then it goes where it is pointing
+const HOLE_FELT := 11.0              # lizards this near feel something coming up
+const LID_SECONDS := 2.0
+const LID_BREAKS := 5.0
+const LID_BACK_AFTER := 12.0
+# The last minute: [seconds before sunrise, how far from the middle still holds]
+const CAVE_RINGS := [[60.0, 27.0], [40.0, 20.0], [20.0, 13.0]]
+const CAVE_WARNS := 6.0
+# Bots
+const BOT_FREEZES := 0.55
+const BOT_RESCUES := 0.55
+const BOT_BLOCKS := 0.35
+const BOT_BETRAYS := 0.20
+const BOT_SIDESTEPS := 0.55          # how often a good one jumps clear of a strike
+const BOT_BORED := 5.0               # a snake that has seen nothing this long looks for a hole
 
 # --- Weather -----------------------------------------------------------------
 # heard: how far off you are noticed. hawks: attacks at once. snakes: how far they see. tires: what

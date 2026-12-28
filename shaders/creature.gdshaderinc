@@ -24,6 +24,7 @@ uniform float contrast = 1.0;
 uniform float rough = 0.6;
 uniform float bump = 1.0;
 uniform float glow = 0.0;
+global uniform float sense;      // looked at by a snake: scorch_ is then how plainly this one shows
 uniform float belly = 0.0;
 global uniform float sim_time;
 global uniform float gore;       // 0 low, 1 full
@@ -151,6 +152,7 @@ void fragment() {
 	N = normalize(N + (T * m.x - B * m.y) * inv);
 	a *= mix(1.0, 0.62 + 0.62 * cav, sculpt) * mix(1.0, 0.66 + 0.5 * sc.z, close);
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
+	if (sense > 0.0) a *= 1.0 - 0.80 * sense; else
 	if (scorch_ > 0.01) { float ch = smoothstep(1.0 - scorch_ * 1.15, 1.25 - scorch_ * 0.9, 0.55 * cav + 0.45 * sc.z); a = mix(a, vec3(0.018, 0.016, 0.017) + 0.10 * ch * (1.0 - sc.z), scorch_ * 0.90); a = mix(a, vec3(0.42, 0.40, 0.39), scorch_ * 0.30 * smoothstep(0.62, 0.95, sc.x) * smoothstep(0.04, 0.10, up_)); }
 	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, mix(vec3(0.05, 0.04, 0.035), vec3(0.16, 0.012, 0.010), gore), wound * 0.85);   // shut off from the sky, and where the claws went in
 	if (lost > 0.5 && !FRONT_FACING) a = mix(vec3(0.10, 0.075, 0.065), vec3(0.24, 0.02, 0.018), gore);      // the stump
@@ -164,6 +166,7 @@ void fragment() {
 	ROUGHNESS = mix(mix(rough, clamp(rough + 0.22 - 0.34 * cav * mix(1.0, sc.z, close), 0.3, 1.0), sculpt), 0.05, eye);
 	SPECULAR = 0.45; AO = mix(1.0, smoothstep(0.05, 0.6, cav), sculpt); AO_LIGHT_AFFECT = 0.35;
 	vec3 em = a * (glow + 0.22 * paint) * (1.0 - eye);
+	if (sense > 0.0) { float st = 0.62 + 0.38 * smoothstep(0.2, 0.8, sin(along_ * 46.0 - sim_time * (4.0 + 14.0 * scorch_)) * 0.5 + 0.5); em += vec3(1.0, 0.95, 0.80) * scorch_ * scorch_ * st * (0.55 + 0.9 * l) * 1.25; }      // seen by how it moves
 #ifdef HERO
 	vec3 hv = normalize(VIEW + (VIEW_MATRIX * vec4(0.409, 0.358, -0.839, 0.0)).xyz + vec3(0.0, 0.5, 0.0));
 	em += vec3(1.0, 0.95, 0.85) * eye * pow(max(dot(normalize(NORMAL), hv), 0.0), 60.0) * 1.4;

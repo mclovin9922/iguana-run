@@ -19,6 +19,7 @@ static func open() -> void:
 	if c.load(PATH) == OK:
 		caught = c.get_value("run", "caught", false); gore = c.get_value("set", "blood", true); hawk = c.get_value("set", "hawk", false); map = c.get_value("set", "map", "beach"); role = c.get_value("set", "role", 0); run_ = c.get_value("run", "in_a_row", 0)
 		tops = c.get_value("run", "tops", {"beach": c.get_value("run", "best", 0.0), "beach/hawk": float(c.get_value("hawk", "most", 0))})      # the second half: records from before there were maps
+		if tops.get("bones", 0.0) > 109.0: tops.erase("bones")      # from when the boneyard was scored in seconds
 	apply()
 
 static func apply() -> void: RenderingServer.global_shader_parameter_set("gore", 1.0 if gore else 0.0)

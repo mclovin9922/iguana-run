@@ -54,13 +54,14 @@ func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 func event(e: Dictionary, mine: bool, d: float) -> void:
 	var p: Vector3 = e.pos; var s := main.sim as HillSim
 	match e.t:
-		"butt": main.snd.at("whoosh", p, 2 if mine else -6, 1.25); main.fx.burst(p, 4, 2.2, dust(p)); if mine: main.thump(35)
+		"butt":
+			main.snd.say("effort", main.sim.runners[e.who], e.who, -1.0 if mine else -5.0); main.snd.at("whoosh", p, 2 if mine else -6, 1.25); main.fx.burst(p, 4, 2.2, dust(p)); if mine: main.thump(35)
 		"butted":
 			main.snd.at("butt", p, 6 if d < 30 else -4); main.fx.burst(p, 8, 3.0, dust(p)); main.jolt[e.who] = 1.0
 			if mine or main.me and e.x == main.me.id: main.shake = maxf(main.shake, .9 if mine else .5); main.thump(160 if mine else 70)
 			elif d < 10: main.shake = maxf(main.shake, .2)
 		"moves": main.snd.at("beam", main._to(p, 6.0), 4); main.thump(60)
-		"king": if mine: main.snd.at("prize", main._to(p), 0, .8); main.thump(50)
+		"king": if mine: main._own("yes", 2.0, .7); main.snd.at("prize", main._to(p), 0, .8); main.thump(50)
 		"contest": if main.me and s.on_hill(main.me.pos): main.snd.at("hiss", main._to(p), -4); main.thump(40)
 		"point": if mine: main.snd.at("prize", p, -13, .9 + minf(e.x, 45) * .014)
 		"back": main.fx.burst(p, 8, 2.4, dust(p))

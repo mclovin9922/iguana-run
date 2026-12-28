@@ -261,7 +261,25 @@ func _chatter(dt: float) -> void:
 	var r: MatchSim.Runner = near.pick_random()
 	var fear := false
 	for q in sim.preds: fear = fear or q.target == r and q.st in [2, 3]
-	if fear: snd.say("panic", r, r.id, 1.0)
+	if fear: snd.say("doom" if randf() < .3 else "panic", r, r.id, 1.0)
+	elif randf() < .5: snd.say(["go", "warn", "shock"].pick_random() if d_near() else "go", r, r.id, -2.0)
+
+func d_near() -> bool: return sim.preds.any(func(q): return q.pos.distance_squared_to(cam_pos) < 400.0)
+
+## Whoever is close to it says something, unless somebody has just spoken.
+func _word(kind: String, p: Vector3, db: float, quiet: float) -> void:
+	if talk > 1.5 or g == G.MENU or g == G.DIG or replay.on: return
+	var who: MatchSim.Runner = null; var bd := 260.0
+	for r in sim.runners:
+		if r == me or not r.st in [MatchSim.S.RUN, MatchSim.S.SWIM] or r.hidden(): continue
+		var d := r.pos.distance_squared_to(cam_pos) + r.pos.distance_squared_to(p) * .2; if d < bd: bd = d; who = r
+	if who: talk = quiet; snd.say(kind, who, who.id, db)
+## The same, after it has had time to sink in.
+func _later(t: float, kind: String, p: Vector3) -> void:
+	var was := sim; get_tree().create_timer(t).timeout.connect(func(): if sim == was: _word(kind, p, 2.0, 3.5))
+## Your own voice, some of the time.
+func _own(kind: String, db: float, chance: float) -> void:
+	if g == G.PLAY and me and not replay.on and randf() < chance: snd.say(kind, me, 0, db); talk = maxf(talk, 1.6)
 
 ## Trades render resolution for frame rate, so older phones stay smooth.
 var _q := 1.0
@@ -290,7 +308,9 @@ func _events() -> void:
 		match e.t:
 			"dig":
 				if mine: hud.kick(); snd.at("scratch", cam_pos, 2); thump(12)
-			"pop": fx.burst(p + Vector3(0, .3, 0), 16, 3.2); snd.at("pop", p, 4 if mine else -6); if mine: shake = .8; thump(60)
+			"pop":
+				if mine: _later(1.2, "go", p)
+				fx.burst(p + Vector3(0, .3, 0), 16, 3.2); snd.at("pop", p, 4 if mine else -6); if mine: shake = .8; thump(60)
 			"splash": fx.splash(p, 9, 2.6); snd.at("splash", p, 0 if mine else -9)
 			"hiss": snd.at("hiss", p, 3 if mine else -8)
 			"windup":
@@ -305,7 +325,9 @@ func _events() -> void:
 					shock = 5.0; snd.deaf = 4.2; snd.gone = 6.5; snd.say("caught", sim.herd.pal, 2, 6.0); phys.debris(p, 34, 1.3, Color(1, .9, .75))
 					var mourn := me; get_tree().create_timer(1.7).timeout.connect(func(): if me == mourn and g == G.PLAY: snd.say("grief", me, 1, 9.0))
 			"screech": snd.at("screech", p if not mine else _to(p), 3 if mine else -10)
-			"leap": if d < 25: fx.burst(p, 3, 1.2, Fx.SAND if p.y > .6 else Fx.FOAM); snd.at("whoosh", p, -4 if mine else -16)
+			"leap":
+				if mine and randf() < .4: snd.say("effort", me, 0, -3.0)
+				if d < 25: fx.burst(p, 3, 1.2, Fx.SAND if p.y > .6 else Fx.FOAM); snd.at("whoosh", p, -4 if mine else -16)
 			"swoop":
 				fx.burst(p, 10, 2.4, world.dust(p)); fx.feathers(p); snd.at("thud", p, -2)
 				if d < 6: shake = maxf(shake, .5)
@@ -315,6 +337,7 @@ func _events() -> void:
 			"grab":
 				snd.at("crunch", p, 4 if mine else -6); fx.burst(p + Vector3(0, .2, 0), 8, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
 				var by: MatchSim.Pred = sim.runners[e.who].held_by; var hawk: bool = e.x == MatchSim.K.HAWK
+				if not mine and d < 20 and shock <= 0: _later(1.0, "shock", p)
 				if hawk and bird: thump(150); shake = maxf(shake, .7)
 				if hawk and d < 45 and talk < 1.5: snd.say("taken", by if by else sim.runners[e.who], e.who, 4.0); talk = 3.5
 				elif mine or d < 16 and talk < 1.5: snd.say("caught", sim.runners[e.who], e.who, 3.0); talk = 3.0
@@ -335,10 +358,13 @@ func _events() -> void:
 				snd.at("boom", p, 5 if ice else 9 if big else 1, 1.35 if ice else .9 if big else 1.25)
 				var near := clampf(1.0 - d / (34.0 if big else 15.0), 0, 1); shake = maxf(shake, near * (1.7 if big else .9))
 				if near > (.72 if big else .8): snd.deaf = .9 if big else .35; thump(260 if big else 90)
-			"thrown": flail[e.who] = true; if mine: shake = maxf(shake, 1.1); snd.at("thud", p, 6); snd.say("hurt", me, 0, 5.0)
+			"thrown":
+				flail[e.who] = true; if mine: shake = maxf(shake, 1.1); snd.at("thud", p, 6)
+				if d < 22: snd.say("hurt", sim.runners[e.who], e.who, 5.0 if mine else 1.0)
 			"shell":
 				if g == G.PLAY and me and p.distance_to(me.pos) < 9.0: thump(60)
 				snd.at("whistle", p + Vector3(0, 6, 0), 5, randf_range(.94, 1.06))
+				if d < 32: _word("warn", p, 2.0, 3.0)
 			"falling":
 				if g == G.PLAY and me and p.distance_to(me.pos) < 6.0: thump(50)
 				if e.x == MatchSim.K.BOLT: snd.at("beam", p, 5, 1.6)
@@ -361,13 +387,14 @@ func _events() -> void:
 				if mine: snd.at("menace", _to(p), 6, 1.3); thump(150)
 			"escape":
 				if bird and e.x == MatchSim.K.HAWK: buzz(MatchSim.K.HAWK)
-				fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5
+				fx.burst(p, 12, 3.0, Fx.SAND if p.y > .4 else Fx.FOAM); snd.at("whoosh", p, 3 if mine else -8); if mine: shake = .5; _own("yes" if randf() < .6 else "shock", 1.0, .7)
+				elif d < 14: _word("yes", p, 1.0, 3.0)
 			"bite": snd.at("crunch", p, 5 if mine else -4); fx.splash(p, 14, 3.6); fx.blood(p, 7, 1.6); if d < 9: shake = maxf(shake, .7)
 			"bark":
 				snd.at("bark", p, 4 if mine else -8); snd.at("splash", p, 5 if mine else -6); fx.splash(p, 26 if d < 30 else 10, 5.0)
 				if mine: thump(170); shake = maxf(shake, .4)
 			"surge": if mine: shake = .8; snd.at("splash", p, 5); fx.splash(p, 16, 3.4)
-			"near": if mine: snd.at("whoosh", p, 5, .7); fx.burst(p, 6, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
+			"near": if mine: _own("shock", 5.0, .35); snd.at("whoosh", p, 5, .7); fx.burst(p, 6, 2.0, Fx.SAND if p.y > .4 else Fx.FOAM)
 			"balk": pass
 			"lost": if mine: snd.at("hiss", p, -5, .7)
 			"digin": snd.at("scratch", p, 3 if mine else -8, .85); fx.burst(p, 8, 1.8); if mine: thump(35)
@@ -377,7 +404,7 @@ func _events() -> void:
 			"burst":
 				snd.at("pop", p, 3 if mine else -7); fx.burst(p + Vector3(0, .2, 0), 18, 3.4); phys.debris(p, 5, .35, Color(1, .88, .7))
 				if d < 12: world.tracks.stamp("body", p, 1.2, 1.6, sim.runners[e.who].yaw)
-				if mine: shake = maxf(shake, .6); thump(55)
+				if mine: shake = maxf(shake, .6); thump(55); snd.say("gasp", me, 0, -4.0)
 			"scrape":
 				if d < 14: snd.at("scratch", p, 4 if mine else -10, 1.7); fx.burst(p, 3, 1.0, Color(.36, .33, .30)); if mine: thump(15)
 			"buried_hit": if mine: shake = maxf(shake, .5 + e.x * .008); snd.at("thud", cam_pos, 5, .5); thump(140)
@@ -396,12 +423,12 @@ func _events() -> void:
 				if d < 30: tails.append([p + Vector3(0, .2, 0), Vector3(randf_range(-2, 2), 3.4, randf_range(-1, 2)), sim.runners[e.who].yaw, 0.0, fmod(e.who * .381, .98)])
 				if mine: shake = 1.0; thump(260); snd.say("hurt", me, 0, 5.0)
 			"leg": snd.at("snap", p, 7 if mine else -6, .7); if mine: shake = 1.2; thump(320); snd.say("hurt", me, 0, 6.0)
-			"lunge": if d < 25: snd.at("scratch", p, 4 if mine else -8, 1.3); fx.burst(p, 7, 2.2); if mine: thump(80)
+			"lunge": if d < 25: snd.say("effort", sim.runners[e.who], e.who, -2.0 if mine else -6.0); snd.at("scratch", p, 4 if mine else -8, 1.3); fx.burst(p, 7, 2.2); if mine: thump(80)
 			"roll":
 				snd.at("scratch", p, 3 if d < 5 else -9, .8); fx.burst(p, 14, 2.6); world.tracks.stamp("body", p, 1.3, 1.5, sim.runners[e.who].yaw)
 				if mine or me and e.x == me.id: shake = maxf(shake, .8); thump(110)
-			"roll_ok": snd.at("whoosh", p, 5 if mine else -8, .8); if mine: thump(60)
-			"roll_miss": snd.at("thud", p, 2 if mine else -14, .7); if mine: thump(40)
+			"roll_ok": snd.at("whoosh", p, 5 if mine else -8, .8); if mine: thump(60); _own("smirk", 1.0, .8)
+			"roll_miss": snd.at("thud", p, 2 if mine else -14, .7); if mine: thump(40); _own("curse", 1.0, .6)
 			"grab_extra": snd.at("crunch", p, 5); fx.burst(p, 14, 2.6); shake = maxf(shake, .8); snd.say("caught" if sim.runners[e.who].pos.y < p.y - 3.0 else "taken", sim.herd.all[e.x], e.x, 4.0); thump(120)
 			"fold": snd.at("whoosh", p, 0, .8)
 			"crash":
@@ -416,10 +443,11 @@ func _events() -> void:
 				elif me and (g == G.PLAY or g == G.DEAD): _over()
 			"finish":
 				if mine:
-					g = G.WON; since = 0; far = sim.goal.score(sim, me); _ended(); snd.at("win", cam_pos, 2); thump(300); hud.ended()
+					g = G.WON; since = 0; far = sim.goal.score(sim, me); _ended(); snd.at("win", cam_pos, 2); snd.say("yes", me, 0, 4.0); thump(300); hud.ended()
 			"death":
 				if e.x in KILLS and (d < 34 or mine): snd.at("kill_" + KILLS[e.x], p if not mine else _to(p, 3.0), 9 if mine else 1)
 				if d < 40: fx.blood(p + Vector3(0, .2, 0), 5, 1.4)
+				if not mine and e.x in [MatchSim.K.SHELL, MatchSim.K.ARROW, MatchSim.K.BOULDER, MatchSim.K.HAIL, MatchSim.K.BOLT, MatchSim.K.EMBER] and d < 24: _later(.9, "grief" if randf() < .4 else "shock", p)
 				if mine and sim.mortal: g = G.DEAD; since = 0; far = maxf(far, sim.goal.score(sim, me)); _ended(); thump(350); snd.at("lose", cam_pos, 0); hud.ended()
 			"back": phys.gone.erase(tag(sim.runners[e.who])); phys.rags.erase(tag(sim.runners[e.who])); if mine: rig.steer = me.yaw; cam_pos = me.pos + Vector3(0, 2, 0)
 		world.event(e, mine, d)

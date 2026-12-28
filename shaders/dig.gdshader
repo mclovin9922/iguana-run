@@ -5,6 +5,7 @@ uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform float open = 0.0;
 uniform float kick = 0.0;
 uniform float aspect = 2.0;
+uniform vec3 soil = vec3(1.0);     // this ground, against the beach's sand
 uniform float slit = 0.0;   // 0 off; 1 lying under the sand, looking out through a gap
 void fragment() {
 	vec2 q = (UV - vec2(0.5, 0.40)) * vec2(aspect, 1.0);
@@ -27,7 +28,7 @@ void fragment() {
 	float edge = 0.012;
 	if (slit > 0.0) {      // loose grains against your eyes: out of focus, lit from the gap, dark further in
 		vec3 g = mix(texture(dirt, q * 0.55, 2.5).rgb, texture(dirt, q * 1.3, 1.0).rgb, 0.45);
-		col = g * vec3(0.98, 0.84, 0.66) * (0.16 + 0.62 * exp(-max(d, 0.0) * 5.0)) * mix(0.8, 1.15, texture(noise, q * 0.9, 3.0).b); edge = 0.045;
+		col = g * vec3(0.98, 0.84, 0.66) * soil * (0.16 + 0.62 * exp(-max(d, 0.0) * 5.0)) * mix(0.8, 1.15, texture(noise, q * 0.9, 3.0).b); edge = 0.045;
 	}
 	COLOR = vec4(col, smoothstep(-edge, edge, d));
 }

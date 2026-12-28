@@ -93,7 +93,7 @@ static func _turn(P: Array, n := 14, bend := 0.0, rough := 0.0) -> Mesh:
 	for q in P:
 		var o := []; for k in n: var a := k * TAU / n; var r: float = q[0] * (1.0 + R.randf_range(-rough, rough)); o.append(Vector3(cos(a) * r + bend * sin(q[1] * 5.0), sin(a) * r, q[1]))
 		o.append(o[0]); ring.append(o)
-	for i in P.size() - 1: for k in n: for v in [[i, k], [i, k + 1], [i + 1, k], [i + 1, k], [i, k + 1], [i + 1, k + 1]]: st.set_color(P[v[0]][2]); st.set_uv(Vector2(v[1] / float(n), P[v[0]][1] * 1.4)); st.add_vertex(ring[v[0]][v[1]])
+	for i in P.size() - 1: for k in n: for v in [[i, k], [i + 1, k], [i, k + 1], [i, k + 1], [i + 1, k], [i + 1, k + 1]]: st.set_color(P[v[0]][2]); st.set_uv(Vector2(v[1] / float(n), P[v[0]][1] * 1.4)); st.add_vertex(ring[v[0]][v[1]])
 	st.index(); st.generate_normals(); return st.commit()
 static func _round(r: float, col: Callable, n := 18, rows := 11, tall := 1.0) -> Mesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -104,7 +104,7 @@ static func _round(r: float, col: Callable, n := 18, rows := 11, tall := 1.0) ->
 static func _mesh(n: String) -> Mesh:
 	var W := Color.WHITE
 	match n:
-		"stick": var c := Color(.62, .54, .45); return _turn([[.012, -.52, c], [.045, -.46, c], [.058, -.2, c], [.05, .1, c * .9], [.042, .36, c], [.01, .50, c * .8]], 9, .05, .16)
+		"stick": var c := Color(.62, .54, .45); return _turn([[.012, -.52, c], [.045, -.46, c], [.058, -.2, c], [.05, .1, c * .9], [.042, .36, c], [.01, .50, c * .8]], 11, .03, .07)
 		"nut": return _round(.15, func(_a, _b): return Color(.62, .42, .26), 16, 11, 1.12)
 		"shell": var a := Color(.95, .80, .68); var b := Color(.80, .52, .42); return _turn([[.004, -.10, b], [.022, -.07, a], [.030, -.055, b], [.045, -.02, a], [.055, -.01, b], [.072, .03, a], [.066, .07, b], [.03, .10, a], [.004, .11, b]], 12, .03, .05)
 		"bottle": var g := Color(.10, .34, .20); var l := Color(.90, .86, .74); return _turn([[.004, -.21, g], [.07, -.21, g], [.075, -.18, g], [.076, -.10, l], [.076, .02, l], [.075, .05, g], [.03, .13, g], [.026, .21, g], [.031, .215, W * .8], [.031, .235, W * .8], [.002, .236, W * .8]], 16)

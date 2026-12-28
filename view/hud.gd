@@ -205,6 +205,7 @@ func _process(dt: float) -> void:
 	gap = lerpf(gap, me.bury if me and main.g == main.G.PLAY and me.st == MatchSim.S.RUN else 0.0, 1.0 - exp(-dt * 16.0))
 	dig.visible = digging or gap > .02
 	var m: ShaderMaterial = dig.material; m.set_shader_parameter("slit", 0.0 if digging else gap)
+	if gap > .02 and main.me: var c: Color = main.world.dust(main.me.pos); var f := Fx.SAND; m.set_shader_parameter("soil", Vector3(c.r / f.r, c.g / f.g, c.b / f.b))
 	if not digging and dig.visible: m.set_shader_parameter("open", .55); m.set_shader_parameter("kick", kicks); m.set_shader_parameter("aspect", size().x / size().y)
 	if digging:
 		var o: float = me.dig if main.g == main.G.DIG else 1.0 + main.since * 3.0
@@ -260,7 +261,7 @@ func _credits(c: Control, s: Vector2, r: Rect2) -> void:
 	txt(c, big, "CREDITS", Vector2(x, y), 46, INK, 0); y += 34
 	for l in ["Iguana rebuilt from the scan “Spiny-tailed Iguana” by RISDNaturelab, and bow hunter from “Cult Member” by DivyeSh.PanchAl. Both from sketchfab.com under CC BY 4.0 (creativecommons.org/licenses/by/4.0), and both modified.",
 			"Resort: “Somali Cat Animated” by DreamNoms, “Man Woman Walk” by iko.gazette, “Parasol” by kceefer2006, “Sun lounger 3D” by rodestrela. Boneyard: “Horse Skeleton” by diegoluga, “Skeleton - North Atlantic Right Whale” by technoscience3d, “Old Tomb Stone” by myvirtualworld. From sketchfab.com under CC BY 4.0, all modified.",
-			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Screams from Freesound (CC0). Music made with ACE-Step 1.5.",
+			"Shark and moray scans by ffishAsia and floraZia (CC0). Sky, sand, rocks and driftwood by Poly Haven (CC0). Voices are real people on Freesound (CC0). Music made with ACE-Step 1.5.",
 			"Font: Saira Condensed, SIL Open Font License 1.1.", "Made with Godot Engine. " + Engine.get_license_text().replace("\n\n", " ¶ ").replace("\n", " ").replace(" ¶ ", "  ")]:
 		var z := 13 if l.begins_with("Made") else 20
 		c.draw_multiline_string(med, Vector2(x, y + z), l, HORIZONTAL_ALIGNMENT_LEFT, w, z, -1, Color(INK, .9)); y += med.get_multiline_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, w, z).y + 14

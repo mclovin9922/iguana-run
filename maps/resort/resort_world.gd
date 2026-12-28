@@ -209,7 +209,7 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 		"stare": if mine: main.snd.at("yowl", main._to(p), 4, .75); main.thump(120)
 		"pounce": main.snd.at("yowl", p, 3)
 		"soaked": main.snd.at("splash", p, 1 if mine else -8, 1.3); main.fx.splash(p, 12, 3.0); if mine: main.shake = .5; main.thump(90)
-		"pickup": main.snd.at("snap", p, 0 if mine else -12, 1.5); if mine: main.thump(40)
+		"pickup": main.snd.at("snap", p, 0 if mine else -12, 1.5); if mine: main.thump(40); main._own("yes" if randf() < .5 else "smirk", 0.0, .5)
 		"spill": main.snd.at("thud", p, 1 if mine else -10, 1.4)
 		"bank":
 			main.snd.at("prize", p, 4 if mine else -12, 1.0 + e.x * .05); main.fx.burst(p, 10 + e.x * 3, 2.8, Color(1.0, .78, .30))

@@ -32,7 +32,7 @@ const FX := ["screech", "hiss", "thud", "splash", "crunch", "bark", "pop", "scra
 	"yowl", "butt", "prize", "toll", "turn", "beam"]
 const HUNTS := ["snake", "hawk", "shark", "eel", "sealion", "", "", "boulder", "", "", "cat", "", "cart", "risen"]      # by MatchSim.K
 # Real people, recorded screaming (see README)
-const LINES := {taken = 6, caught = 7, grief = 4, panic = 4, hurt = 4}
+const LINES := {taken = 9, caught = 10, grief = 7, panic = 4, hurt = 9, warn = 6, go = 4, shock = 13, doom = 3, effort = 7, yes = 9, gasp = 3, smirk = 4, curse = 3}
 
 func _ready() -> void:
 	var web := OS.has_feature("web")
@@ -115,9 +115,9 @@ func say(kind: String, who: Object, id: int, db := 0.0) -> void:
 	if i < 0:
 		if not kind in ["taken", "grief"]: return
 		i = 0
-	var n: int = randi() % int(lines[kind].size())
-	if n == last.get(kind, -1): n = (n + 1) % lines[kind].size()
-	last[kind] = n
+	var bag: Array = last.get(kind, [])          # every line gets its turn before one comes round again
+	if bag.is_empty(): bag = range(lines[kind].size()); bag.shuffle(); last[kind] = bag
+	var n: int = bag.pop_back()
 	var p := voices[i]; riding[i] = who; pitch0[i] = .95 + fmod(id * .137, .13)
 	p.stream = lines[kind][n]; p.position = who.pos; p.volume_db = db + 3.0; p.pitch_scale = pitch0[i]; p.play()
 

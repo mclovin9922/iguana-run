@@ -135,7 +135,7 @@ func _reflex(r: MatchSim.Runner) -> bool:
 func _good(r: MatchSim.Runner, f: ResortSim.Food) -> bool: return f != null and f.out and f.by < 0 and f.den < 0 and (f.hold.is_empty() or f.hold.any(func(id): return s.team(s.runners[id]) == s.team(r)))
 func _work(r: MatchSim.Runner) -> void:
 	var p := s.mates(r)[0]; var pf := s.hauling(p); var j: Job = jobs.get(r.id); var mine := s._den(r); var pj: Job = jobs.get(p.id)
-	if pf and (j == null or j.food != pf): j = _job(r, pj.kind if pj and pj.kind == "block" else "haul", pf, pj.den if pj else -1)          # a hand is wanted
+	if pf and _good(r, pf) and (j == null or j.food != pf): j = _job(r, pj.kind if pj and pj.kind == "block" else "haul", pf, pj.den if pj else -1)          # a hand is wanted
 	if j and j.kind == "guard":
 		if s.time - j.t < 24.0: _guards(r, j); r.bsprint = r.stamina > .3; return
 		j = null
@@ -152,8 +152,9 @@ func _work(r: MatchSim.Runner) -> void:
 func _haul(r: MatchSim.Runner, f: ResortSim.Food) -> void:
 	r.want = Vector2.ZERO; var j: Job = jobs.get(r.id); if j == null or j.food != f: j = _job(r, "haul", f)
 	if f.hold.size() < 2:
-		var q := s.worry(r)
-		if s.time - j.t > 18.0 or q and q.target == r and q.pos.distance_to(r.pos) < 9.0: r.input.roll = true; r.seen["alone"] = s.time; _job(r)
+		var q := s.worry(r); var p := s.mates(r)[0]; if r.seen.get("held", [null])[0] != f or s.time - r.seen.held[2] > 1.0: r.seen["held"] = [f, s.time, s.time]
+		r.seen.held[2] = s.time; var off := p.st != MatchSim.S.RUN or p.bot and s.carrying(p) or p.pos.distance_to(r.pos) > 60.0
+		if s.time - r.seen.held[1] > (3.0 if off else 11.0) or q and q.target == r and q.pos.distance_to(r.pos) < 9.0: r.input.roll = true; r.seen["alone"] = s.time; _job(r)
 		return
 	if s.time - j.t > 80.0: r.input.roll = true; _job(r); return
 	var d := s._den(r); if j.kind == "block": d = s.dens[j.den]
@@ -162,19 +163,24 @@ func _haul(r: MatchSim.Runner, f: ResortSim.Food) -> void:
 	if f.below >= 0 or q.x > -4.6 and q.x < 1.0 and absf(q.y) < .6: r.want = Vector2(b.dir.x, -b.dir.z)
 	else: steer(r, f, b.at(-4.0))
 ## The way for the load, not for whoever has hold of it.
-func steer(r: MatchSim.Runner, f: ResortSim.Food, to: Vector3) -> void: var at := r.pos; r.pos = f.pos; s.go(r, to, .2); r.pos = at
+func steer(r: MatchSim.Runner, f: ResortSim.Food, to: Vector3) -> void:
+	var at := r.pos; r.pos = f.pos; s.go(r, to, .2); r.pos = at
+	if r.want.length() < .1: r.want = Vector2(to.x - f.pos.x, f.pos.z - to.z).normalized()      # no way through on the map: lean on it
+	if s.time - r.seen.get("far", [0.0, Vector3.INF])[0] > 6.0:
+		if f.pos.distance_to(r.seen.get("far", [0.0, Vector3.INF])[1]) < 1.5: r.input.roll = true; r.seen["alone"] = s.time; _job(r)
+		r.seen["far"] = [s.time, f.pos]
 
 ## Both of us free, and somebody it would suit us to shut in: or ourselves, with the lead and no time left.
 func _to_block(r: MatchSim.Runner, p: MatchSim.Runner) -> int:
-	var t := s.team(r); var a := s.ahead(); var left := s.limit - s.time; if a < 0 or not p.bot or p.st != MatchSim.S.RUN or s.carrying(p) or p.below >= 0 or s.time - blocked.get(t, -30.0) < Tune.BOT_BLOCKS_EVERY: return -1
+	var t := s.team(r); var a := s.ahead(); var left := s.limit - s.time; if a < 0 or not p.bot or p.st != MatchSim.S.RUN or s.carrying(p) or s.time - blocked.get(t, -30.0) < Tune.BOT_BLOCKS_EVERY: return -1
 	var d := s.dens[s.places[a]]; if not s.may_block(d) or left < 12.0: return -1
-	return d.id if a == t and left < 45.0 or a != t and s.stash(a) > Tune.BOT_BLOCKS_AT * Tune.RESORT_STASH_FULL else -1
+	return d.id if a == t and left < 45.0 or a != t and s.stash(a) > Tune.BOT_BLOCKS_AT * Tune.RESORT_STASH_FULL and s.stash(t) > s.stash(a) * .5 else -1
 func _choose(r: MatchSim.Runner) -> Job:
 	var way: String = style.get(s.team(r), ""); var held := s.stash(s.team(r)); var mate := s.mates(r)[0]
 	if way == "":
 		var d := _to_block(r, mate)
 		if d >= 0:
-			var c: ResortSim.Food = null; for f in s.foods: if f.kind == 4 and f.left > 2 and _good(r, f) and (c == null or f.pos.distance_to(r.pos) < c.pos.distance_to(r.pos)): c = f
+			var c: ResortSim.Food = null; for f in s.foods: if f.kind == 4 and f.left > 2 and _good(r, f) and not jobs.values().any(func(q): return q.food == f and q.kind == "block" and s.time - q.t < 40.0) and (c == null or f.pos.distance_to(r.pos) < c.pos.distance_to(r.pos)): c = f
 			if c and c.pos.distance_to(r.pos) < 95.0 and c.pos.distance_to(mate.pos) < 95.0: blocked[s.team(r)] = s.time; _job(mate, "block", c, d); return _job(r, "block", c, d)
 		if s.ahead() == s.team(r) and s.limit - s.time < 50.0 and r.id % 2 == 0 and s._den(r).lid == null and s.home(r).distance_to(r.pos) < 40.0: var j := _job(r, "guard"); j.den = 0; return j
 	var b: ResortSim.Food = null; var bs := -1.0; var bk := "fetch"; var rush := s.limit - s.time < 26.0; var p := s.mates(r)[0]
@@ -186,6 +192,7 @@ func _choose(r: MatchSim.Runner) -> Job:
 			away = maxf(away, p.pos.distance_to(f.pos)); worth *= .5; kind = "haul"
 		elif f.kind >= 4: worth = Tune.FEAST_SLICE if f.kind == 5 else float(Tune.RESORT_FOOD[2][1]); slow = Tune.RESORT_FOOD[2][2]; away += 6.0
 		if f.kind == 5: worth *= 2.0; away -= 6.0
+		if f.kind == 3 and s.time - r.seen.get("alone", -99.0) < 20.0: continue
 		var trip: float = (away + 1.0) / 7.5 + f.pos.distance_to(s.home(r)) / (7.5 * slow)
 		if rush and trip > s.limit - s.time: continue
 		var v: float = worth / (trip + 4.0) * (.6 + .8 * fmod(r.id * .37 + f.id * .61, 1.0)); if v > bs: bs = v; b = f; bk = kind

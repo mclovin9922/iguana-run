@@ -418,7 +418,8 @@ func _crawl(r: Runner) -> void:
 		if team(o) == team(r) and tight or jaws.get(o.id, -1) == r.id: continue
 		var l := gap.length(); if l > Tune.BODY: continue
 		if tight:
-			q.x = p.x + Tune.BODY * (1.0 if gap.x >= 0 else -1.0)
+			var s := 1.0 if gap.x >= 0 else -1.0; q.x = p.x + Tune.BODY * s; var back := Vector3(o.input.move.x, 0, -o.input.move.y).dot(b.dir) * s
+			if v.x * s < -.3 and back < .3 and not clamps.has(o.id): p.x -= s * Tune.TUNNEL_SHOVES * DT; o.pos = b.at(maxf(p.x, 2.1) if d.lid else p.x, p.y); if p.x < 0.0: o.below = -1      # whoever is not shoving loses ground
 			if o.bump <= 0: r.bump = .5; o.bump = .5; ev("bump", (r.pos + o.pos) * .5, r.id, o.id)
 		else: q += gap / (l + .01) * (Tune.BODY - l) * .6
 	if q.x > Burrow.LENGTH: q.x = minf(q.x, Burrow.PILE - .1)      # up to the stash, not through it

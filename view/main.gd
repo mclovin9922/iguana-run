@@ -436,7 +436,7 @@ func _events() -> void:
 			"rumble": if mine: shake = maxf(shake, 1.0); thump(240); snd.at("crack", p, 7, .7); snd.at("thud", cam_pos, 4, .5)
 			"tail":
 				snd.at("snap", p, 6 if mine else -4); snd.at("crunch", p, 5 if mine else -5, 1.3); fx.blood(p, 7, 1.8)
-				if d < 30: tails.append([p + Vector3(0, .2, 0), Vector3(randf_range(-2, 2), 3.4, randf_range(-1, 2)), sim.runners[e.who].yaw, 0.0, fmod(e.who * .381, .98)])
+				if d < 30: tails.append([p + Vector3(0, .2, 0), Vector3(randf_range(-2, 2), 3.4, randf_range(-1, 2)), sim.runners[e.who].yaw, 0.0, _coat(e.who)])
 				if mine: shake = 1.0; thump(260); snd.say("hurt", me, 0, 5.0)
 			"leg": snd.at("snap", p, 7 if mine else -6, .7); if mine: shake = 1.2; thump(320); snd.say("hurt", me, 0, 6.0)
 			"lunge": if d < 25: snd.say("effort", sim.runners[e.who], e.who, -2.0 if mine else -6.0); snd.at("scratch", p, 4 if mine else -8, 1.3); fx.burst(p, 7, 2.2); if mine: thump(80)
@@ -637,18 +637,18 @@ func _draw_all(al: float, dt: float) -> void:
 			if r.hidden(): continue                    # the mound marks the spot
 			var N := course.normal(P.x, P.z); var size := LEN * (.92 + fmod(i * .381, .98) * .18); if d < 22.0: P.y = world.relief.stand(P, yaw, size)[0]
 			if d < 30 and randf() < dt * 34.0: fx.kick(P + fx.rnd(.4) * Vector3(1, 0, 1), fx.rnd(1.4))
-			iguanas.put(Transform3D(along(yaw + sin(gt * 21.0 + i) * .16, N, size), P - N * (.36 * r.bury)), Color(fposmod(gt * 3.2, 1.0) * 24.0, .11, gt * 24.0, fmod(i * .381, .98)), d, 1.0 + _hurt(r)); continue
+			iguanas.put(Transform3D(along(yaw + sin(gt * 21.0 + i) * .16, N, size), P - N * (.36 * r.bury)), Color(fposmod(gt * 3.2, 1.0) * 24.0, .11, gt * 24.0, _coat(i)), d, 1.0 + _hurt(r)); continue
 		if r.st == MatchSim.S.HELD:
 			if r.struggle > grip_was.get(i, 0.0) + .03: jolt[i] = 1.0
 			grip_was[i] = r.struggle; jolt[i] = maxf(0.0, jolt.get(i, 0.0) - dt * 6.0)
 		if r.st == MatchSim.S.DEAD:
-			if r.held_by and _held(r, al, fmod(i * .381, .98), _size(i), d): continue
+			if r.held_by and _held(r, al, _coat(i), _size(i), d): continue
 			if r.held_by and r.killer != MatchSim.K.SNAKE or sunk(P): continue      # carried off, or gone under
 			var thrown := r.killer in [MatchSim.K.ARROW, MatchSim.K.BOULDER, MatchSim.K.SHELL, MatchSim.K.CART, MatchSim.K.HAIL, MatchSim.K.BOLT, MatchSim.K.EMBER]; var fling := Vector3.ZERO
 			if thrown and not phys.rags.has(i) and not phys.gone.has(i):      # away from whatever hit it, and up
 				var from := sim.culprit(r.killer, r); fling = P - from if from != Vector3.INF else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)); fling.y = 0
 				fling = fling.normalized().rotated(Vector3.UP, randf_range(-.4, .4)) * randf_range(4.0, 7.0) + Vector3(0, randf_range(6.5, 9.5), 0)
-			_limp(r, P, yaw, r.vel + fling, fmod(i * .381, .98), _hurt(r)); continue
+			_limp(r, P, yaw, r.vel + fling, _coat(i), _hurt(r)); continue
 		if r.st == MatchSim.S.SWIM:
 			stride[i] += dt * (5.0 + spd * .9)
 			fr = 5.0; wa = .13; wp = stride[i] + i
@@ -674,7 +674,7 @@ func _draw_all(al: float, dt: float) -> void:
 			else: up = Vector3(sin(yaw) * r.vel.y * .10, 1, cos(yaw) * r.vel.y * .10).normalized()
 		else:
 			fr = 25.0 + fmod(gt * 6.0 + i, 9.9); up = course.normal(P.x, P.z)
-		var v := fmod(i * .381, .98); var size := LEN * (.92 + v * .18) * r.size
+		var v := _coat(i); var size := _size(i) * r.size
 		if r.side == 1 and risen == null:      # dead, dark, and lit from inside
 			risen = _crowd("lizard", 24, {rows = 2, wave_k = 7.5, desat = .9, contrast = 1.5, tint = Vector3(.20, .62, .38), tint_b = Vector3(.55, 1.5, .85), rough = .5, bump = 1.4, belly = .3}, true, 10, 3 if world.gl else 8, 1.6); risen.begin()
 			for m in risen.mats: m.set_shader_parameter("glow", .55)
@@ -834,6 +834,8 @@ func _draw_rival(q: MatchSim.Pred, P: Vector3, yaw: float, v: float, d: float, m
 static func wing(beats: float, id: int, lazy: float) -> float:
 	return 17.0 if hash(int(beats / 2.0) * 31 + id) % 100 < lazy * 100.0 else fmod(beats, 1.0) * 16.0
 
+## How dark this one is, and in whole numbers the colours of its team.
+func _coat(id: int) -> float: return fmod(id * .381, .98) + 1.0 + sim.team(sim.runners[id])
 static func _size(id: int) -> float: return LEN * (.92 + fmod(id * .381, .98) * .18)
 
 ## How far a round thing at p must move sideways to be clear of the rocks.
@@ -903,7 +905,7 @@ func _limp(who: Object, P: Vector3, yaw: float, v: Vector3, vary: float, flags :
 	var key := tag(who)
 	if phys.gone.has(key): return            # lying with the others by now
 	if phys.rags.has(key): phys.rags[key].alive = false; phys.rags[key].mend = 0.0
-	flail.erase(key); var b := phys.rag(key, P, yaw, v, LEN * (.92 + vary * .18), vary, sim.time); var q := Phys.pose(b)
+	flail.erase(key); var b := phys.rag(key, P, yaw, v, LEN * (.92 + fmod(vary, 1.0) * .18), vary, sim.time); var q := Phys.pose(b)
 	var bd := b.p[1].distance_to(cam_pos); iguanas.put(q[0], Color(36.0 + b.frame, q[1], q[2], vary), bd, 1.0 + flags)
 	if b.still >= .7 and not replay.on: phys.lay(key, b, flags)
 	if bd < 11.0 and b.still < .5 and Engine.get_process_frames() % 4 == 0 and b.p[1].y < ground_h.call(b.p[1].x, b.p[1].z) + .3: world.tracks.stamp("body", b.p[1], .62, 1.15, atan2(b.p[2].x - b.p[0].x, b.p[2].z - b.p[0].z), .7)

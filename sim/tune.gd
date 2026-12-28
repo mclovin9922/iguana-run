@@ -310,8 +310,11 @@ const ARENA_HIDE_SECONDS := 2.6      # how long it stays in cover
 const ARENA_BIRD_RING := 14.0
 
 # --- Beach resort ----------------------------------------------------------------
-const RESORT_SEATS := 16
-const RESORT_SECONDS := 180.0
+static var RESORT_TEAMS := 4         # 2 to 8
+const RESORT_TEAM_SIZE := 2
+const RESORT_SECONDS := 300.0
+const RESORT_STASH_FULL := 45.0      # points in the stash that win it outright
+const RESORT_BACK_AFTER := 5.0       # seconds before the dead are home again
 const RESORT_HAWKS := 3
 const RESORT_HAWKS_AT_ONCE := 2
 const RESORT_FOOD := [["berry", 1, 0.94, 12], ["burger", 3, 0.80, 6], ["cake", 6, 0.62, 3]]      # what, points, speed left while carrying it, how many are out

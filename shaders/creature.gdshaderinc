@@ -1,6 +1,6 @@
 // Draws a baked, animated animal per MultiMesh instance.
 #include "res://shaders/gamma.gdshaderinc"
-// INSTANCE_CUSTOM: x frame, y body-wave size, z body-wave phase, w lift(int/10) + variation(fract)
+// INSTANCE_CUSTOM: x frame, y body-wave size, z body-wave phase, w team colours, from 1 (int) + variation(fract)
 uniform highp sampler2D vat_pos : filter_nearest, repeat_disable;
 uniform highp sampler2D vat_nrm : filter_nearest, repeat_disable;
 uniform sampler2D albedo_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,6 +33,9 @@ varying float touch;            // how hard something is pressing here
 varying float wound;
 #include "res://shaders/grip.gdshaderinc"
 varying float vary;
+varying flat float side_;       // which team, 0 for none
+varying float up_;
+const vec3 TEAM[8] = { vec3(0.95, 0.10, 0.07), vec3(0.06, 0.34, 1.0), vec3(1.0, 0.72, 0.03), vec3(0.10, 0.75, 0.16), vec3(0.62, 0.14, 0.95), vec3(1.0, 0.36, 0.02), vec3(0.04, 0.80, 0.85), vec3(1.0, 0.36, 0.66) };
 varying float eye;
 varying float obj_y;
 varying vec3 vpos;
@@ -82,9 +85,7 @@ void vertex() {
 	float w = INSTANCE_CUSTOM.y * s * sin(v.z * wave_k - INSTANCE_CUSTOM.z);
 	float dw = INSTANCE_CUSTOM.y * s * wave_k * cos(v.z * wave_k - INSTANCE_CUSTOM.z);
 	if (wave_vertical > 0.5) { v.y += w; n.z -= dw * n.y; } else { v.x += w; n.z -= dw * n.x; }
-	float lift = floor(INSTANCE_CUSTOM.w) * 0.1; vary = fract(INSTANCE_CUSTOM.w);
-	float front = clamp((-0.12 - v.z) / 0.38, 0.0, 1.0);
-	v.y += lift * front * front * 0.35;
+	side_ = grips > 0.5 ? floor(INSTANCE_CUSTOM.w) : 0.0; vary = fract(INSTANCE_CUSTOM.w); up_ = v.y;
 	touch = 0.0; wound = 0.0; along_ = v.z; lost = 0.0; float hold_ = COLOR.a;
 	if (grips > 0.5 && hold_ > 7.5) {      // injuries ride on top of the grip number, eight at a time
 		float fl = floor(hold_ / 8.0 + 0.001); hold_ -= fl * 8.0;
@@ -136,11 +137,16 @@ void fragment() {
 	a = mix(a, mix(vec3(0.10, 0.085, 0.07), vec3(0.42, 0.37, 0.29), horn), step(0.0005, horn));
 	a *= 1.0 - 0.62 * smoothstep(0.25, 1.0, touch); a = mix(a, mix(vec3(0.05, 0.04, 0.035), vec3(0.16, 0.012, 0.010), gore), wound * 0.85);   // shut off from the sky, and where the claws went in
 	if (lost > 0.5 && !FRONT_FACING) a = mix(vec3(0.10, 0.075, 0.065), vec3(0.24, 0.02, 0.018), gore);      // the stump
+	float paint = 0.0;
+	if (side_ > 0.5) {      // broad bands over the back, worn thin where the skin is rough
+		vec3 tc = TEAM[int(side_ - 0.5) % 8]; float band = smoothstep(0.10, 0.34, sin(along_ * 34.0 + 1.1 + sin(up_ * 60.0) * 0.25)) * smoothstep(0.036, 0.060, up_) * smoothstep(-0.37, -0.33, along_) * (1.0 - smoothstep(0.30, 0.42, along_));
+		paint = max(band, step(0.0005, horn) * 0.9) * (1.0 - eye) * (0.72 + 0.28 * sc.z); a = mix(a, tc * (0.35 + 0.65 * clamp(l * 2.2, 0.0, 1.0) + 0.2), paint * 0.88);
+	}
 	NORMAL = mix(N, normalize(NORMAL), eye);
 	ALBEDO = to_light(mix(a, vec3(0.01), eye));
 	ROUGHNESS = mix(mix(rough, clamp(rough + 0.22 - 0.34 * cav * mix(1.0, sc.z, close), 0.3, 1.0), sculpt), 0.05, eye);
 	SPECULAR = 0.45; AO = mix(1.0, smoothstep(0.05, 0.6, cav), sculpt); AO_LIGHT_AFFECT = 0.35;
-	vec3 em = a * glow * (1.0 - eye);
+	vec3 em = a * (glow + 0.22 * paint) * (1.0 - eye);
 #ifdef HERO
 	vec3 hv = normalize(VIEW + (VIEW_MATRIX * vec4(0.409, 0.358, -0.839, 0.0)).xyz + vec3(0.0, 0.5, 0.0));
 	em += vec3(1.0, 0.95, 0.85) * eye * pow(max(dot(normalize(NORMAL), hv), 0.0), 60.0) * 1.4;

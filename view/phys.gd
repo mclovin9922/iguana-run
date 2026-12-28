@@ -77,7 +77,7 @@ func stand(r: Rag, at_: Vector3, yaw: float, up: Vector3, dt: float) -> bool:
 
 func rag(key: Variant, at_: Vector3, yaw: float, v: Vector3, size: float, vary: float, now: float) -> Rag:
 	if rags.has(key): return rags[key]
-	var r := Rag.new(); var f := Vector3(-sin(yaw), 0, -cos(yaw)); r.size = size; r.vary = vary; r.born = now; r.frame = vary * 13.0; r.spin = randf_range(-9, 9) * clampf(v.length() / 8.0, .1, 1)
+	var r := Rag.new(); var f := Vector3(-sin(yaw), 0, -cos(yaw)); r.size = size; r.vary = vary; r.born = now; r.frame = fmod(vary, 1.0) * 13.0; r.spin = randf_range(-9, 9) * clampf(v.length() / 8.0, .1, 1)
 	var c := at_ + Vector3(0, .12, 0); r.p = PackedVector3Array([c + f * FRONT * size, c, c - f * BACK * size]); r.q = r.p.duplicate()
 	var kick := Vector3(randf_range(-1, 1), randf_range(-.3, 1), randf_range(-1, 1)) * v.length() * .35
 	for i in 3: r.q[i] = r.p[i] - (v + kick * [1.0, 0.0, -1.0][i]) * STEP

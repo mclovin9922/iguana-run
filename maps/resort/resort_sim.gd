@@ -33,7 +33,9 @@ class Cart:
 
 var resort: ResortGround:
 	get: return course as ResortGround
-var bank := {}                  # runner id: points safely home
+var bank := {}                  # team: points safely home
+var places := []                # team: which burrow is theirs
+var after := {}                 # runner id: until it is back
 var load_ := {}                 # runner id: the Food it has
 var had := {}                   # runner id: it was carrying when it was caught
 var foods: Array[Food] = []
@@ -44,14 +46,27 @@ var hide := {}                  # runner id: [where, until when]
 var refuges: Array[Vector3] = []
 
 func _seat(humans: int) -> void:
-	goal = ResortGoal.new(); limit = Tune.RESORT_SECONDS; var c := resort
-	seat(Tune.RESORT_SEATS, humans, func(i): var b := c.burrows[(i * 7 + 8) % c.burrows.size()]; var to := Vector3(ResortGround.BUFFET.x, 0, -ResortGround.BUFFET.y) - b; return [b, dir_yaw(to.x, to.z)])
+	goal = ResortGoal.new(); limit = Tune.RESORT_SECONDS; mortal = false; var c := resort; places = range(c.burrows.size()); for i in range(places.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: int = places[i]; places[i] = places[j]; places[j] = t
+	seat(c.burrows.size() * Tune.RESORT_TEAM_SIZE, humans, func(i): return _start(i))
 	for i in c.plates.size(): var f := Food.new(); f.id = i; f.kind = c.plates[i][1]; f.plate = i; f.pos = c.plates[i][0]; f.prev = f.pos; foods.append(f)
 	lay_ways(ResortGround.HALF)
 	for l in c.loungers: refuges.append(l[0])
 	for t in c.chairs: refuges.append(t[0])
 
-func home(r: Runner) -> Vector3: return resort.burrows[(r.id * 7 + 8) % resort.burrows.size()]
+# --- Teams ------------------------------------------------------------------------
+func team(r: Runner) -> int: return r.id / Tune.RESORT_TEAM_SIZE
+func teams() -> int: return runners.size() / Tune.RESORT_TEAM_SIZE
+func mates(r: Runner) -> Array[Runner]: return runners.filter(func(o): return o != r and team(o) == team(r))
+func home(r: Runner) -> Vector3: return resort.burrows[places[team(r)]]
+func stash(t: int) -> float: return bank.get(t, 0.0)
+## The team out in front, or -1 while nobody is.
+func ahead() -> int:
+	var b := -1; var bs := 0.0
+	for t in teams(): if stash(t) > bs: bs = stash(t); b = t
+	return b
+func _start(id: int) -> Array:
+	var b: Vector3 = resort.burrows[places[id / Tune.RESORT_TEAM_SIZE]]; var to := Vector3(ResortGround.BUFFET.x, 0, -ResortGround.BUFFET.y) - b; var yaw := dir_yaw(to.x, to.z)
+	return [b + Vector3(cos(yaw), 0, -sin(yaw)) * (id % Tune.RESORT_TEAM_SIZE - .5) * 1.6, yaw]
 
 func _spawn() -> void:
 	for i in Tune.RESORT_HAWKS:
@@ -92,7 +107,7 @@ func show_film(a: Variant) -> void:
 func _ring(q: Pred, _p: float) -> void: var x := rng.randf_range(-44, 44); var p := rng.randf_range(-44, 46); q.home = Vector3(x, course.height(x, -p), -p)
 func _pressure() -> float:                   # a fixed number at once, however many are left
 	return clampf((Tune.RESORT_HAWKS_AT_ONCE - .3) / maxf(alive * Tune.HAWKS_AT_ONCE, .01), 0.0, 40.0)
-func _done() -> bool: return alive <= 0
+func _done() -> bool: return range(teams()).any(func(t): return stash(t) >= Tune.RESORT_STASH_FULL)
 
 # --- Food -----------------------------------------------------------------------
 func carrying(r: Runner) -> bool: return load_.has(r.id)
@@ -103,7 +118,7 @@ func _arrive(r: Runner) -> void:
 	if f:
 		r.slow = Tune.RESORT_FOOD[f.kind][2]
 		if Vector2(r.pos.x - home(r).x, r.pos.z - home(r).z).length() < Tune.RESORT_HOME_REACH:
-			var v: int = Tune.RESORT_FOOD[f.kind][1]; bank[r.id] = bank.get(r.id, 0) + v; load_.erase(r.id); r.slow = 1.0; f.by = -1; f.out = false; f.away = Tune.RESORT_FOOD_BACK; ev("bank", r.pos, r.id, v)
+			var v: int = Tune.RESORT_FOOD[f.kind][1]; bank[team(r)] = stash(team(r)) + v; load_.erase(r.id); r.slow = 1.0; f.by = -1; f.out = false; f.away = Tune.RESORT_FOOD_BACK; ev("bank", r.pos, r.id, v)
 	elif r.st == S.RUN and r.stun <= 0 and r.bury <= 0:
 		for o in foods:
 			if o.out and o.by < 0 and o.away <= 0 and absf(o.pos.x - r.pos.x) < 1.0 and absf(o.pos.z - r.pos.z) < 1.0 and absf(o.pos.y - r.pos.y) < 1.2: o.by = r.id; o.plate = -1; load_[r.id] = o; ev("pickup", o.pos, r.id, o.kind); break
@@ -112,9 +127,12 @@ func _let_go(r: Runner) -> void:
 	var f: Food = load_.get(r.id); if f == null: return
 	load_.erase(r.id); r.slow = 1.0; f.by = -1; f.away = .8; f.pos = course.shove(course.fence(r.pos), .5); f.pos.y = course.height(f.pos.x, f.pos.z); f.prev = f.pos; ev("spill", f.pos, r.id, f.kind)
 	if course.pooled(f.pos.x, -f.pos.z): f.out = false; f.away = 2.0      # that one is ruined
-func _lost(r: Runner) -> void: had[r.id] = had.get(r.id, false) or carrying(r); _let_go(r)
+func _lost(r: Runner) -> void: after[r.id] = Tune.RESORT_BACK_AFTER; had[r.id] = had.get(r.id, false) or carrying(r); _let_go(r)
 
 func _hazards() -> void:
+	for k in after.keys():
+		after[k] -= DT
+		if after[k] <= 0: after.erase(k); had.erase(k); var a := _start(k); a[0].y = course.height(a[0].x, a[0].z); revive(runners[k], a[0], a[1])
 	for f in foods:
 		f.prev = f.pos; f.away = maxf(0.0, f.away - DT)
 		if f.by >= 0:

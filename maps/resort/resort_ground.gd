@@ -39,8 +39,8 @@ func _init() -> void:
 		var a := R.randf_range(-1.0, 1.0); var d := R.randf_range(70.0, 92.0); var x := sin(a) * d; var p := BUFFET.y - cos(a) * d
 		if absf(x) > 60 or p < -60 or _busy(x, p): continue
 		add_rock(x, p, R.randf_range(.5, 1.5), R.randf_range(.35, 1.3), R.randi() % 4, R.randf() * TAU)
-	for i in Tune.RESORT_SEATS:
-		var a := lerpf(-.80, .80, i / float(Tune.RESORT_SEATS - 1)); var x := sin(a) * ARC; var p := BUFFET.y - cos(a) * ARC; burrows.append(Vector3(x, height(x, -p), -p))
+	for i in Tune.RESORT_TEAMS:
+		var a := lerpf(-.74, .74, i / float(Tune.RESORT_TEAMS - 1)); var x := sin(a) * ARC; var p := BUFFET.y - cos(a) * ARC; burrows.append(Vector3(x, height(x, -p), -p))
 	# Food: the big things in the open middle, the small ones along the edge
 	for k in 12: var x := lerpf(-20.5, 20.5, k / 11.0); plates.append([_on(x, 29.6 if k % 2 else 46.4), 0])
 	for x in [-18.5, -9.5, -4.5, 4.5, 9.5, 18.5]: plates.append([_on(x, 38.0 + (2.4 if int(x) % 2 else -2.4)), 1])

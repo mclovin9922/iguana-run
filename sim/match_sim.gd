@@ -186,6 +186,7 @@ func _hunter_of(_q: Pred) -> void: pass               # a hunter only this map h
 ## Where the thing that kills this way is, when it is not one of the hunters.
 func culprit(_kind: int, _r: Runner) -> Vector3: return Vector3.INF
 func stage(_kind: int, _r: Runner) -> void: pass      # for tests: puts this one where that will get it
+func team(_r: Runner) -> int: return -1               # whose side it is on, where there are sides
 func meal(_r: Runner) -> int: return 1                # what a hawk scores for this one
 func _lost(_r: Runner) -> void: pass                  # one has just died
 func _trick(r: Runner) -> void: _start_roll(r)        # what the third button does

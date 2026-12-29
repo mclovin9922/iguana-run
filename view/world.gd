@@ -104,7 +104,7 @@ func _light() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_white = 5.0; env.tonemap_exposure = look.tone      # the same on phones and in the browser
 	env.fog_enabled = true; env.fog_light_color = look.fog; env.fog_density = look.fog_d
 	env.fog_sun_scatter = 0.25; env.fog_sky_affect = 0.0; env.fog_aerial_perspective = 0.0
-	env.glow_enabled = false
+	env.glow_enabled = look.get("bloom", false) and RenderingServer.get_current_rendering_method() == "mobile"; env.glow_hdr_threshold = 1.0; env.glow_intensity = .55; env.glow_strength = .95; env.glow_bloom = 0.0; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3.ZERO, -to_sun)

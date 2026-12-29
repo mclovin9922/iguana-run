@@ -63,17 +63,22 @@ func _init() -> void:
 		var a := i * TAU / 10 + .1; var v := dir(a) * 14.7; var P := Vector3(v.x, height(v.x, -v.y), -v.y)
 		if not rocks.any(func(k): return k.pos.distance_to(P) < 1.9) and P.distance_to(pools[3]) > 1.6: highs.append(P)
 
+## How far the cone's wall bulges out here, beyond the brow. Not where a way comes up.
+static func bulge_at(a: float) -> float:
+	var n := absf(wrapf(a - SHORT, -PI, PI)); for i in WAYS: n = minf(n, absf(wrapf(a - way(i, BROW + .6), -PI, PI)))
+	return maxf(0.0, .55 + .75 * sin(a * 5.0 + 1.0) + .45 * sin(a * 11.0)) * smoothstep(.20, .42, n)
+
 ## The hollow under the short cut.
 static func _pit(x: float, p: float) -> bool: var w := Vector2(x, p).rotated(-SHORT); return w.x > 17.4 and w.x < 24.4 and absf(w.y) < 3.3
 
 func _shape(x: float, p: float) -> float:
 	var v := Vector2(x, p); var d := v.length(); var a := v.angle()
 	var h := .20 * sin(x * .37 + 1.0) * cos(p * .31) + .10 * sin(x * .9) * sin(p * .8) + .10
-	h += 1.2 * smoothstep(EDGE - 2.6, EDGE - .4, d)                                             # the lip
+	h += 2.3 * smoothstep(EDGE - 1.7, EDGE - .5, d)                                             # the lip
 	var w := v.rotated(-SHORT); var pit := smoothstep(17.2, 18.0, w.x) * smoothstep(24.6, 23.6, w.x) * smoothstep(3.4, 2.6, absf(w.y)); h = lerpf(h, -1.7, pit)
 	for q in POOLS: if q[1] > 18.0: h = lerpf(h, -.36, smoothstep(float(q[2]) + .35, float(q[2]) - .55, v.distance_to(dir(q[0]) * float(q[1]))))
 	var up := TERRACE + (RIM - TERRACE) * smoothstep(13.4, 11.6, d) + .12 * sin(a * 7.0 + d) * smoothstep(10.0, 13.0, d)
-	h = lerpf(h, up, smoothstep(BROW + 1.1, BROW, d + .28 * sin(a * 9.0) + .16 * sin(a * 23.0)))      # the cone
+	h = lerpf(h, up, smoothstep(BROW + 1.1, BROW, d - bulge_at(a) + .28 * sin(a * 9.0) + .16 * sin(a * 23.0)))      # the cone
 	for i in WAYS:
 		if d < BROW - 1.2 or d > FOOT + .8: continue
 		var off := absf(wrapf(a - way(i, d), -PI, PI)) * d * .71; var on := smoothstep(WAY_HALF + .75, WAY_HALF, off + .10 * sin(d * 2.1))
@@ -105,7 +110,7 @@ func in_pool(p: Vector3) -> bool:
 	return false
 ## 0 burnt rock, 1 ash, 2 crust by the lava, 3 worn rock: the ways up
 func kind(x: float, p: float) -> int:
-	var d := Vector2(x, p).length(); if d < 11.2 or _pit(x, p): return 2
+	var d := Vector2(x, p).length(); if d < 10.6 or _pit(x, p): return 2
 	if d < 24.8 and way_of(x, -p).x >= 0: return 3
 	return 1 if d > 18.5 and d < EDGE - 1.8 and super.height(x, -p) < .8 else 0
 func lumps(x: float, z: float) -> float: return 0.0 if slab.over(x, z, .1) else [.7, 1.0, .5, .35][kind(x, -z)]

@@ -12,31 +12,33 @@ var slab_mat: ShaderMaterial
 var fire: OmniLight3D
 
 func _init() -> void:
-	look = {sky = A + "sky.hdr", sky_turn = 84.0, sky_e = .85, sand = Color(.30, .27, .26), sun = Color(1.0, .80, .60), sun_e = 1.75, amb = Color(.70, .66, .78), amb_e = 1.25, fog = Color(.50, .42, .46), fog_d = .0035, tone = 1.1}
-	last_look = {sun = Color(1.0, .46, .26), sun_e = 1.05, amb = Color(.52, .44, .62), amb_e = 1.0, fog = Color(.40, .18, .20), fog_d = .007, sky_e = .45}
-func floors() -> Array: return [[A + "burnt", .16, Color(1.12, .98, .94), false], [E + "sand", .30, Color(.98, .92, .92), false], [A + "rock", .20, Color(.62, .40, .34), false], [A + "rock", .17, Color(1.35, 1.22, 1.08), false]]
+	look = {sky = A + "sky.hdr", sky_turn = 84.0, sky_e = 1.5, sand = Color(.27, .26, .27), sun = Color(1.0, .62, .42), sun_e = 1.9, amb = Color(.56, .60, .78), amb_e = 1.5, fog = Color(.20, .13, .15), fog_d = .004, tone = 1.25, bloom = true}
+	last_look = {sun = Color(1.0, .42, .24), sun_e = 1.4, amb = Color(.62, .44, .50), amb_e = 1.3, fog = Color(.34, .12, .08), fog_d = .008, sky_e = 1.0}
+func floors() -> Array: return [[A + "burnt", .20, Color(.80, .80, .88), false], [A + "ash", .16, Color(.50, .52, .58), false], [A + "crust", .24, Color(.36, .36, .40), false], [A + "basalt", .24, Color(1.05, .98, .92), false]]
 func kinds(x: float, p: float) -> int: return rim.kind(x, p)
-func dust(P: Vector3) -> Color: return [Color(.30, .26, .25), Fx.SAND, Color(.24, .16, .13), Color(.42, .37, .33)][rim.kind(P.x, -P.z)]
+func dust(P: Vector3) -> Color: return [Color(.24, .22, .22), Color(.36, .35, .36), Color(.20, .15, .14), Color(.36, .33, .31)][rim.kind(P.x, -P.z)]
 func soft(P: Vector3) -> bool: return rim.kind(P.x, -P.z) == 1
 func underfoot(P: Vector3) -> String: return "wet" if rim.in_pool(P) else "sand" if rim.kind(P.x, -P.z) == 1 else "rock"
 func beds(_at_: Vector3) -> Dictionary: return {wind = .5, surf = .10, scurry = .10}
 
 func _lava(mesh: Mesh, kind := 0) -> MeshInstance3D:
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/lava.gdshader"); m.set_shader_parameter("foam", load(E + "foam.jpg")); m.set_shader_parameter("crust", load(A + "rock.jpg")); m.set_shader_parameter("kind", kind); m.set_shader_parameter("wide", CraterGround.WAY_HALF)
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/lava.gdshader"); m.set_shader_parameter("foam", load(E + "foam.jpg")); m.set_shader_parameter("crust", load(A + "burnt.jpg")); m.set_shader_parameter("kind", kind); m.set_shader_parameter("wide", CraterGround.WAY_HALF)
 	var o := MeshInstance3D.new(); o.mesh = mesh; o.material_override = m; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(o); return o
 static func _disc(r: float, n := 40) -> CylinderMesh: var d := CylinderMesh.new(); d.top_radius = r; d.bottom_radius = r; d.height = .02; d.radial_segments = n; d.rings = 0; d.cap_bottom = false; return d
 
 func dress() -> void:
-	_rocks(false); var o := _lava(_disc(CraterGround.LAKE + 1.2)); o.position.y = CraterGround.LAVA; lake = o.material_override
+	_rocks(false); var o := _lava(_disc(CraterGround.LAKE + 1.2)); o.position.y = CraterGround.LAVA; lake = o.material_override; lake.set_shader_parameter("shore", CraterGround.LAKE + .3)
 	sea_ = _lava(_disc(CraterGround.EDGE + 1.4, 64)); sea_.position.y = CraterGround.FLOOD_LOW
 	falls = _lava(_skirt(CraterGround.EDGE + 1.4, 34.0), 1); falls.visible = false
 	for i in 4: var s := _lava(_run(i), 2); s.visible = false; runs.append(s)
-	slab_mat = ShaderMaterial.new(); slab_mat.shader = load("res://shaders/slab.gdshader"); slab_mat.set_shader_parameter("foam", load(E + "foam.jpg")); slab_mat.set_shader_parameter("base_tex", load(A + "rock.jpg")); slab_mat.set_shader_parameter("nor_tex", load(A + "rock_n.jpg")); slab_mat.set_shader_parameter("lava_y", CraterGround.LAVA); ground_mats.append(slab_mat)
+	slab_mat = ShaderMaterial.new(); slab_mat.shader = load("res://shaders/slab.gdshader"); slab_mat.set_shader_parameter("foam", load(E + "foam.jpg")); slab_mat.set_shader_parameter("base_tex", load(A + "basalt.jpg")); slab_mat.set_shader_parameter("nor_tex", load(A + "basalt_n.jpg")); slab_mat.set_shader_parameter("lava_y", CraterGround.LAVA); slab_mat.set_shader_parameter("r", Tune.SLAB_RADIUS); ground_mats.append(slab_mat)
 	slab = MeshInstance3D.new(); slab.mesh = _slab(Tune.SLAB_RADIUS); slab.material_override = slab_mat; slab.visible = false; add_child(slab)
-	fire = OmniLight3D.new(); fire.light_color = Color(1.0, .45, .14); fire.light_energy = 2.2; fire.omni_range = 17.0; fire.omni_attenuation = 1.2; fire.position = Vector3(0, CraterGround.LAVA + 1.6, 0); add_child(fire)
+	fire = OmniLight3D.new(); fire.light_color = Color(1.0, .45, .14); fire.light_energy = 3.4; fire.omni_range = 21.0; fire.omni_attenuation = 1.0; fire.position = Vector3(0, CraterGround.LAVA + 1.6, 0); add_child(fire)
+	beacon = beam(Color(1.0, .66, .24), 1.7, 90.0); over_ = OmniLight3D.new(); over_.omni_range = 7.5; over_.omni_attenuation = .9; add_child(over_); _columns(); _cairns()
+	for m in ground_mats: if m != slab_mat: m.set_shader_parameter("hearth", Vector4(0, 0, 15.5, 1.0))
 	for i in rim.pools.size():
-		var d := _disc(float(CraterGround.POOLS[i][2]) + .3, 26); var w := MeshInstance3D.new(); w.mesh = d; w.position = rim.pools[i] - Vector3(0, .07, 0); var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/pool.gdshader"); pm.set_shader_parameter("wn_tex", load(E + "water_n.jpg")); shaded(pm); w.material_override = pm; w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(w)
-	var m := prop_mat(null, {base_tex = load(A + "burnt.jpg"), tint = Vector4(1.0, .88, .84, 1), rough = .95})
+		var d := _disc(float(CraterGround.POOLS[i][2]) + .3, 26); var w := MeshInstance3D.new(); w.mesh = d; w.position = rim.pools[i] - Vector3(0, .07, 0); var pm := ShaderMaterial.new(); pm.shader = load("res://shaders/spring.gdshader"); pm.set_shader_parameter("wn_tex", load(E + "water_n.jpg")); pm.set_shader_parameter("foam", load(E + "foam.jpg")); pm.set_shader_parameter("r", d.top_radius); w.material_override = pm; w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(w)
+	var m := prop_mat(null, {base_tex = load(A + "basalt.jpg"), tint = Vector4(.62, .56, .58, 1), rough = .95})
 	_scatter(_islet(34.6, 52.0, 48, 5), m, [Transform3D(Basis.IDENTITY, Vector3(0, -23.5, 0))])
 	var small := _islet(8.0, 5.5, 26, 9, 1.0); var X: Array[Transform3D] = []; var R := RandomNumberGenerator.new(); R.seed = 6
 	for i in 13: var a := i * TAU / 13 + R.randf() * .3; var l := R.randf_range(50, 98); X.append(Transform3D(Basis(Vector3.UP, R.randf() * TAU).scaled(Vector3.ONE * R.randf_range(.5, 1.7)), Vector3(cos(a) * l, R.randf_range(-26, -7), sin(a) * l)))
@@ -56,16 +58,80 @@ func _run(i: int) -> Mesh:
 	for j in rows: for k in cols: var q := j * (cols + 1) + k; for z in [q, q + 1, q + cols + 1, q + 1, q + cols + 2, q + cols + 1]: st.add_index(z)
 	st.generate_normals(); return st.commit()
 
-## A broken-edged raft of rock, its top at 0.
+## One six-sided column of basalt, its top at `top`, worn at the edges.
+static func _hex(st: SurfaceTool, c: Vector2, r: float, top: float, foot: float, turn := 0.0, lean := Vector2.ZERO) -> void:
+	var P := func(i: int, k: int) -> Vector3:
+		var a := turn + (i % 6) * TAU / 6; var q: Vector2 = c + Vector2(cos(a), sin(a)) * r * float([.88, 1.0, 1.0][k]); var y: float = [top, top - r * .10, foot][k]; return Vector3(q.x, y + (0.0 if k == 2 else (q - c).dot(lean)), q.y)
+	st.set_smooth_group(-1)
+	for i in 6:
+		for v in [Vector3(c.x, top, c.y), P.call(i, 0), P.call(i + 1, 0)]: st.set_uv(Vector2(v.x, v.z) * .30); st.add_vertex(v)
+		for k in 2:
+			for v in [[i, k], [i, k + 1], [i + 1, k], [i + 1, k], [i, k + 1], [i + 1, k + 1]]: var q: Vector3 = P.call(v[0], v[1]); st.set_uv(Vector2((v[0] + c.x * 3.0) * r * .30, q.y * .30)); st.add_vertex(q)
+static func _column() -> Mesh: var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); _hex(st, Vector2.ZERO, 1.0, 0.0, -9.0); st.generate_normals(); st.index(); return st.commit()
+
+## A raft of them, its top at 0: broken off at the edge, hanging down into the fire.
 static func _slab(r: float) -> Mesh:
-	var N := FastNoiseLite.new(); N.seed = 3; N.frequency = .55; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 44
-	var pt := func(i: int, k: int) -> Vector3:
-		var a := (i % n) * TAU / n; var u := Vector3(cos(a), 0, sin(a)); var e := r + .10 + .16 * N.get_noise_2d(u.x * 4.0, u.z * 4.0); return [Vector3.ZERO, u * (e - .10), u * e + Vector3(0, -.12, 0), u * (e + .10 * N.get_noise_2d(u.z * 9.0, u.x * 9.0)) + Vector3(0, -.55, 0), u * e * .80 + Vector3(0, -1.3, 0)][k]
-	for i in n:
-		st.set_smooth_group(0); for v in [pt.call(i, 0), pt.call(i, 1), pt.call(i + 1, 1)]: st.add_vertex(v)
-		st.set_smooth_group(1)
-		for k in range(1, 4): for v in [[i, k], [i, k + 1], [i + 1, k], [i + 1, k], [i, k + 1], [i + 1, k + 1]]: st.add_vertex(pt.call(v[0], v[1]))
+	var R := RandomNumberGenerator.new(); R.seed = 3; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var s := .33; var n := int(r / s) + 2
+	for j in range(-n, n + 1): for i in range(-n, n + 1):
+		var c := Vector2((i + .5 * (absi(j) % 2)) * s * 1.732, j * s * 1.5); var d := c.length(); if d > r + .02 + R.randf_range(-.22, .24): continue
+		var out := smoothstep(r - .8, r, d); _hex(st, c, s * .985, -R.randf_range(0, .035) - out * R.randf_range(0, .06), -R.randf_range(1.5, 2.4) + out * R.randf_range(0, .8), PI / 6, Vector2(R.randf_range(-.05, .05), R.randf_range(-.05, .05)))
 	st.generate_normals(); return st.commit()
+
+## Basalt round everything that ends in a drop: the cone's wall, the shore of the lake, and a
+## broken crown of it along the edge of the world.
+func _columns() -> void:
+	var R := RandomNumberGenerator.new(); R.seed = 8; var N := FastNoiseLite.new(); N.seed = 2; N.frequency = .16; var X: Array[Transform3D] = []; var far: Array[Transform3D] = []
+	var put_ := func(L: Array[Transform3D], a: float, d: float, top: float, r: float) -> void: L.append(Transform3D(Basis(Vector3.UP, R.randf() * TAU).scaled(Vector3(r, 1, r)), Vector3(cos(a) * d, top, -sin(a) * d)))
+	for row in 3:
+		var a := 0.0
+		while a < TAU:
+			var r := R.randf_range(.34, .52); var d: float = CraterGround.BROW + CraterGround.bulge_at(a) - .28 * sin(a * 9.0) - .16 * sin(a * 23.0) + [.42, .92, 1.42][row] + R.randf_range(-.08, .08); var v := CraterGround.dir(a) * d
+			var shut := absf(Vector2(v.x, v.y).rotated(-CraterGround.SHORT).y) > CraterGround.SHORT_HALF + .9 or cos(a - CraterGround.SHORT) < 0
+			for i in 4: shut = shut and absf(wrapf(a - CraterGround.way(i, d), -PI, PI)) * d > CraterGround.WAY_HALF + 1.1
+			if shut: put_.call(X, a, d, CraterGround.TERRACE - [R.randf_range(.12, .45), R.randf_range(.5, 1.6) + 1.3 * absf(N.get_noise_1d(a * 40.0)), R.randf_range(2.0, 5.2)][row], r)
+			a += r * 1.62 / d
+	for row in 2:
+		var a := 0.0
+		while a < TAU: var r := R.randf_range(.24, .40); var d: float = CraterGround.LAKE - .25 * sin(a * 5.0) + [.34, -.18][row] + R.randf_range(-.06, .06); put_.call(X, a, d, [CraterGround.RIM - R.randf_range(.06, .22), CraterGround.LAVA + R.randf_range(-.02, .42)][row], r); a += r * 1.7 / d
+	for row in 3:
+		var a := 0.0
+		while a < TAU:
+			var r := R.randf_range(.5, .95); var d: float = CraterGround.EDGE + [.35, 1.35, 2.5][row] - .5 * sin(a * 7.0) + R.randf_range(-.2, .2); var k := N.get_noise_2d(cos(a) * 22.0, sin(a) * 22.0) + .25 * N.get_noise_2d(cos(a) * 90.0, sin(a) * 90.0)
+			put_.call(far, a, d, [2.3, 3.0, 2.4][row] + maxf(-1.2, k * 13.0) * [.35, .85, 1.0][row] + R.randf_range(-.45, .45), r); a += r * 1.7 / d
+	var m := prop_mat(null, {base_tex = load(A + "burnt.jpg"), nor_tex = load(A + "burnt_n.jpg"), bump = 1.3, tint = Vector4(.62, .60, .66, 1), rough = .78}); _scatter(_column(), m, X); _scatter(_column(), m, far)
+
+## Fires in heaps of stone, a pair at the foot of each way and a pair at the top: this way up.
+var cairns := []                    # [which way, where]
+func _cairns() -> void:
+	var X: Array[Transform3D] = []; var R := RandomNumberGenerator.new(); R.seed = 5
+	for i in 4: for d: float in [CraterGround.FOOT + .7, CraterGround.BROW - .7]: for s: float in [-1.0, 1.0]:
+		var a := CraterGround.way(i, d) + s * (CraterGround.WAY_HALF + .75) / (d * (.71 if d > 20 else 1.0)); var v := CraterGround.dir(a) * d; var P := Vector3(v.x, rim.height(v.x, -v.y), -v.y); cairns.append([i, P + Vector3(0, .62, 0)])
+		for k in 7: var u := k * TAU / 6; var c := Vector3(cos(u) * .27, .08, sin(u) * .27) if k < 6 else Vector3(0, .30, 0); X.append(Transform3D(Basis(Vector3.UP, R.randf() * TAU).scaled(Vector3(.42, .40, .38) * R.randf_range(.85, 1.2)), P + c))
+	for i in rim.pools.size():
+		var r := float(CraterGround.POOLS[i][2]); var n := int(r * 13)
+		for k in n: var u := k * TAU / n + R.randf_range(-.1, .1); var q := rim.pools[i] + Vector3(cos(u), 0, sin(u)) * (r + R.randf_range(.02, .34)); q.y = rim.height(q.x, q.z) + .03; X.append(Transform3D(Basis(Vector3.UP, R.randf() * TAU).scaled(Vector3(1, .7, .9) * R.randf_range(.16, .46)), q))
+	_scatter(small_stone(120), prop_mat(null, {base_tex = load(A + "basalt.jpg"), tint = Vector4(.7, .64, .66, 1)}), X)
+
+var over_: OmniLight3D               # what shows you who is on the throne
+var beacon: MeshInstance3D
+var _mood := Color(1, .66, .24)
+var _call := 0.0
+## A pillar of firelight over the throne, from wherever you are: gold and beating while it is
+## free, steady for whoever has it, red and broken while it is fought over.
+func _calls(s: HillSim, dt: float) -> void:
+	var at := rim.spots[s.spot]; var there := s.phase in [HillSim.P.FLOATS, HillSim.P.RISES]; var free := there and s.king == null and not s.crowded; var mine: bool = s.king != null and s.king == main.me
+	var want := Color(1.0, .12, .04) if s.crowded else Color(1.0, .64, .16) if free or mine or not there else Color(1.0, .36, .08); _mood = _mood.lerp(want, 1.0 - exp(-dt * 7.0)); _call = lerpf(_call, float(free), 1.0 - exp(-dt * 5.0))
+	(beacon.material_override as ShaderMaterial).set_shader_parameter("col", Vector3(_mood.r, _mood.g, _mood.b))
+	var near := smoothstep(4.0, 15.0, Vector2(main.cam_pos.x - at.x, main.cam_pos.z - at.z).length()); var t: float = main.gt
+	shine(beacon, Vector3(at.x, CraterGround.LAVA, at.z), near * ((.75 + .5 * pow(.5 + .5 * sin(t * 3.2), 2.0)) if free or not there else (.55 + .6 * float(fmod(t * 3.0, 1.0) > .45)) if s.crowded else .95) * 1.9)
+	slab_mat.set_shader_parameter("call", _call); slab_mat.set_shader_parameter("strife", float(s.crowded)); slab_mat.set_shader_parameter("fire", Vector3(_mood.r, _mood.g, _mood.b)); slab_mat.set_shader_parameter("fill", s.held.get(s.king.id, 0.0) / HillGoal.EACH if s.king else 0.0)
+	if there and randf() < dt * 26.0: var a := randf() * TAU; var u := Vector3(cos(a), 0, sin(a)); main.fx.puff(Vector3(at.x, CraterGround.LAVA + .3, at.z) + u * (Tune.SLAB_RADIUS + .25), Vector3(-u.z, 0, u.x) * 1.1 + Vector3(0, randf_range(2.5, 5.5), 0) - u * .5, Color(2.4 * _mood.r, 2.4 * _mood.g, 2.4 * _mood.b), randf_range(.03, .07), randf_range(1.4, 2.6), -.2, .2, 0)
+	over_.position = Vector3(at.x, CraterGround.LAVA + 4.4, at.z); over_.light_energy = 2.6 * float(there); over_.light_color = _mood.lerp(Color(1, .86, .70), .55)
+	for c in cairns:
+		var P: Vector3 = c[1]; if P.distance_squared_to(main.cam_pos) > 1600.0 or P.y < rim.flood + .3: continue
+		if c[0] in s.flows: if randf() < dt * 3.0: _smoke(P, .3)
+		elif randf() < dt * 15.0: main.fx.puff(P + Vector3(randf_range(-.10, .10), 0, randf_range(-.10, .10)), Vector3(randf_range(-.15, .15), randf_range(.7, 1.5), randf_range(-.15, .15)), Color(2.2, .95, .22), randf_range(.16, .30), randf_range(.35, .6), -.6, -.35, 0)
+func clear_of(p: Vector3) -> Vector3: var d := Vector2(p.x, p.z).length(); return p if d < CraterGround.EDGE - .9 else Vector3(p.x, p.y, p.z) * Vector3((CraterGround.EDGE - .9) / d, 1, (CraterGround.EDGE - .9) / d)
 
 ## The underside of a floating rock: broad at the top, ragged, coming to points.
 static func _islet(r: float, deep: float, n: int, seed_: int, cap := 0.0) -> Mesh:
@@ -82,14 +148,18 @@ static func _islet(r: float, deep: float, n: int, seed_: int, cap := 0.0) -> Mes
 func _spark(p: Vector3, up := 3.0) -> void: main.fx.puff(p, Vector3(randf_range(-.6, .6), randf_range(.5, 1.4) * up, randf_range(-.6, .6)), Color(2.2, .85, .25), randf_range(.03, .07), randf_range(1.0, 2.4), -.3, .3, 0)
 func _smoke(p: Vector3, size := 1.0, col := Color(.20, .16, .16)) -> void: main.fx.puff(p, Vector3(.3, 1.3, .2), col, size, 3.2, -.1, 2.6, 0)
 
-func props(m: Node3D) -> void: super(m); if m.iguanas.crest == null: m.iguanas.wear_crests()
+func props(m: Node3D) -> void: super(m); _light_up(Vector3(1.0, .50, .22) * 1.5, .06); if m.iguanas.crest == null: m.iguanas.wear_crests()
+func _light_up(edge: Vector3, glow: float) -> void: for x in main.iguanas.mats: x.set_shader_parameter("edge_lit", edge); x.set_shader_parameter("glow", glow)
+func leave() -> void: _light_up(Vector3.ZERO, .05); super()
 
 func draw(sim: MatchSim, al: float, dt: float, mk: int) -> int:
 	mk = super(sim, al, dt, mk); var s := sim as HillSim; _throne(s, dt); _molten(s, dt); _bodies(s, al, dt)
 	if randf() < dt * 14.0: var a := randf() * TAU; var l := sqrt(randf()) * 8.0; _spark(Vector3(cos(a) * l, CraterGround.LAVA + .1, sin(a) * l))
 	if randf() < dt * 3.0: var a := randf() * TAU; _smoke(Vector3(cos(a) * 7.0, CraterGround.LAVA + .2, sin(a) * 7.0))
 	sea_.position.y = rim.flood; var wide := smoothstep(.9, 1.35, rim.flood); sea_.scale = Vector3(1, 1, 1) * Vector3(lerpf(.90, 1.0, wide), 1, lerpf(.90, 1.0, wide)); falls.visible = wide > .5; falls.position.y = rim.flood + .02
-	fire.light_energy = 2.0 + .35 * sin(main.gt * 2.1) + .2 * sin(main.gt * 7.3)
+	fire.light_energy = 3.4 + .45 * sin(main.gt * 2.1) + .25 * sin(main.gt * 7.3)
+	for m in ground_mats: if m != slab_mat: m.set_shader_parameter("hot_y", rim.flood if s.erupts >= 0 else -99.0)
+	_calls(s, dt)
 	return mk
 
 ## Lava down the ways, and what comes up from below.
@@ -108,7 +178,7 @@ func _molten(s: HillSim, dt: float) -> void:
 		var k := smoothstep(0.0, 2.5, s.erupts); if randf() < dt * 60.0 * k: for q_ in 3: var a := randf() * TAU; main.fx.puff(Vector3(cos(a) * 2.5, CraterGround.LAVA + .2, sin(a) * 2.5), Vector3(cos(a) * randf() * 3.4, randf_range(7, 15) * k, sin(a) * randf() * 3.4), Color(2.4, .62, .10), randf_range(.05, .17), randf_range(1.2, 2.2), 8.0, .1, 0)
 		if randf() < dt * 5.0: var a := randf() * TAU; var l := randf_range(9, 34); var q := Vector3(cos(a) * l, 0, sin(a) * l); if c.height(q.x, q.z) < c.flood: q.y = c.flood + .1; _smoke(q, 1.3); _spark(q, 4.0)
 		if s.erupts < 5.0: main.shake = maxf(main.shake, .20 * k)
-		fire.light_energy += 1.6 * k; fire.omni_range = 17.0 + 9.0 * k
+		fire.light_energy += 1.6 * k; fire.omni_range = 21.0 + 9.0 * k
 
 var _puffs := 0.0
 ## Heat rising off whoever has sat up there too long, steam where they cool, salt in the eyes.

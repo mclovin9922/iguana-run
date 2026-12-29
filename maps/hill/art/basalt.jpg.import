@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4oi6cwe4pwll"
-path.s3tc="res://.godot/imported/rock.jpg-689720aa0def4b7a1ff300497bd79692.s3tc.ctex"
-path.etc2="res://.godot/imported/rock.jpg-689720aa0def4b7a1ff300497bd79692.etc2.ctex"
+uid="uid://bswp4ql7vqv17"
+path.s3tc="res://.godot/imported/basalt.jpg-3bc4e3c1bc603d6683dcca81e4fb5337.s3tc.ctex"
+path.etc2="res://.godot/imported/basalt.jpg-3bc4e3c1bc603d6683dcca81e4fb5337.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://maps/hill/art/rock.jpg"
-dest_files=["res://.godot/imported/rock.jpg-689720aa0def4b7a1ff300497bd79692.s3tc.ctex", "res://.godot/imported/rock.jpg-689720aa0def4b7a1ff300497bd79692.etc2.ctex"]
+source_file="res://maps/hill/art/basalt.jpg"
+dest_files=["res://.godot/imported/basalt.jpg-3bc4e3c1bc603d6683dcca81e4fb5337.s3tc.ctex", "res://.godot/imported/basalt.jpg-3bc4e3c1bc603d6683dcca81e4fb5337.etc2.ctex"]
 
 [params]
 

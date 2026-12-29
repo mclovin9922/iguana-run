@@ -25,6 +25,8 @@ uniform vec4 ring = vec4(0.0, 0.0, 1e6, 0.0);                 // outside this ci
 uniform vec3 ring_col = vec3(0.2, 1.0, 0.5);
 uniform vec4 spot = vec4(0.0, 0.0, 1.0, 0.0);                 // inside this one
 uniform vec3 spot_col = vec3(1.0, 0.8, 0.35);
+uniform vec4 hearth = vec4(0.0);                              // a lake of lava: middle, how far its heat shows, strength
+uniform float hot_y = -99.0;                                  // and the surface of whatever is rising from below
 #include "res://shaders/casters.gdshaderinc"
 #include "res://shaders/shade.gdshaderinc"
 varying vec3 wp;
@@ -55,8 +57,13 @@ void ground(out vec3 alb, out float rough, out vec3 nrm, out vec3 emis, out floa
 		float d = water - wp.y;
 		if (d > 0.0) { vec2 c = wp.xz * 0.16 + sun_dir.xz * wp.y * 0.1; float ca = min(texture(caustic, c + sim_time * 0.021).r, texture(caustic, c * 1.23 - sim_time * 0.017).r); emis = alb * vec3(0.6, 1.0, 0.95) * ca * 4.0 * smoothstep(0.0, 0.6, d); }
 	}
-	float sh = cast_shade(still_shade(wp, 0.5), wp.xz);
+	float sh = cast_shade(still_shade(wp, 0.5) * (hearth.w > 0.0 ? smoothstep(-0.05, 0.3, dot(N, sun_dir)) : 1.0), wp.xz);
 	alb *= 1.0 - shade_k * sh; emis *= 1.0 - sh;
 	if (ring.w > 0.0) { float d = distance(wp.xz, ring.xy) - ring.z; float e = smoothstep(-0.6, 0.2, d + (mid - 0.5) * 1.6); alb = mix(alb, alb * 0.35, e * ring.w); emis += ring_col * ring.w * (e * 0.05 + 0.5 * exp(-d * d * 1.6)) * (0.6 + 0.8 * mid); }
+	if (hearth.w > 0.0) {      // the third floor is a crust, alight in its cracks where there is fire near
+		float near = max(smoothstep(hearth.z, hearth.z * 0.62, distance(wp.xz, hearth.xy)), smoothstep(1.5, 0.0, wp.y - hot_y)); float cr = textureGrad(m2, q * m_scale.z, qx * m_scale.z, qy * m_scale.z).g;
+		float seam = smoothstep(0.30, 0.10, cr) * w.b * near * (0.55 + 0.75 * mid) * (0.85 + 0.15 * sin(sim_time * 1.7 + wp.x + wp.z * 1.3)); emis += mix(vec3(0.75, 0.10, 0.01), vec3(1.0, 0.50, 0.10), seam) * seam * hearth.w * 1.5;
+		float by = smoothstep(hearth.z, hearth.z * 0.5, distance(wp.xz, hearth.xy)); emis += alb * vec3(1.0, 0.38, 0.13) * by * by * 0.55 * hearth.w; emis += alb * vec3(1.0, 0.34, 0.08) * smoothstep(2.6, 0.0, wp.y - hot_y) * step(hot_y, wp.y) * 1.3;
+	}
 	if (spot.w > 0.0) { float d = distance(wp.xz, spot.xy) / spot.z; float e = 1.0 - smoothstep(0.93, 1.0, d); alb = mix(alb, alb * (1.0 + spot_col * 0.9), e * spot.w); emis += spot_col * spot.w * (e * 0.10 + 0.75 * smoothstep(0.10, 0.0, abs(d - 0.97))); }
 }

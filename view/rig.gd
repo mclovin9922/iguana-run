@@ -29,10 +29,14 @@ var _bv := 0.0
 
 var _at := Vector3.ZERO
 var _pull := 1.0
+var hold := 0.0                     # 1 while you are standing on what everybody wants
+var near := 0.0                     # and while you are going round the outside of it
+var _lean_in := 0.0
+var _mid := Vector3.ZERO
 var _lift := 0.0                    # raised to see over something in the way, 0..1
 
 func reset() -> void:
-	owner = null; rest = Tune.CAMERA_FIRST_WAIT; frame = 0; look = Vector2.ZERO; _from = look; looking = false; behind = false; _since = 9; _b = 0; _bv = 0; steer = 0; _pull = 1.0; fits = true
+	owner = null; rest = Tune.CAMERA_FIRST_WAIT; frame = 0; look = Vector2.ZERO; _from = look; looking = false; behind = false; hold = 0; near = 0; _lean_in = 0; _since = 9; _b = 0; _bv = 0; steer = 0; _pull = 1.0; fits = true
 
 func drag(rel: Vector2, width: float) -> void:
 	var k := deg_to_rad(Tune.LOOK_DEGREES) / width
@@ -171,6 +175,15 @@ func update(al: float, dt: float) -> void:
 	if g == G.WON: want = r.yaw + PI * .8 + since * .12
 	if r.side == 1 and not held and g != G.WON: want = r.yaw
 	if (coiled or jaws) and r == me: want = main.side_yaw
+	# With a place to hold, two more ways of looking: over the whole of it, turned towards
+	# whoever is coming, and leaning in at it while you go round
+	var z: Dictionary = sim.zone(r) if mine and not held else {}; var holds: bool = z.get("held", false)
+	hold = move_toward(hold, float(holds), dt / (Tune.HOLD_CAMERA_IN if holds else Tune.HOLD_CAMERA_OUT)); near = move_toward(near, float(z.get("near", 0.0)) * float(not holds), dt * 1.4); var hw := smoothstep(0.0, 1.0, hold); var nw := smoothstep(0.0, 1.0, near) * (1.0 - hw)
+	if z: _mid = z.at
+	if holds:
+		var foe: MatchSim.Runner = z.foe; want = steer
+		if foe: want = atan2(-(foe.pos.x - lerpf(z.at.x, P.x, .5)), -(foe.pos.z - lerpf(z.at.z, P.z, .5)))
+		steer = lerp_angle(steer, want, (1.0 - exp(-dt * Tune.HOLD_CAMERA_TURNS)) * hw); want = steer
 	steer = lerp_angle(steer, want, 1.0 - exp(-dt * (2.0 if not held else 1.1 if coiled else .5)) * (1.0 - low))
 	if low > .5: steer = clampf(steer + main.hud.look * dt * -2.4, r.yaw - 2.6, r.yaw + 2.6)      # look about from under the sand
 	var swim := r.st == MatchSim.S.SWIM
@@ -182,6 +195,7 @@ func update(al: float, dt: float) -> void:
 	if jaws and by == MatchSim.K.CAT: back = 5.2; up = .5
 	if air: back = 2.2; up = 1.7; ahead = -.6
 	if r.side == 1 and not held: var w: float = sim.wound(r); back = lerpf(1.75, 1.25, w); up = lerpf(.58, .42, w); ahead = lerpf(.10, .22, w)      # chin on the ground
+	back = lerpf(lerpf(back, Tune.NEAR_CAMERA_BACK, nw), Tune.HOLD_CAMERA_BACK, hw); up = lerpf(lerpf(up, Tune.NEAR_CAMERA_UP, nw), Tune.HOLD_CAMERA_UP, hw)
 	if g == G.DEAD: back += minf(since, 3) * .7; up += minf(since, 3) * .3
 	var fov := 54.0
 
@@ -191,7 +205,7 @@ func update(al: float, dt: float) -> void:
 	if mine: _own(me, dt)
 	elif owner: owner = null
 	frame = move_toward(frame, float(owner != null and low < .3), dt / (Tune.CAMERA_FRAMES_IN if owner else Tune.CAMERA_FRAMES_OUT)); var fw := smoothstep(0.0, 1.0, frame) * (1.0 - fr)
-	var wide := lerpf(fov, 68.0, fw)
+	var wide := lerpf(lerpf(fov, Tune.HOLD_CAMERA_FOV, hw), 68.0, fw)
 	if owner: _solve(P, owner.prev.lerp(owner.pos, al), steer, back, _up0, _half, dt)
 	if frame <= 0: _back = 0.0
 	if fw > 0: back = lerpf(back, _back, fw); up = lerpf(up, _up, fw)
@@ -199,14 +213,18 @@ func update(al: float, dt: float) -> void:
 
 	# 3. Free look ----------------------------------------------------------
 	var round_ := look.x + _bv * PI * (1.0 if look.x >= 0 else -1.0)
-	var yaw := steer + _turn * fw + round_; main.cam_yaw = yaw
+	var in_ := 0.0
+	if nw > 0: var side := wrapf(atan2(-(_mid.x - P.x), -(_mid.z - P.z)) - steer, -PI, PI); in_ = clampf(side * .5, -1, 1) * deg_to_rad(Tune.NEAR_CAMERA_LEANS) * nw * smoothstep(PI, 2.4, absf(side))
+	_lean_in = lerpf(_lean_in, in_, 1.0 - exp(-dt * 3.0))
+	var yaw := steer + _turn * fw + round_ + _lean_in * (1.0 - fr); main.cam_yaw = yaw
 	if fr > 0: up = lerpf(up, up - look.y * back * .45, 1.0 - low)
 	var f := _dir(yaw)
 
 	# Where that puts the lens, moved clear of rocks, wood, sand and the waterline
-	var tgt := P - f * back + Vector3(0, up, 0); var c: Vector3 = main.cam_pos; var quick := 13.0 + 14.0 * fr
+	var mid := P.lerp(Vector3(_mid.x, P.y, _mid.z) + (P - Vector3(_mid.x, P.y, _mid.z)) * Tune.HOLD_CAMERA_LAGS, hw)
+	var tgt := mid - f * back + Vector3(0, up, 0); var c: Vector3 = main.cam_pos; var quick := lerpf(13.0, 5.0, hw) + 14.0 * fr
 	c.x = lerpf(c.x, tgt.x, 1.0 - exp(-dt * quick)); c.z = lerpf(c.z, tgt.z, 1.0 - exp(-dt * quick))
-	c.y = lerpf(c.y, tgt.y, 1.0 - exp(-dt * lerpf(8.0, 16.0, fr)))
+	c.y = lerpf(c.y, tgt.y, 1.0 - exp(-dt * lerpf(lerpf(8.0, 4.0, hw), 16.0, fr)))
 	if c.distance_to(tgt) > 12: c = tgt
 	c.y = maxf(c.y, main.ground_h.call(c.x, c.z) + lerpf(.26, .15, low))
 	for k in 2:                                   # over a boulder if it is low, otherwise round its side
@@ -232,10 +250,11 @@ func update(al: float, dt: float) -> void:
 	_lift = move_toward(_lift, 1.0 if reach < .8 and not r.under else 0.0, dt * (9.0 if reach < .8 else .9))
 	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * lerpf(3.0, 6.0, fw)))
 	var spd := Vector2(r.vel.x, r.vel.z).length()
-	cam.fov = lerpf(cam.fov, wide + (clampf(spd - 6, 0, 6) * 2.4 + dread * 3.0) * (1.0 - fw), 1.0 - exp(-dt * 5))
+	cam.fov = lerpf(cam.fov, wide + (clampf(spd - 6, 0, 6) * 2.4 + dread * 3.0) * (1.0 - fw) * (1.0 - hw), 1.0 - exp(-dt * 5))
 
 	# What it looks at
 	var at := P + f * (2.6 if not air else .1) + Vector3(0, ahead, 0)
+	if hw > 0: at = at.lerp(mid + f * 1.5 + Vector3(0, -.2, 0), hw)
 	if held or g == G.WON: at = P + Vector3(0, .2, 0)
 	if _bv > 0: at = at.lerp(P + f * 6.0 + Vector3(0, .3, 0), _bv)      # what is behind, past the lizard
 	if fr > 0 and look.y != 0.0: at.y += tan(clampf(look.y, -1.2, 1.2)) * (back + 2.6) * .8

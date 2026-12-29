@@ -835,7 +835,7 @@ static func wing(beats: float, id: int, lazy: float) -> float:
 	return 17.0 if hash(int(beats / 2.0) * 31 + id) % 100 < lazy * 100.0 else fmod(beats, 1.0) * 16.0
 
 ## How dark this one is, and in whole numbers the colours of its team.
-func _coat(id: int) -> float: return fmod(id * .381, .98) + 1.0 + sim.team(sim.runners[id]) + 16.0 * roundf(sim.baked(sim.runners[id]) * 7.0)
+func _coat(id: int) -> float: return fmod(id * .381, .98) + 1.0 + sim.team(sim.runners[id]) + (9.0 if map.marks_you and me and id == me.id else 0.0) + 16.0 * roundf(sim.baked(sim.runners[id]) * 7.0)
 static func _size(id: int) -> float: return LEN * (.92 + fmod(id * .381, .98) * .18)
 
 ## How far a round thing at p must move sideways to be clear of the rocks.

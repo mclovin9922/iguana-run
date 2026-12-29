@@ -76,6 +76,18 @@ var stays := false              # this one is not going down again
 
 func on_throne(r: Runner) -> bool:
 	return r.st == S.RUN and not clings.has(r.id) and phase in [P.FLOATS, P.SINKS] and crater.slab.over(r.pos.x, r.pos.z) and r.pos.y > crater.slab.height(r.pos.x, r.pos.z) - .4
+## For the camera: where the throne is, whether you are holding it, and who is coming for it.
+var _foe := {}
+func zone(r: Runner) -> Dictionary:
+	if r.st != S.RUN or clings.has(r.id): return {}
+	var b := crater.slab; var c := crater.spots[spot]; var held_ := on_throne(r) or b.over(r.pos.x, r.pos.z) and r.pos.y > b.y - .3
+	var d := Vector2(r.pos.x, r.pos.z).length(); var near := smoothstep(CraterGround.BROW + 1.0, CraterGround.BROW - 1.5, d) if r.pos.y > CraterGround.TERRACE - .6 else 0.0
+	var best: Runner = null; var bd := 11.0; var was: int = _foe.get(r.id, -1)
+	if held_:
+		for o in runners:
+			if o == r or o.st != S.RUN or clings.has(o.id) or o.pos.y < CraterGround.TERRACE - .5: continue
+			var k := Vector2(o.pos.x - c.x, o.pos.z - c.z).length() - (2.5 if on_throne(o) else 0.0) - (1.5 if o.id == was else 0.0); if k < bd: bd = k; best = o
+	_foe[r.id] = best.id if best else -1; return {at = c, held = held_, near = near, foe = best}
 func tilt() -> float: return rad_to_deg(atan(crater.slab.lean.length()))
 
 func _float() -> void:
@@ -450,6 +462,10 @@ func show(what: String, r: Runner) -> void:
 				var e := CraterGround.dir(4.1 + o.id * .09) * 15.6; o.pos = Vector3(e.x, course.height(e.x * .98, -e.y * .98), -e.y); o.prev = o.pos; o.driver = null; held[o.id] = HillGoal.EACH * 3
 				if o.id % 2: clings[o.id] = [9.0, o.pos, Vector3(e.x, 0, -e.y).normalized(), 0.0, false]
 				elif o.id > 3: wind[o.id] = .85; o.input.use = true
+		"hold", "rim":      # you on the throne and three coming; or you going round, and someone else on it
+			phase = P.FLOATS; left = 40.0; var b := crater.slab; b.on = true; b.at = Vector2(crater.spots[spot].x, crater.spots[spot].z); b.y = CraterGround.LAVA + Tune.SLAB_FREE
+			for o in runners: var k := o.id if a[0] == "hold" else (o.id + 1) % 8; var q := Vector3(b.at.x, b.y, b.at.y) if k == 0 else shore(spot, (k - 2) * .5); o.pos = q; o.pos.y = maxf(course.height(q.x, q.z), q.y if k == 0 else 0.0); o.prev = o.pos; o.yaw = dir_yaw(b.at.x - q.x, b.at.y - q.z) + (PI * .5 if o == r else 0.0); held[o.id] = HillGoal.EACH * (o.id % 4 + 2.4)
+			crowded = false
 		"hot": heat[r.id] = Tune.HEAT_HOT; scorched[r.id] = true
 func film() -> Variant: var b := crater.slab; return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded, scorched.duplicate(), wind.duplicate(), clings.duplicate(true), heat.duplicate(), [b.on, b.at, b.y, b.lean], crater.flood, crater.streams.duplicate(), crater.stream_from.duplicate(), erupts, flows.duplicate(), flow_t]
 func show_film(a: Variant) -> void:

@@ -411,6 +411,8 @@ func _play(c: Control, s: Vector2, r: Rect2) -> void:
 	_ctl(c, b.leap, "LEAP" if not swim else "DART", me.leap > 0, 1.0 - me.cool / Tune.LEAP_COOLDOWN, INK)
 	if can_roll: _roll_icon(c, b.roll)
 	_back_icon(c, b.back, down("back"))
+	if main.sim.save_me(me): var u := .5 + .5 * sin(Time.get_ticks_msec() * .03); c.draw_circle(b.leap[0], b.leap[1] * (1.0 + .12 * u), Color(HOT, .55 + .35 * u)); _finger(c, b.leap[0])
+	if main.sim.spare == "none": return
 	if main.sim.spare == "sneeze": _sneeze_icon(c, b.dig, main.sim.can_spare(me)); return
 	_ctl(c, b.dig, ("SURFACE" if dive else "DIVE") if swim else "DIG", dive if swim else down("dig"), me.breath if swim else 0.0, Color(.40, .90, .86) if swim else Color(INK, .6))
 

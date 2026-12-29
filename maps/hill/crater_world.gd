@@ -16,7 +16,7 @@ func _init() -> void:
 	last_look = {sun = Color(1.0, .42, .24), sun_e = 1.4, amb = Color(.62, .44, .50), amb_e = 1.3, fog = Color(.34, .12, .08), fog_d = .008, sky_e = 1.0}
 func floors() -> Array: return [[A + "burnt", .20, Color(.80, .80, .88), false], [A + "ash", .16, Color(.50, .52, .58), false], [A + "crust", .24, Color(.36, .36, .40), false], [A + "basalt", .24, Color(1.05, .98, .92), false]]
 func kinds(x: float, p: float) -> int: return rim.kind(x, p)
-func dust(P: Vector3) -> Color: return [Color(.24, .22, .22), Color(.36, .35, .36), Color(.20, .15, .14), Color(.36, .33, .31)][rim.kind(P.x, -P.z)]
+func dust(P: Vector3) -> Color: return [Color(.52, .45, .42), Color(.56, .52, .50), Color(.46, .36, .32), Color(.74, .64, .57)][rim.kind(P.x, -P.z)]
 func soft(P: Vector3) -> bool: return rim.kind(P.x, -P.z) == 1
 func underfoot(P: Vector3) -> String: return "wet" if rim.in_pool(P) else "sand" if rim.kind(P.x, -P.z) == 1 else "rock"
 func beds(_at_: Vector3) -> Dictionary: return {wind = .5, surf = .10, scurry = .10}
@@ -129,7 +129,8 @@ func _calls(s: HillSim, dt: float) -> void:
 	over_.position = Vector3(at.x, CraterGround.LAVA + 4.4, at.z); over_.light_energy = 2.6 * float(there); over_.light_color = _mood.lerp(Color(1, .86, .70), .55)
 	for c in cairns:
 		var P: Vector3 = c[1]; if P.distance_squared_to(main.cam_pos) > 1600.0 or P.y < rim.flood + .3: continue
-		if c[0] in s.flows: if randf() < dt * 3.0: _smoke(P, .3)
+		if c[0] in s.flows:
+			if randf() < dt * 3.0: _smoke(P, .3)
 		elif randf() < dt * 15.0: main.fx.puff(P + Vector3(randf_range(-.10, .10), 0, randf_range(-.10, .10)), Vector3(randf_range(-.15, .15), randf_range(.7, 1.5), randf_range(-.15, .15)), Color(2.2, .95, .22), randf_range(.16, .30), randf_range(.35, .6), -.6, -.35, 0)
 func clear_of(p: Vector3) -> Vector3: var d := Vector2(p.x, p.z).length(); return p if d < CraterGround.EDGE - .9 else Vector3(p.x, p.y, p.z) * Vector3((CraterGround.EDGE - .9) / d, 1, (CraterGround.EDGE - .9) / d)
 
@@ -180,9 +181,13 @@ func _molten(s: HillSim, dt: float) -> void:
 		if s.erupts < 5.0: main.shake = maxf(main.shake, .20 * k)
 		fire.light_energy += 1.6 * k; fire.omni_range = 21.0 + 9.0 * k
 
-var _puffs := 0.0
+var _beat := 0
 ## Heat rising off whoever has sat up there too long, steam where they cool, salt in the eyes.
 func _bodies(s: HillSim, al: float, dt: float) -> void:
+	# Winding up: the picture draws in, and the phone beats faster in your hand
+	var wound: float = s.charge(main.me) if main.me and s.wind.has(main.me.id) else 0.0; tension = lerpf(tension, wound, 1.0 - exp(-dt * 12.0))
+	var step_ := int(wound * 4.0); if step_ > _beat and step_ < 4: main.thump(14 + 14 * step_)
+	_beat = step_
 	for i in rim.pools.size(): if (i == 3 or rim.flood < 0) and randf() < dt * .9: var q := rim.pools[i]; main.fx.puff(q + Vector3(randf_range(-1, 1), .1, randf_range(-1, 1)), Vector3(.1, .7, 0), Color(.85, .87, .90), .35, 2.2, -.05, 1.6, 0)
 	for r in s.runners:
 		if r.st != MatchSim.S.RUN: continue
@@ -241,11 +246,18 @@ func event(e: Dictionary, mine: bool, d: float) -> void:
 		"back": main.fx.burst(p, 8, 2.4, dust(p))
 		"wind": if mine: main.thump(15); if d < 12: snd.at("scratch", p, -4, .7)
 		"butt": snd.at("whoosh", p, 1.0 if mine else -5.0, 1.2 - e.x * .004); if mine: main.thump(20 + int(e.x * .5)); if randf() < .5: snd.say("effort", main.me, 0, -2.0)
+		"primed":
+			if mine: main.thump(70); snd.at("snap" if snd.streams.has("snap") else "scratch", p, 2, .7)
+			for k in 10: var a := k * TAU / 10; main.fx.puff(p + Vector3(cos(a), .15, sin(a)) * 1.1, Vector3(-cos(a), .35, -sin(a)) * 3.2, Color(2.2, 1.3, .5), .05, .28, 0, 0, 0)
 		"butted":
-			snd.at("butt", p, 6 if d < 30 else -4); main.fx.burst(p, 8, 3.0, dust(p)); main.jolt[e.who] = 1.0
-			if mine or main.me and e.x == main.me.id: main.thump(160 if mine else 70); main.shake = maxf(main.shake, .9 if mine else .4)
+			var k: float = s.blows.get(e.who, 0.0); var o: MatchSim.Runner = s.runners[e.who]; var v := Vector3(o.vel.x, 0, o.vel.z).normalized(); var gave: bool = main.me != null and e.x == main.me.id
+			snd.at("butt_big" if k > .5 else "butt", p, (9 if mine or gave else 4) if d < 30 else -4, lerpf(1.1, .9, k)); main.fx.burst(p, 10 + int(16 * k), 3.5 + 3.0 * k, dust(p)); main.jolt[e.who] = 1.0
+			for q in 8 + int(18 * k): var a := randf() * TAU; var u := Vector3(cos(a), 0, sin(a)); main.fx.puff(p + Vector3(0, .22, 0), (v * 1.4 + u * .8 + Vector3(0, randf_range(.1, .9), 0)) * randf_range(3, 9 + 6 * k), Color(2.4, 1.5, .7), randf_range(.02, .05), randf_range(.18, .4), 6.0, 0, 0)
+			for q in 16: var a := q * TAU / 16; var u := Vector3(cos(a), .06, sin(a)); main.fx.puff(p + u * .3, u * (4.0 + 5.0 * k), dust(p) * 1.5, .16 + .14 * k, .32, 5.0, 1.8, 0)      # a ring of it off the ground
+			if mine or gave: main.thump(int((150 if mine else 90) + 170 * k)); main.shake = maxf(main.shake, (.9 if mine else .55) + .8 * k); main.rig.punch(v * (.16 + .42 * k) * (1.0 if mine else .8))
 			if mine: main._own("curse", 1.0, .25)
-		"clash": snd.at("clash", p, 7); main.fx.burst(p, 16, 5.0, Color(1.6, 1.2, .7)); if mine or main.me and e.x == main.me.id: main.thump(260); main.shake = maxf(main.shake, 1.2)
+		"kick": main.fx.burst(p, 14, 4.0, Color(.6, .55, .5)); snd.at("whoosh", p, 4 if mine else -4, .8); if mine: main.thump(110); snd.say("effort", main.me, 0, 2.0)
+		"clash": snd.at("clash", p, 7); main.fx.burst(p, 16, 5.0, Color(1.6, 1.2, .7)); if mine or main.me and e.x == main.me.id: main.thump(320); main.shake = maxf(main.shake, 1.7); main.rig.punch((main.me.vel * Vector3(1, 0, 1)).normalized() * .5); snd.at("butt_big", p, 6, .8)
 		"skids": snd.at("slide", p, 0 if mine else -8, 1.3)
 		"clings": snd.at("scratch", p, 5 if mine else -2, .8); if mine: main.thump(130); snd.say("shock", main.me, 0, 2.0)
 		"claws": if d < 14 and not mine: snd.at("scratch", p, -8, 1.4)

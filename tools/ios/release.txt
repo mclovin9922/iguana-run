@@ -1,1 +1,1 @@
-0.12.0 infection rebuilt: play as a real snake, movement sight, pile-ons and rescues, linked holes, a cave-in and a sunrise
+0.13.0 king of the hill: new look, a throne that shows whose it is, a camera for holding it, heavier blows, more ways to save yourself, holding pays more than stealing

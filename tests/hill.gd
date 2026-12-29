@@ -42,9 +42,9 @@ func _ground() -> void:
 func _throne() -> void:
 	var L := []
 	for n in 5:
-		var s := few(maxi(n, 1)); for i in n: on(s, i, 2.3, (i - (n - 1) * .5) * .95)
+		var s := few(maxi(n, 1)); for i in n: on(s, i, Tune.SLAB_RADIUS * .74, (i - (n - 1) * .5) * .95)
 		var top := 0.0; var fell := 0
-		for k in 45:
+		for k in 105:
 			for i in n: if s.runners[i].st == MatchSim.S.RUN: s.runners[i].stamina = 1.0
 			s.step(); top = maxf(top, s.tilt())
 		for i in n: fell += int(s.runners[i].st != MatchSim.S.RUN or not s.on_throne(s.runners[i]))
@@ -92,15 +92,16 @@ func _fight() -> void:
 			if how == "stomp" and hung > .5 and s.clings.has(0): b.pos = s.clings[0][1]; b.pos.y = c.height(b.pos.x, b.pos.z); b.input.leap = true
 			s.step(); e.append_array(s.events); s.events.clear(); t += 1.0 / 30
 		say(has(e, "clings") and (has(e, "climbs") if how == "taps" else has(e, "lets_go") and not has(e, "climbs")) and (how != "stomp" or has(e, "stomp")) and (how != "nothing" or absf(hung - 2.0) < .1), "knocked off the ledge, %s: hung %.1f s and %s" % [how, hung, "climbed back" if has(e, "climbs") else "fell"])
+	if not Tune.HILL_SNEEZE: return
 	s = few(2); a = on(s, 0); b = on(s, 1, 1.6, 0); a.yaw = MatchSim.dir_yaw(1, 0); a.input.spit = true; e = run(s, .2); say(has(e, "blinded") and s.blind.has(1), "a sneeze blinds whoever is in front"); a.input.spit = true; e = run(s, .2); say(not has(e, "sneeze"), "and cannot be done again at once"); run(s, 1.0); say(not s.blind.has(1), "it wears off")
 
 func _steal() -> void:
 	var drop := func(s: HillSim, i: int): s.kill(s.runners[i], MatchSim.K.LAVA)
 	var s := few(4); s.held = {0: 12.0, 1: 7.0, 2: 3.0}; for i in 4: s.runners[i].pos = c.highs[i * 2]
-	s.shoved[0] = [1, s.time - 1.0]; drop.call(s, 0); s.step(); say(is_equal_approx(s.held[0], 7.0) and is_equal_approx(s.held[1], 12.0), "shoved in: one group each way")
+	s.shoved[0] = [1, s.time - 1.0]; drop.call(s, 0); s.step(); say(is_equal_approx(s.held[0], 12.0 - Tune.STEAL_WORTH) and is_equal_approx(s.held[1], 7.0 + Tune.STEAL_WORTH), "shoved in: %.1f s each way" % Tune.STEAL_WORTH)
 	s.shoved[2] = [3, s.time]; drop.call(s, 2); s.step(); say(is_equal_approx(s.held[2], 3.0) and s.held.get(3, 0.0) == 0.0, "nothing lit, nothing taken")
 	s = few(4); s.held = {0: 12.0, 1: 7.0}; for i in 4: s.runners[i].pos = c.highs[i * 2]
-	s.shoved[0] = [1, s.time - 3.5]; s.slid[0] = [2, s.time]; drop.call(s, 0); s.step(); say(is_equal_approx(s.held.get(2, 0.0), 5.0) and is_equal_approx(s.held[1], 7.0), "an old shove does not count, the one who tipped it does")
+	s.shoved[0] = [1, s.time - 3.5]; s.slid[0] = [2, s.time]; drop.call(s, 0); s.step(); say(is_equal_approx(s.held.get(2, 0.0), Tune.STEAL_WORTH) and is_equal_approx(s.held[1], 7.0), "an old shove does not count, the one who tipped it does")
 	s = few(4); s.held = {0: 12.0}; for i in 4: s.runners[i].pos = c.highs[i * 2]
 	drop.call(s, 0); s.step(); say(is_equal_approx(s.held[0], 12.0), "nobody's doing: nothing lost")
 	# All at once, in every order
@@ -111,8 +112,8 @@ func _steal() -> void:
 		s.step(); var sum := 0.0; for v in s.held.values(): sum += v
 		same = same and is_equal_approx(sum, 40.0); if first.is_empty(): first = s.held.duplicate()
 		for k in first: same = same and is_equal_approx(first[k], s.held[k])
-	say(same and is_equal_approx(first[0], 11.0) and is_equal_approx(first[2], 6.0) and is_equal_approx(first[3], 17.0), "four fall at once: the same in any order, none lost or made")
-	s = few(3); s.held = {0: 36.0, 1: 8.0}; for i in 3: s.runners[i].pos = c.highs[i * 2]
+	say(same and is_equal_approx(first[0], 11.0) and is_equal_approx(first[2], 1.0 + Tune.STEAL_WORTH) and is_equal_approx(first[3], 22.0 - Tune.STEAL_WORTH), "four fall at once: the same in any order, none lost or made")
+	s = few(3); s.held = {0: 38.0, 1: 8.0}; for i in 3: s.runners[i].pos = c.highs[i * 2]
 	s.shoved[1] = [0, s.time]; drop.call(s, 1); s.step(); say(s.over and s.winner == s.runners[0] and s.ended == "stolen", "a steal that lights the eighth wins there and then")
 
 func _heat() -> void:
@@ -137,15 +138,21 @@ func _volcano() -> void:
 	say(c.flood < CraterGround.TERRACE - .4 and c.flood > 5.0, "it stops at %.2f, below the ledge at %.2f; %.1f s of warning" % [c.flood, CraterGround.TERRACE, warn]); say(s.phase == HillSim.P.FLOATS and s.stays, "the slab stays")
 	say(s.runners.all(func(r): return r.st == MatchSim.S.DEAD or r.pos.y > 5.3), "everybody left is above it")
 
+var R0 := []
 func _play(n: int, from: int) -> void:
 	for m in n:
-		var s := HillSim.new(from + m, 0, c); var lead := ""; var deaths := 0; var low := 4; var cuts := {}; var ticks := 0; var cost := 0; var spines := 0; var rocks := 0
+		var s := HillSim.new(from + m, 0, c); var lead := ""; var deaths := 0; var low := 4; var cuts := {}; var ticks := 0; var cost := 0; var spines := 0; var rocks := 0; var why := {}; var use_ := {free = 0, one = 0, more = 0, gone = 0}
 		while not s.over:
-			var u := Time.get_ticks_usec(); s.step(); cost += Time.get_ticks_usec() - u; ticks += 1; low = mini(low, range(4).filter(func(k): return c.streams[k] < 0).size())
+			var hit := s.shoved.duplicate(); var tip := s.slid.duplicate(); var u := Time.get_ticks_usec(); s.step(); cost += Time.get_ticks_usec() - u; ticks += 1; low = mini(low, range(4).filter(func(k): return c.streams[k] < 0).size())
 			for e in s.events:
-				if e.t == "death": deaths += 1; rocks += int(e.x == MatchSim.K.EMBER)
+				if e.t == "death": 
+					deaths += 1; rocks += int(e.x == MatchSim.K.EMBER); var v := s.runners[e.who]; var P: Vector3 = v.pos; var d := Vector2(P.x, P.z).length()
+					var w := "rock" if e.x == MatchSim.K.EMBER else "fell off the world" if e.x != MatchSim.K.LAVA else "shoved" if s.time - hit.get(v.id, [0, -99.0])[1] < 2.5 else "foot" if d > CraterGround.LAKE + 1.0 else "slab sank" if s.phase != HillSim.P.FLOATS else "tipped" if s.time - tip.get(v.id, [0, -99.0])[1] < 1.5 else "jump"; why[w] = why.get(w, 0) + 1
+				if e.t in ["clings", "climbs", "kick", "butted", "tips"]: why[e.t] = why.get(e.t, 0) + 1
 				if e.t == "spine": spines += 1
 				if e.t == "erupts": var b := s.goal.best(s); lead = b.name if b else "nobody"
 			for r in s.runners: var w := Vector2(r.pos.x, -r.pos.z).rotated(-CraterGround.SHORT); if absf(w.y) < 1.0 and w.x < 19.4 and w.x > 17.0 and r.pos.y > 3.0: cuts[str(r.id) + "/" + str(int(s.time / 8))] = true
-			s.events.clear()
-		var R := s.report(); R["ahead at the eruption"] = lead; R["deaths"] = deaths; R["by rocks"] = rocks; R["ways open, least"] = low; R["short cuts"] = cuts.size(); R["ms a tick"] = snappedf(cost / 1000.0 / ticks, .01); print("MATCH ", from + m, " ", R)
+			s.events.clear(); var up := s.runners.filter(func(q): return s.on_throne(q)).size(); use_["gone" if s.phase != HillSim.P.FLOATS else "free" if up == 0 else "one" if up == 1 else "more"] += 1
+		for k in use_: use_[k] = roundi(100.0 * use_[k] / ticks)
+		R0 = [why, use_]
+		var R := s.report(); R["ahead at the eruption"] = lead; R["deaths"] = deaths; R["by rocks"] = rocks; R["ways open, least"] = low; R["short cuts"] = cuts.size(); R["ms a tick"] = snappedf(cost / 1000.0 / ticks, .01); print("MATCH ", from + m, " ", R, " WHY ", R0)

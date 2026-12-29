@@ -33,6 +33,9 @@ var hold := 0.0                     # 1 while you are standing on what everybody
 var near := 0.0                     # and while you are going round the outside of it
 var _lean_in := 0.0
 var _mid := Vector3.ZERO
+var _blow := Vector3.ZERO
+## The whole picture is knocked, and swings back.
+func punch(v: Vector3) -> void: _blow = v
 var _lift := 0.0                    # raised to see over something in the way, 0..1
 
 func reset() -> void:
@@ -250,7 +253,7 @@ func update(al: float, dt: float) -> void:
 	_lift = move_toward(_lift, 1.0 if reach < .8 and not r.under else 0.0, dt * (9.0 if reach < .8 else .9))
 	_pull = reach if reach < _pull else lerpf(_pull, reach, 1.0 - exp(-dt * lerpf(3.0, 6.0, fw)))
 	var spd := Vector2(r.vel.x, r.vel.z).length()
-	cam.fov = lerpf(cam.fov, wide + (clampf(spd - 6, 0, 6) * 2.4 + dread * 3.0) * (1.0 - fw) * (1.0 - hw), 1.0 - exp(-dt * 5))
+	cam.fov = lerpf(cam.fov, wide + (clampf(spd - 6, 0, 6) * 2.4 + dread * 3.0) * (1.0 - fw) * (1.0 - hw) - 7.0 * main.world.tension + 14.0 * _blow.length(), 1.0 - exp(-dt * 5))
 
 	# What it looks at
 	var at := P + f * (2.6 if not air else .1) + Vector3(0, ahead, 0)
@@ -262,6 +265,7 @@ func update(al: float, dt: float) -> void:
 	var bob: float = (sin(gt * 19.0) * .018 + sin(gt * 6.2) * .045 * main.gasp) * clampf(spd / 8.0, 0, 1) if r.st == MatchSim.S.RUN else 0.0
 	var shake: float = main.shake; var sh := maxf(shake * shake, dread * .06 + .02 * clampf(spd / 9.0, 0, 1))
 	var o := Vector3(sin(gt * 47), sin(gt * 53 + 1), sin(gt * 41 + 2)) * sh * .13
+	_blow *= exp(-dt * 8.0); o += _blow * cos(_blow.length() * 9.0)
 	var lens := eye.lerp(c, _pull) + o + Vector3(0, bob, 0); lens.y = maxf(lens.y, main.ground_h.call(lens.x, lens.z) + .14)
 	var room := lens.distance_to(eye)             # squeezed right in: look down from above instead of through you
 	if room < 1.25 and low < .3 and not r.under: lens += Vector3(0, (1.25 - room) * (1.0 - low / .3), 0)

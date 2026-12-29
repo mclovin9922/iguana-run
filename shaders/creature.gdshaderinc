@@ -159,7 +159,7 @@ void fragment() {
 	if (lost > 0.5 && !FRONT_FACING) a = mix(vec3(0.10, 0.075, 0.065), vec3(0.24, 0.02, 0.018), gore);      // the stump
 	float paint = 0.0;
 	if (side_ > 0.5) {      // broad bands over the back, worn thin where the skin is rough
-		vec3 tc = side_ > 8.5 ? vec3(0.60, 0.70, 0.80) : TEAM[int(side_ - 0.5) % 8]; float band = smoothstep(0.10, 0.34, sin(along_ * 34.0 + 1.1 + sin(up_ * 60.0) * 0.25)) * smoothstep(0.036, 0.060, up_) * smoothstep(-0.37, -0.33, along_) * (1.0 - smoothstep(0.30, 0.42, along_));
+		vec3 tc = side_ > 8.5 ? vec3(0.46, 0.53, 0.60) : TEAM[int(side_ - 0.5) % 8]; float band = smoothstep(0.10, 0.34, sin(along_ * 34.0 + 1.1 + sin(up_ * 60.0) * 0.25)) * smoothstep(0.036, 0.060, up_) * smoothstep(-0.37, -0.33, along_) * (1.0 - smoothstep(0.30, 0.42, along_));
 		paint = max(band, step(0.0005, horn) * 0.9) * (1.0 - eye) * (0.72 + 0.28 * sc.z); a = mix(a, tc * (0.35 + 0.65 * clamp(l * 2.2, 0.0, 1.0) + 0.2), paint * 0.88);
 	}
 	NORMAL = mix(N, normalize(NORMAL), eye);

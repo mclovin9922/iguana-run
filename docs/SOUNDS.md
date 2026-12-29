@@ -101,7 +101,8 @@ Placeholders are made by code in `tools/pipeline/`. Anything that replaces them 
 | `cheer_all.ogg` | 4.5 s | Resort: cheers and clapping for the giant cake | placeholder, layered from the game's recorded voices |
 | `fanfare.ogg` | 3.0 s | Resort: horns as the giant cake is wheeled out | placeholder, synthesized |
 | `prize.ogg` | 1.6 s | Food safely home. On the crater: a point, or taking the hill | placeholder |
-| `butt.ogg` | 0.7 s | Crater: two skulls meeting | placeholder |
+| `butt.ogg` | 0.6 s | Crater: a quick headbutt landing | placeholder |
+| `butt_big.ogg` | 1.2 s | Crater: a full charge landing, deep, with grit after it; also under a clash | placeholder |
 | `beam.ogg` | 2.2 s | Crater: the match won | placeholder |
 | `rumble.ogg` | 2.8 s | Crater: the mountain grumbling before lava comes down a way up | placeholder |
 | `bubbles.ogg` | 2.6 s | Crater: lava boiling where the next slab will rise | placeholder |

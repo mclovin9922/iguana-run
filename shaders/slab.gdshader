@@ -34,7 +34,7 @@ void fragment() {
 		vec3 ember = vec3(0.80, 0.16, 0.02) * (0.10 + 1.1 * pow(1.0 - abs(texture(foam, lp.xz * 0.8).b * 2.0 - 1.0), 5.0));
 		float wave = call * (0.45 + 0.55 * pow(0.5 + 0.5 * sin(sim_time * 3.2 - d * 7.0), 2.0)); vec3 come = vec3(1.0, 0.62, 0.20) * wave;
 		vec3 on = mix(ember, mix(fire * vec3(0.80, 0.45, 0.30), min(fire * vec3(1.0, 1.15, 1.5) + 0.05, vec3(1.0)), smoothstep(0.30, 0.68, mol)), full); on = max(on, come); on = mix(on, vec3(1.0, 0.10, 0.03) * (0.35 + 0.65 * step(0.45, fract(sim_time * 3.0 + floor(a) * 0.37))), strife * (1.0 - full * 0.4));
-		em = max(em, on * cut_ * (1.0 - crack * 0.5)); em = max(em, (come + fire * (1.0 - call) * 0.55 * (1.0 - strife) * step(0.001, fill)) * line);
+		c *= 1.0 - 0.92 * cut_; em = max(em, on * cut_ * (1.0 - crack * 0.5)); em = max(em, (come + fire * (1.0 - call) * 0.55 * (1.0 - strife) * step(0.001, fill)) * line);
 		em += c * fire * 0.7 * smoothstep(0.42, 0.0, abs(d - 0.80)) * max(call * wave, step(0.001, fill)) * (1.0 - strife);
 	}
 	ALBEDO = to_light(c); ROUGHNESS = 0.85; SPECULAR = 0.35;

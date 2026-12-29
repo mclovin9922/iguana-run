@@ -26,7 +26,7 @@ func report() -> Dictionary:
 	var w := winner.id; return {seconds = snappedf(time, .1), ended = ended, winner = winner.name, held = snappedf(own.get(w, 0.0), .1), longest = snappedf(longest.get(w, 0.0), .1), stole = took.get(w, 0), groups = lit(winner), erupted = snappedf(time - erupts, .1) if erupts >= 0 else -1.0}
 
 func _seat(humans: int) -> void:
-	trick = "butt"; spare = "sneeze"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
+	trick = "butt"; spare = "sneeze" if Tune.HILL_SNEEZE else "none"; goal = HillGoal.new(); limit = Tune.HILL_SECONDS; mortal = false; var c := crater
 	c.flood = CraterGround.FLOOD_LOW; c.slab.on = false; c.slab.r = Tune.SLAB_RADIUS; c.slab.lean = Vector2.ZERO; for i in 4: c.streams[i] = -1.0; c.stream_from[i] = 0.0
 	var S := range(c.starts.size()); for i in range(S.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t: int = S[i]; S[i] = S[j]; S[j] = t
 	flow_t = -Tune.STREAM_FIRST; lay_ways(33.0); spot = rng.randi() % 3; phase = P.BUBBLES; left = Tune.SLAB_BUBBLES
@@ -140,11 +140,11 @@ func culprit_of(r: Runner) -> int:
 ## order they are looked at in changes nothing, and no group is lost or made on the way.
 func _steals() -> void:
 	if fallen.is_empty(): return
-	var had := {}; for r in fallen: had[r.id] = lit(r)
+	var had := {}; for r in fallen: had[r.id] = held.get(r.id, 0.0) if lit(r) > 0 else 0.0
 	for r in fallen:
 		var by := culprit_of(r); shoved.erase(r.id); slid.erase(r.id)
 		if by < 0 or had[r.id] <= 0 or winner: continue
-		held[r.id] = held[r.id] - HillGoal.EACH; held[by] = held.get(by, 0.0) + HillGoal.EACH; took[by] = took.get(by, 0) + 1; ev("steals", r.pos, by, r.id)
+		var n := minf(Tune.STEAL_WORTH if erupts < 0 else Tune.STEAL_WORTH_LATE, had[r.id]); held[r.id] = held[r.id] - n; held[by] = held.get(by, 0.0) + n; took[by] = took.get(by, 0) + 1; ev("steals", r.pos, by, r.id)
 	fallen.clear()
 
 # --- The volcano ------------------------------------------------------------------------
@@ -223,6 +223,7 @@ func _move(r: Runner) -> void:
 	_winds(r)
 	if glide.has(r.id): r.input.move = Vector2.ZERO; r.input.sprint = false
 	if r.input.leap and _stomps(r): r.input.leap = false
+	if r.input.leap and save_me(r): _kicks(r)
 	if r.input.spit: _sneezes(r)
 	super(r)
 
@@ -236,6 +237,21 @@ var clings := {}                # runner id: [seconds left, the edge, outward, t
 var blind := {}                 # runner id: seconds of it left
 var spat := {}                  # runner id: until the next sneeze
 
+var kicked := {}                # runner id: until it can save itself like this again
+var snagged := {}               # runner id: until claws can find an edge like that again
+var blows := {}                 # runner id: how hard it was last hit, 0 to 1
+
+## Thrown clear of everything, with nothing under you: one kick at the air, back the way you came.
+func save_me(r: Runner) -> bool:
+	if r.st != S.RUN or clings.has(r.id) or kicked.get(r.id, 0.0) > 0 or time - shoved.get(r.id, [0, -99.0])[1] > Tune.KICK_WITHIN: return false
+	return r.pos.y > floor_under(r.pos) + .25 and crater.lava(r.pos.x, r.pos.z) > floor_under(r.pos) - .1
+func _kicks(r: Runner) -> void:
+	r.input.leap = false; kicked[r.id] = Tune.KICK_COOLDOWN; var d := Vector2(r.pos.x, r.pos.z).length(); var b := crater.slab; var to := Vector2.ZERO
+	if d > CraterGround.LAKE + 1.0: to = -Vector2(r.pos.x, r.pos.z)
+	else:
+		var away := Vector2(b.at.x - r.pos.x, b.at.y - r.pos.z); to = away if b.on and away.length() - b.r < CraterGround.LAKE + .8 - d else Vector2(r.pos.x, r.pos.z)
+	to = to.normalized() * Tune.KICK_SPEED; r.vel = Vector3(to.x, Tune.KICK_UP, to.y); r.stun = 0.0; r.yaw = dir_yaw(to.x, to.y); r.peak = -99.0; ev("kick", r.pos, r.id)
+
 func tapping(r: Runner) -> bool: return clings.has(r.id) or super(r)
 func can_trick(r: Runner) -> bool: return cool.get(r.id, 0.0) <= 0 and r.st == S.RUN and r.stun <= 0 and not clings.has(r.id) and not glide.has(r.id)
 func _trick(_r: Runner) -> void: pass
@@ -245,8 +261,16 @@ func _winds(r: Runner) -> void:
 	if r.input.roll and not wind.has(r.id) and can_trick(r): wind[r.id] = 0.0; ev("wind", r.pos, r.id)
 	if not wind.has(r.id): return
 	if r.stun > 0: wind.erase(r.id); return
-	if r.input.use and wind[r.id] < Tune.BUTT_HOLD: wind[r.id] += DT; return
+	if r.input.use and wind[r.id] < Tune.BUTT_HOLD:
+		var was := charge(r); wind[r.id] += DT; if was < 1.0 and charge(r) >= 1.0: ev("primed", r.pos, r.id)
+		return
 	var k := charge(r) if wind[r.id] > .15 else 0.0; wind.erase(r.id)
+	var best := deg_to_rad(Tune.BUTT_HELP); var turn := 0.0
+	for o in runners:
+		if o == r or o.st != S.RUN or o.safe > 0 or clings.has(o.id) or absf(o.pos.y - r.pos.y) > 1.0: continue
+		var to := o.pos + o.vel * .10 - r.pos; if Vector2(to.x, to.z).length() > lerpf(3.2, 5.4, k): continue
+		var a := wrapf(dir_yaw(to.x, to.z) - r.yaw, -PI, PI); if absf(a) < best: best = absf(a); turn = a
+	r.yaw += turn
 	butt[r.id] = [lerpf(Tune.BUTT_SECONDS[0], Tune.BUTT_SECONDS[1], k), k]; cool[r.id] = lerpf(Tune.BUTT_COOLDOWN[0], Tune.BUTT_COOLDOWN[1], k); r.leap = 0.0; ev("butt", r.pos, r.id, int(k * 100))
 
 func _lunges(r: Runner) -> void:
@@ -262,7 +286,7 @@ func _lunges(r: Runner) -> void:
 		if k >= Tune.BUTT_CHARGED and butt.has(o.id) and butt[o.id][1] >= Tune.BUTT_CHARGED and u.dot(f) < -.5:
 			butt.erase(o.id); _throw(r, -f, Tune.CLASH_THROWS, Tune.BUTT_LIFTS[0], Tune.CLASH_STUN, o); _throw(o, f, Tune.CLASH_THROWS, Tune.BUTT_LIFTS[0], Tune.CLASH_STUN, r); ev("clash", (r.pos + o.pos) * .5, r.id, o.id); return
 		var away := (f * .75 + d.normalized() * .25).normalized(); var hard := lerpf(Tune.BUTT_THROWS[0], Tune.BUTT_THROWS[1], k) * (Tune.HEAT_FRESH_BUTT if fresh(r) else 1.0) * (Tune.HEAT_THROWN if hot(o) else 1.0)
-		_throw(o, away, hard, lerpf(Tune.BUTT_LIFTS[0], Tune.BUTT_LIFTS[1], k), lerpf(Tune.BUTT_STUN[0], Tune.BUTT_STUN[1], k), r); r.vel = -f * 2.5; ev("butted", (r.pos + o.pos) * .5, o.id, r.id); return
+		_throw(o, away, hard, lerpf(Tune.BUTT_LIFTS[0], Tune.BUTT_LIFTS[1], k), lerpf(Tune.BUTT_STUN[0], Tune.BUTT_STUN[1], k), r); r.vel = -f * 2.5; blows[o.id] = k; ev("butted", (r.pos + o.pos) * .5, o.id, r.id); return
 	if B[0] <= 0:
 		butt.erase(r.id); if k >= Tune.BUTT_CHARGED: glide[r.id] = [Tune.BUTT_SLIDES, Vector3(r.vel.x, 0, r.vel.z)]; ev("skids", r.pos, r.id)
 		else: r.vel.x *= .5; r.vel.z *= .5
@@ -278,13 +302,23 @@ func _catches(r: Runner) -> bool:
 	var out := Vector3(r.pos.x - r.prev.x, 0, r.pos.z - r.prev.z).normalized(); clings[r.id] = [Tune.CLING_SECONDS, Vector3(r.prev.x, g, r.prev.z), out, 0.0, was]
 	r.vel = Vector3.ZERO; r.stun = 0.0; r.peak = -99.0; r.leap = 0.0; wind.erase(r.id); ev("clings", r.pos, r.id); return true
 
+## Coming down just short of an edge, by a poor jump or a poor shove: claws find it, once in a while.
+func _snags(r: Runner) -> bool:
+	if r.vel.y > 0 or clings.has(r.id) or snagged.get(r.id, 0.0) > 0 or r.pos.y > CraterGround.LAVA + .55 or r.pos.y < CraterGround.LAVA - .3: return false
+	var d := Vector2(r.pos.x, r.pos.z).length(); if d > CraterGround.LAKE + .4: return false
+	var b := crater.slab; var u := Vector2(r.pos.x - b.at.x, r.pos.z - b.at.y); if b.over(r.pos.x, r.pos.z) or not crater.molten(r.pos.x, r.pos.z): return false
+	var gap := u.length() - b.r; var slab_: bool = b.on and phase != P.SINKS and gap < CraterGround.LAKE + .35 - d; if not slab_: gap = CraterGround.LAKE + .35 - d
+	if gap > (Tune.SNAG_WITHIN if time - shoved.get(r.id, [0, -99.0])[1] > 1.5 else Tune.SNAG_WITHIN * .6): return false
+	var out := Vector3(u.x, 0, u.y).normalized() if slab_ else -Vector3(r.pos.x, 0, r.pos.z).normalized(); var at := Vector3(b.at.x, 0, b.at.y) + out * (b.r - .12) if slab_ else -out * (CraterGround.LAKE + .75)
+	at.y = floor_under(at); snagged[r.id] = Tune.SNAG_AGAIN; clings[r.id] = [Tune.CLING_SECONDS, at, out, 0.0, slab_]; r.vel = Vector3.ZERO; r.stun = 0.0; r.peak = -99.0; r.leap = 0.0; wind.erase(r.id); ev("clings", r.pos, r.id); return true
+
 func _hangs(r: Runner) -> void:
 	var C: Array = clings[r.id]; var at: Vector3 = C[1]; var out: Vector3 = C[2]; _mends(r); C[0] -= DT
 	if C[4]: at.y = floor_under(at)
 	r.vel = Vector3.ZERO; r.pos = at + out * .42 + Vector3(0, -.62, 0); r.yaw = lerp_angle(r.yaw, dir_yaw(-out.x, -out.z), .35); r.input.roll = false
 	if r.input.mash: C[3] += 1.0 / Tune.CLING_TAPS; ev("claws", r.pos, r.id)
 	if C[3] >= 1.0:
-		clings.erase(r.id); r.pos = at - out * .55; r.pos.y = floor_under(r.pos); r.vel = -out * 3.0; r.safe = .5; shoved.erase(r.id); ev("climbs", r.pos, r.id)
+		clings.erase(r.id); r.pos = at - out * .55; r.pos.y = floor_under(r.pos); r.vel = -out * 3.0; r.safe = .9; shoved.erase(r.id); ev("climbs", r.pos, r.id)
 	elif C[0] <= 0 or r.pos.y < crater.lava(r.pos.x, r.pos.z) or C[4] and not crater.slab.over(at.x, at.z, .2) or not C[4] and crater.molten(at.x, at.z): _falls(r)
 
 func _falls(r: Runner) -> void: var out: Vector3 = clings[r.id][2]; clings.erase(r.id); r.pos += out * .35; r.vel = out * 2.5; r.stun = .8; r.peak = r.pos.y; ev("lets_go", r.pos, r.id)
@@ -298,7 +332,7 @@ func _stomps(r: Runner) -> bool:
 	var o := hanging_by(r); if o == null: return false
 	shoved[o.id] = [r.id, time]; ev("stomp", clings[o.id][1], o.id, r.id); _falls(o); r.cool = .6; r.vel.y = 2.4; r.pos.y += .05; return true
 
-func can_spare(r: Runner) -> bool: return spat.get(r.id, 0.0) <= 0 and r.stun <= 0
+func can_spare(r: Runner) -> bool: return Tune.HILL_SNEEZE and spat.get(r.id, 0.0) <= 0 and r.stun <= 0
 func _sneezes(r: Runner) -> void:
 	if not can_spare(r): return
 	spat[r.id] = Tune.SNEEZE_COOLDOWN; ev("sneeze", r.pos, r.id); var f := Vector3(-sin(r.yaw), 0, -cos(r.yaw))
@@ -309,7 +343,7 @@ func _sneezes(r: Runner) -> void:
 
 func _arrive(r: Runner) -> void:
 	if r.st != S.RUN: return
-	_lunges(r); if _catches(r): return
+	_lunges(r); if _catches(r) or _snags(r): return
 	_walls(r)
 	_slips(r)
 	if r.bot and r.leap > 0 and crater.slab.over(r.pos.x, r.pos.z): r.think = minf(r.think, .03)      # it looks where it lands
@@ -332,7 +366,7 @@ func _lost(r: Runner) -> void:
 func _land(r: Runner, y: float, sea: bool) -> void: r.hp = 1.0; super(r, y, sea)      # a fall off the cone winds you, no worse
 
 func _hazards() -> void:
-	for D in [cool, spat]: for k in D: D[k] = maxf(0.0, D[k] - DT)
+	for D in [cool, spat, kicked, snagged]: for k in D: D[k] = maxf(0.0, D[k] - DT)
 	_float(); _warms(); _count(); _steals(); _flows(); _erupts()
 	for k in after.keys():
 		after[k] -= DT
@@ -355,6 +389,7 @@ func shore(i: int, off := 0.0) -> Vector3:
 func _brain(r: Runner) -> void:
 	if clings.has(r.id): r.input.mash = rng.randf() < DT * lerpf(Tune.BOT_TAPS_MIN, Tune.BOT_TAPS_MAX, r.skill); return
 	super(r); r.input.spit = false
+	if save_me(r): r.input.leap = rng.randf() < DT * (.6 + r.skill * 5.0); return
 	if blind.has(r.id): r.input.move = Vector2.from_angle(r.id * 2.1 + time * 2.5) * .5; r.input.use = false; return
 	if hanging_by(r) and rng.randf() < DT * (1.0 + r.skill * 5.0): r.input.leap = true
 	_swings(r)
@@ -414,13 +449,13 @@ func others(r: Runner) -> int: return runners.filter(func(o): return o != r and 
 
 func _climbs(r: Runner, _up: bool) -> void:
 	var b := crater.slab; var off: float = (style[r.id] - .5) * .7; var S := shore(spot, off); var flat := Vector2(b.at.x - r.pos.x, r.pos.z - b.at.y)
-	if b.on and phase != P.SINKS and not (others(r) >= (2 if style[r.id] < .6 else 1) and style[r.id] > .3) and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
+	if b.on and phase != P.SINKS and not (others(r) >= (2 if style[r.id] < .35 else 1)) and flat.length() < b.r + 3.1 and r.pos.y > CraterGround.LAVA + .5:      # near enough to jump
 		var ready := r.cool <= 0 and r.stun <= 0 and b.y > CraterGround.LAVA + .4; var facing := Vector2(-sin(r.yaw), cos(r.yaw)).dot(flat.normalized())
 		if ready and facing > .85: r.bleap = true; r.want = flat.normalized()
 		else: r.want = flat.normalized() * (.12 if facing < .85 else .01)      # turn on the spot
 		return
 	var there := others(r)
-	if there >= (2 if style[r.id] < .6 else 1) and style[r.id] > .3: S = shore(spot, off + .75 * signf(off + .001))      # let them sort it out first
+	if there >= (2 if style[r.id] < .35 else 1): S = shore(spot, off + .75 * signf(off + .001))      # let them sort it out first
 	if go(r, S, .7): r.want = flat.normalized() * .02
 	r.bsprint = r.stamina > .4 or r.seen.get("dash", false) and r.stamina > .08; r.seen["dash"] = r.bsprint
 
@@ -466,6 +501,11 @@ func show(what: String, r: Runner) -> void:
 			phase = P.FLOATS; left = 40.0; var b := crater.slab; b.on = true; b.at = Vector2(crater.spots[spot].x, crater.spots[spot].z); b.y = CraterGround.LAVA + Tune.SLAB_FREE
 			for o in runners: var k := o.id if a[0] == "hold" else (o.id + 1) % 8; var q := Vector3(b.at.x, b.y, b.at.y) if k == 0 else shore(spot, (k - 2) * .5); o.pos = q; o.pos.y = maxf(course.height(q.x, q.z), q.y if k == 0 else 0.0); o.prev = o.pos; o.yaw = dir_yaw(b.at.x - q.x, b.at.y - q.z) + (PI * .5 if o == r else 0.0); held[o.id] = HillGoal.EACH * (o.id % 4 + 2.4)
 			crowded = false
+		"hit":      # yours, wound right up, about to land
+			phase = P.FLOATS; left = 40.0; var b := crater.slab; b.on = true; b.at = Vector2(crater.spots[spot].x, crater.spots[spot].z); b.y = CraterGround.LAVA + Tune.SLAB_FREE; var i := 0
+			for o in runners:
+				o.safe = 0.0; o.driver = null; o.pos = Vector3(b.at.x + [0.0, 1.9][i], b.y, b.at.y) if i < 2 else crater.starts[i]; o.prev = o.pos; o.yaw = dir_yaw(1, 0); i += 1
+			wind[r.id] = Tune.BUTT_CHARGE; r.input.use = false
 		"hot": heat[r.id] = Tune.HEAT_HOT; scorched[r.id] = true
 func film() -> Variant: var b := crater.slab; return [spot, phase, left, held.duplicate(), king.id if king else -1, crowded, scorched.duplicate(), wind.duplicate(), clings.duplicate(true), heat.duplicate(), [b.on, b.at, b.y, b.lean], crater.flood, crater.streams.duplicate(), crater.stream_from.duplicate(), erupts, flows.duplicate(), flow_t]
 func show_film(a: Variant) -> void:

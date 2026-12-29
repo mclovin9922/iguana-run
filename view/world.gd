@@ -62,6 +62,7 @@ func underfoot(P: Vector3) -> String: return "sand" if course.sandy(P.x, P.z) el
 func beds(_at: Vector3) -> Dictionary: return {}           # how loud each background sound is
 func mood() -> float: return 0.0      # how worked up the place itself is, for the drums
 ## The nearest place for the camera that is not inside a big animal.
+var tension := 0.0                  # 0 to 1: something of yours is wound up; the picture draws in
 func clear_of(p: Vector3) -> Vector3: return p
 func muffled() -> float: return 0.0                       # under the ground
 func blobs(_al: float) -> Array: return []                 # round shadows of big moving things: [nearness, (x, z, 0, -size)]

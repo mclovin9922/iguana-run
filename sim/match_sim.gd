@@ -195,6 +195,7 @@ func baked(_r: Runner) -> float: return 0.0           # how scorched, to 1
 func blinded(_r: Runner) -> float: return 0.0         # to 1
 func wound(_r: Runner) -> float: return 0.0           # how far a snake somebody is has coiled, to 1
 func zone(_r: Runner) -> Dictionary: return {}      # a place worth standing in, for the camera: {at, held, near, foe}
+func save_me(_r: Runner) -> bool: return false      # a leap now would get it out of trouble
 func peek(_r: Runner) -> Vector3: return Vector3.INF  # it is under the ground: where to look instead
 func tables() -> Array: return []                    # lists for the end card: [title, rows of place, name, what, who is asking, dimmed]
 func way_down(_r: Runner) -> int: return -1           # the hole beside it, if it could use one

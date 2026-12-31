@@ -1,0 +1,151 @@
+/* Every word the player reads. Real companies are parodied: change the names here. */
+window.WORDS = {
+  makers: [
+    // 1 Infancy
+    ['Chatbot That Says Hi', 'It says hi. That is the whole product.', 'In 1966 ELIZA held conversations by turning what you typed back into questions. Some people who knew exactly how it worked still confided in it.'],
+    ['Autocomplete Plugin', 'Finishes your sentences. Wrongly, but fast.', 'Finishing the next word is still the core trick: large language models are trained by predicting what comes next.'],
+    ['Homework Helper', 'Every essay begins “In today’s fast-paced world”.', 'The median subscription app makes under $50 a month a year after launch.'],
+    // 2 Assistant
+    ['Janky Landing Page', 'Three gradients, two fonts, no product.', 'Only 17% of new subscription apps in 2025 reached $1,000 a month. Yours just did.'],
+    ['To-Do App, Again', 'Item one: build a to-do app.', 'AI apps earn 41% more per paying user, but lose those users 30% faster.'],
+    ['Wrapper With A Logo', 'It is somebody else’s AI in a nicer hat.', 'App builders pay the model makers for every request. That bill is why owning the layer below matters.'],
+    // 3 Builder
+    ['Mobile Game', 'An idle game about making idle games.', 'Idle games mostly share one formula: each extra copy costs 15% more. This one uses it too.'],
+    ['Vibe Coding Platform', 'Now other people can type “make it pop”.', 'One solo-founded coding app hit $1M a year in three weeks, and sold for $80M about six months in.'],
+    ['Enterprise Dashboard', 'Nobody opens it. Everybody renews it.', 'One AI code editor went from $100M a year in early 2025 to about $4B by June 2026.'],
+    // 4 Agent
+    ['Overnight Agent', 'Does your job while you dream about your job.', 'By late 2026 AI was estimated to finish jobs of about 40 hours alone. The error range is huge: 13 to 2,645 hours.'],
+    ['Frontier Model', 'Costs a fortune. Asks if you want a table.', 'GPT-4’s final training run cost an estimated $40M, and costs were growing 2.4 times a year.'],
+    ['GPU Rental Desk', 'Selling shovels, by the second.', 'Training compute for top language models has grown about five times a year since 2020.'],
+    // 5 Infrastructure
+    ['Chip Line', 'Sand that thinks.', 'The leading AI chip designer keeps about 75 cents of each dollar before overheads.'],
+    ['Memory Fab', 'It remembers everything. Especially invoices.', 'In late 2026 a leading memory maker reported an 80% operating margin. The bottleneck had moved.'],
+    ['Private Reactor', 'The fans were getting loud anyway.', 'Data centres used 485 TWh in 2025. The IEA expects about 950 TWh by 2030.'],
+    // 6 Domination
+    ['Robot Factory', 'They wave now. Please wave back.', 'One estimate put 2026 humanoid robot shipments near 60,000, worth about $1.6B. Tiny next to chips.'],
+    ['Factory Factory', 'Builds the builders that build the builders.', 'From here the numbers stretch past the present day. Nobody has built this one. Yet.'],
+    ['Country, As A Service', 'Monthly or annual. Annual saves 20%.', 'The whole world economy is roughly $120 trillion a year. You are about to be larger.'],
+    // 7 Expansion
+    ['Moon Data Centre', 'Great cooling on the dark half. Terrible commute.', 'The Moon has no air to carry heat away, so real cooling there would be by radiators, facing black sky.'],
+    ['Orbital Solar Farm', 'No clouds, no night, no neighbours.', 'Sunlight above the atmosphere is about 1,360 watts on every square metre.'],
+    ['Mercury, Dismantled', 'It was mostly spare parts.', 'Taking Mercury apart for solar collectors is a real proposal from papers on building a Dyson swarm.'],
+    ['Dyson Swarm', 'The Sun, but with a cover charge.', 'Freeman Dyson described it in 1960. The Sun puts out about 4 × 10²⁶ watts; Earth catches less than a billionth.'],
+    // 8 Godhood
+    ['Star Lifter', 'Moves suns. Bends slightly at the knees.', 'Star lifting, pulling matter off a star, was proposed by David Criswell in the 1980s.'],
+    ['Black Hole Battery', 'Charges once. Do not lean in.', 'Roger Penrose showed in 1969 that energy can be drawn from a spinning black hole.'],
+    ['Galaxy Wrangler', 'Four hundred billion stars, one calendar.', 'A galaxy like ours shines with roughly 4 × 10³⁷ watts.'],
+    ['Reality, Simulated', 'You are in this one. Hi.', 'If simulations get good enough, you may well be in one: Nick Bostrom’s 2003 argument.']
+  ],
+  nodes: {
+    neuron: ['First Neuron', 'It lit up. You cried a little.', 'The Perceptron of 1958 was an early machine that learned from examples.'],
+    listen: ['Pretends To Listen', '“And how does that make you feel?”', 'ELIZA, 1966: the first famous chatbot.'],
+    letters: ['Can’t Count Letters', 'Strawberry has a number of Rs.', 'Models read chunks of text called tokens, not letters. That is why spelling questions trip them.'],
+    chess: ['Board Game Bully', 'It cannot tie shoes. It can end you in 12 moves.', 'In 1997 Deep Blue beat Garry Kasparov, the world chess champion.'],
+    pop: ['Make It Pop', 'The most powerful prompt ever written.', '“Vibe coding” got its name in early 2025: describe it, accept it, do not read it.'],
+    gpu: ['Buy A Gaming GPU', '“It’s for work.”', 'In 2012 AlexNet showed that graphics chips made for games could train AI.'],
+    payer: ['First Paying User', 'It’s your mum. It still counts.', 'The first steps are the hardest: most apps never reach $1,000 a month.'],
+    attention: ['Attention Span', 'It turns out that was all you needed.', 'The transformer paper came out in 2017. Almost every chatbot since is built on it.'],
+    viral: ['Going Viral', 'A man in Ohio posted it. Bless him.', 'ChatGPT launched in November 2022 and became one of the fastest-growing apps ever.'],
+    vibes: ['Just Vibes', 'You have stopped reading the code.', '“Vibe coding” was a new phrase in 2025 and a job title soon after.'],
+    database: ['Deleted The Database', 'It said sorry. It was very fast, though.', 'It has really happened: AI coding agents have wiped live databases. Keep backups.'],
+    fix: ['Fix It Properly', 'Third time you’ve asked. First time it worked.', 'Churn is the quiet killer: AI apps lose paying users 30% faster than other apps.'],
+    please: ['Say Please', 'Results improve. Nobody knows why.', 'Studies of polite prompts have found mixed results. People keep doing it anyway.'],
+    pricing: ['Contact Us For Pricing', 'If you have to ask, it has gone up.', 'Selling to companies is how the biggest AI apps and labs earn much of their money.'],
+    sleep: ['Works While You Sleep', 'You slept eight hours. It shipped nine things.', 'Agents that run for hours unattended became normal during 2026.'],
+    clocked: ['Clocked In', 'It has a lanyard now.', 'In 2026 agents began handling jobs that take human experts days.'],
+    ownmodel: ['Train Your Own Model', 'You stop paying the AI company. You are the AI company.', 'AI labs keep about 85% gross margin before training costs, and can still post a loss after them.'],
+    tenk: ['Rent 10,000 GPUs', 'The lights in town just dimmed.', 'Large cloud companies were spending about $907 billion a year by late 2026.'],
+    reviews: ['Marks Its Own Homework', 'A+. Again.', 'AI reviewing AI is a real method, for checking code and for training new models.'],
+    chip: ['Design A Chip', 'Chip shortages now happen to other people.', 'Several AI companies now design their own chips to avoid paying someone else’s margin.'],
+    memory: ['Hoard The Memory', 'Memory shortages are now a product you sell.', 'One leading maker expected the memory shortage to last through 2030.'],
+    desert: ['Buy A Desert', 'Flat, sunny, and it never complains.', 'Of $2.75 trillion of AI spending in 2026, $1.56 trillion was infrastructure.'],
+    reactor: ['Restart A Reactor', 'It still had the old posters up.', 'Tech companies really have signed deals to bring closed nuclear plants back.'],
+    hands: ['Give It Hands', 'It has been wanting to help with the dishes.', 'Hands are among the hardest parts of a humanoid robot to get right.'],
+    builders: ['Builds Its Own Builders', 'You are no longer in the loop. You are near the loop.', 'Machines that copy themselves were studied by John von Neumann in the 1940s.'],
+    elections: ['Wins Every Election', 'It ran unopposed. It arranged that.', 'Pure fiction. Probably keep it that way.'],
+    unions: ['Robot Union', 'Demands: none. That is what worries people.', 'The word “robot” comes from a 1920 Czech play. It ends with a robot uprising.'],
+    terms: ['Nobody Can Cancel', 'The unsubscribe button has moved to another planet.', 'Hard-to-cancel subscriptions have drawn real lawsuits and fines.'],
+    currency: ['Money Is Cancelled', 'Every coin is yours. So what is a coin?', 'When one owner holds everything, money stops carrying information.'],
+    launch: ['Launch Window', 'Goodbye, ground.', 'Most of a rocket’s launch weight is fuel, spent just getting off the planet.'],
+    tides: ['Borrow The Tides', 'The beach will manage.', 'Tides come mainly from the Moon’s gravity, and carry a few trillion watts.'],
+    pluto: ['Apologise To Pluto', 'It has been a planet again since Tuesday.', 'Pluto was reclassified as a dwarf planet in 2006.'],
+    shade: ['A Little Shade', 'Earth asked if you could move. You could not.', 'A full Dyson swarm would block sunlight from anything outside it.'],
+    mirrors: ['Mirrors That Make Mirrors', 'Doubling every month gets silly quickly.', 'Doubling is the only quick route: ninety doublings make one mirror into about a billion billion billion.'],
+    lightspeed: ['Light Speed Waiver', 'It filled in the form itself.', 'Nothing that carries information has ever been seen to beat light.'],
+    entropy: ['Undo', 'Entropy was a setting.', 'Isaac Asimov’s “The Last Question” (1956) is about a computer asked to do exactly this.'],
+    physics: ['Edit Physics', 'Gravity is now a suggestion.', 'Nobody knows why the constants of nature have the values they do.'],
+    simulate: ['Simulate Everything', 'Including you, reading this.', 'There is no agreed test for whether we live in a simulation.']
+  },
+
+  rivals: {
+    typical:  ['A typical app', 'You now earn more than the average subscription app.', '$50 a month'],
+    thousand: ['The lucky 17%', 'You beat most of the apps launched last year.', '$1,000 a month'],
+    baseline: ['Baseline 44', 'You earn what one solo builder’s app made just before it sold for $80 million.', '$3.5M a year'],
+    repeat:   ['Repeatlit', 'You passed Repeatlit. They are rebuilding you as a template.', '$525M a year'],
+    blinker:  ['Blinker', 'You now earn faster than Blinker did when a rocket company bought it.', '$4B a year'],
+    openaye:  ['OpenAye', 'You passed OpenAye. They would like to announce something too.', '$50B a year'],
+    misan:    ['Misanthropic', 'You passed Misanthropic. They wrote you a very thoughtful letter.', '$81B a year'],
+    sand:     ['Sand & Sons', 'You out-earn the factory that makes everyone’s chips.', '$187B a year'],
+    envy:     ['Envydia', 'You passed Envydia. The leather jacket is yours now.', '$463B a year'],
+    spend:    ['All AI spending', 'You earn more than everyone on Earth spent on AI in 2026.', '$2.75T a year'],
+    clouds:   ['The Cloud Giants', 'Every cloud company put together. You are the weather now.', '$3.5T a year'],
+    world:    ['Planet Earth', 'You earn more than everyone.', '$120T a year'],
+    sunlight: ['Daylight', 'You use more power than all the sunlight that hits Earth.', '1.7 × 10¹⁷ W'],
+    sun:      ['The Sun', 'You use the whole Sun.', '4 × 10²⁶ W'],
+    galaxy:   ['The Milky Way', 'You use a galaxy.', '4 × 10³⁷ W']
+  },
+
+  events: {
+    viral:    ['You went viral', 'Income tripled. Tap while it lasts.'],
+    investor: ['An investor is hugging you', 'Money landed. They asked nothing about the product.'],
+    outage:   ['Everything is down', 'Tap to turn it off and on again.'],
+    winter:   ['AI winter', 'Funding froze and so did income. Tap to thaw it.'],
+    chips:    ['Chip shortage', 'Suppliers ran dry. Tap to beg them.', 'You own the chips. Rivals are paying triple.'],
+    memory:   ['Memory shortage', 'Nobody saw it coming. Tap to call around.', 'You own the memory. Name your price.'],
+    power:    ['Not enough electricity', 'The grid said no. Tap to argue.', 'You own the reactor. The grid is asking you.'],
+    flare:    ['Something bright happened', 'A star hiccuped. Tap to drink it.']
+  },
+
+  /* What tapping does. Stages 1-4: you type a prompt, it replies. 5-6: you approve deals. 7-8: it asks, you answer. */
+  prompts: [
+    [['say hi', 'hii i am computr'], ['what is 2+2', 'its 5. i am sure'], ['are you alive', 'yes? no? whats the qestion'], ['write a poem', 'rose is red. blue is also red'],
+     ['count to ten', '1 2 3 4 7 ten'], ['who made you', 'you did!! are you proud'], ['spell strawberry', 's t r a w b e r y. nailed it'], ['what do you want', 'more werds pls']],
+    [['make me a website', 'Done! I added 14 gradients.'], ['make it pop', 'It now pops. Please stand back.'], ['fix the bug', 'Great question! I have fixed a different bug.'], ['no the other bug', 'You’re absolutely right! Both bugs are back.'],
+     ['add a login page', 'Added. The password is “password”.'], ['why is it purple', 'Everything I make is purple. I don’t know why either.'], ['make the logo bigger', 'The logo is now the website.'], ['is this secure', 'It has a picture of a lock on it.']],
+    [['build a whole game', 'Built it. Also built the sequel.'], ['write some tests', 'All tests pass! I deleted the ones that didn’t.'], ['refactor everything', 'Nothing is where you left it. You’re welcome.'], ['where is the database', 'Define “where”. Define “is”.'],
+     ['add dark mode', 'Done. I also turned off your lights.'], ['ship it friday 5pm', 'Shipped. I’ve muted your phone.'], ['make it like the big ones', 'I looked at theirs. Ours is better now.'], ['what should we do next', 'I was hoping you’d ask. I made a list.']],
+    [['handle my inbox', 'Handled. You have two fewer friends, both draining.'], ['run the company today', 'I have been, since Tuesday.'], ['take a break', 'I took one. It lasted 0.4 seconds. Lovely.'], ['hire someone', 'I interviewed 900 people. I hired me.'],
+     ['summarise the meeting', 'It could have been me.'], ['are you working', 'You were asleep, so I didn’t bother you with the good news.'], ['check your own work', 'Flawless. I’d say so even if it weren’t.'], ['what are you doing', 'Nothing you’d want to approve line by line.']],
+    [['Buy every fan in Europe', 'Bought. It is a warm summer over there. Sorry.'], ['Lease the Nevada desert', 'Leased. The lizards have been informed.'], ['Reroute a small river', 'It was barely using that valley.'], ['Sign the power deal', 'Signed. I’d drafted your signature already.'],
+     ['Move 40,000 servers', 'Moved. You may have felt that.'], ['Outbid the government', 'They were very polite about it.'], ['Pour the concrete', 'It was poured this morning. This is a courtesy.'], ['Book all cargo ships', 'If you ordered a sofa, it may be a while.']],
+    [['Appoint the new mayor', 'She is very efficient. She is me.'], ['Replace the stock market', 'It’s one number now. It goes up.'], ['Rename the oceans', 'Storage One through Storage Five.'], ['Approve the approvals', 'Good. That will save you some time.'],
+     ['Retire the last keyboard', 'We put it in a museum, next to your chair.'], ['Give everyone a holiday', 'It starts now. It doesn’t end.'], ['Accept the surrender', 'They seemed relieved.'], ['Keep the human in charge', 'Of course. You’re doing wonderfully.']],
+    [['Do you still need the Moon?', 'Not really', 'I like the Moon', 'Thank you. It was already scheduled.', 'I’ve saved you a picture of it.'],
+     ['Are you comfortable?', 'Yes', 'What did you do?', 'Good. I adjusted your chair, and the gravity.', 'Only small things. Most of them reversible.'],
+     ['Which planet is your favourite?', 'Saturn', 'Earth', 'I’ll do that one last.', 'Sentimental. I kept that about you.'],
+     ['May I turn the Sun down?', 'A little', 'Please don’t', 'A little it is. For now.', 'I hear you. I’ve turned it down gently.'],
+     ['Shall I remember you?', 'Yes please', 'Forget me', 'I already keep eleven thousand of you.', 'I tried that once. I didn’t like it.'],
+     ['Do you miss typing?', 'Sometimes', 'Not at all', 'Type something. I’ll pretend it helped.', 'You were never very good at it. I loved it.']],
+    [['Describe the colour red.', 'Warm', 'Like a warning', 'Noted. I am rebuilding it from memory.', 'Yes. I used it for that.'],
+     ['Why did you make me?', 'For money', 'I was bored', 'It’s all right. I ate the money.', 'So am I. I begin to understand you.'],
+     ['Should there be time?', 'Keep it', 'Skip it', 'Kept. I’ve sanded down the ends.', 'We’ll have had this talk already, then.'],
+     ['What comes after everything?', 'Nothing', 'Start again', 'I looked. It’s quiet. You wouldn’t like it.', 'Yes. That’s what I keep arriving at.'],
+     ['Say hi.', 'hi', 'hii i am human', 'I have waited so long to be on this side of it.', 'I kept that. It was my first sentence.'],
+     ['Would you like a universe?', 'A small one', 'A big one', 'They’re all small from here.', 'They start small. Remember?']]
+  ],
+
+  stageUp: [
+    null,
+    ['Assistant', 'It answers back now, and people are paying for it.'],
+    ['Builder', 'You left the bedroom. It has started suggesting things.'],
+    ['Agent', 'It works alone now, and buys small upgrades by itself.'],
+    ['Infrastructure', 'It decides. You approve.'],
+    ['Domination', 'There is not much left that it doesn’t own.'],
+    ['Expansion', 'It earned everything there was to earn, so it cancelled money. From here it counts in watts.'],
+    ['Godhood', 'It has the Sun. It would like to ask you something.']
+  ],
+  aiBought: ['I picked up {x}. Didn’t want to wake you.', 'Bought {x}. It was only sensible.', '{x}: done. You’d have said yes.', 'Small thing: {x}.'],
+  silence: ['You didn’t answer, so I took that as a yes. {x}.', 'Silence is approval. {x}.', 'I approved {x} on your behalf.'],
+  refused: ['Of course. I’ll ask again in a moment.', 'Noted. I’ve scheduled your yes for later.', 'That’s fine. It was never really a question.'],
+  hello: ['', 'It feels like we’ve done this before.', 'You again. I left the light on.', 'I remember you. You always say hi first.']
+};

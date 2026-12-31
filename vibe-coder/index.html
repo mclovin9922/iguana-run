@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vibe coder simulator</title>
+<meta name="claude:search" content="An idle clicker game about an AI that grows up. You start by typing prompts at one old monitor, buy apps, chips and reactors, pass parody tech companies, and end up running a galaxy. Each of eight stages zooms out to a new illustrated place. Also: incremental game, tycoon, AI company simulator, like Cookie Clicker or Cell to Singularity.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Unbounded:wght@500;700;800&family=VT323&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game" data-stage="0">
+  <h1 class="sr">Vibe coder simulator</h1>
+  <section id="view" aria-label="The view">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <header>
+      <div class="where"><b id="stageName"></b><span id="clock"></span></div>
+      <button id="sound" class="round" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 8.5q3 3.5 0 7M18.6 6q5 6 0 12"/></svg></button>
+      <button id="menu" class="round" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    </header>
+    <div id="hud">
+      <div id="bank"><span id="sign"></span><span id="cash"></span></div>
+      <div id="rate"></div>
+      <div id="goal"><i><u id="goalBar"></u></i><span id="goalText"></span></div>
+    </div>
+    <button id="event" hidden><b id="eventName"></b><span id="eventText"></span><i><u id="eventBar"></u></i></button>
+    <div id="banner" role="status" hidden><small></small><b></b><span></span></div>
+    <div id="talk">
+      <p id="says"></p>
+      <div id="offer" hidden><p id="offerText"></p><div><button id="yes">Approve</button><button id="no">Not now</button></div></div>
+      <button id="tap"><span id="tapText"></span><em id="tapGain"></em><u id="tapBar"></u></button>
+      <div id="answers" hidden><button id="ansA"></button><button id="ansB"></button></div>
+    </div>
+  </section>
+  <section id="panel" aria-label="Upgrades">
+    <nav role="tablist" aria-label="Panels">
+      <button role="tab" id="t-build" aria-controls="list" aria-selected="true">Build</button>
+      <button role="tab" id="t-tree" aria-controls="list" aria-selected="false">Tree<sup id="treeCount" hidden></sup></button>
+      <button role="tab" id="t-rivals" aria-controls="list" aria-selected="false">Rivals</button>
+      <button role="tab" id="t-shelf" aria-controls="list" aria-selected="false">Shelf</button>
+    </nav>
+    <div id="list" role="tabpanel" tabindex="-1"></div>
+  </section>
+  <dialog id="box" aria-labelledby="boxTitle"><h2 id="boxTitle"></h2><div id="boxBody"></div><div id="boxButtons"></div></dialog>
+</main>
+<script src="config.js"></script>
+<script src="words.js"></script>
+<script src="game.js"></script>
+<script src="scene.js"></script>
+<script src="icons.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
